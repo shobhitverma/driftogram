@@ -1,7 +1,7 @@
 # Driftogram
 
-[![PyPI](https://img.shields.io/pypi/v/driftogram)](https://pypi.org/project/driftogram/)
-[![Licence](https://img.shields.io/pypi/l/driftogram)](https://github.com/shobhitverma/driftogram/blob/main/LICENSE)
+[![PyPI: driftogram](https://img.shields.io/badge/PyPI-driftogram-3775A9)](https://pypi.org/project/driftogram/)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](https://github.com/shobhitverma/driftogram/blob/main/LICENSE)
 
 **See what you have been using Claude Code for, and what changed this week.**
 
