@@ -17,9 +17,8 @@ pointed out.
 The pictures in these pages use an example history of a small shop team. No real
 prompt appears in them.
 
-> **Status.** Driftogram v0.1 is not released yet. Until it is,
-> the `uvx driftogram` command in these pages will not work; run it from a checkout with
-> `uv run driftogram` (see [Getting started](01-getting-started.md#run-from-a-checkout)).
+> **Status.** Driftogram v0.1 is open source under Apache-2.0 and not on PyPI yet. Until it
+> is, install it from GitHub first (see [Getting started](01-getting-started.md#install-from-github)).
 > Every other instruction applies as written.
 
 These pages describe what the code does today. If a page and the program disagree, the

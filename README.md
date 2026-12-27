@@ -17,8 +17,9 @@ short names, on the cheapest Claude model by default, and you are asked first.
 **Full guide: [docs/guide/](docs/guide/README.md)** (getting started, reading the page,
 commands, privacy, troubleshooting, worked examples, how it works).
 
-> **Status: v0.1 is not released yet.** Until it is, `uvx driftogram` will not work; run it
-> from source (see [Run from source](#run-from-source)).
+> **Status: v0.1 is not on PyPI yet.** Until it is, install it from this repository with
+> `uv tool install git+https://github.com/shobhitverma/driftogram`. After that, `driftogram`
+> and `uvx driftogram` both work as written below. Or [run from source](#run-from-source).
 
 ## Install and run
 
@@ -113,7 +114,10 @@ git clone https://github.com/shobhitverma/driftogram && cd driftogram
 uv run driftogram
 ```
 
-To change Driftogram, see [CONTRIBUTING.md](CONTRIBUTING.md).
+## Contributing
+
+Bug reports, fixes and small improvements are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for how to set up, what to check, and the promises a change must keep.
 
 ## In this repository
 

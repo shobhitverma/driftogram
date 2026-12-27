@@ -20,9 +20,21 @@ the tree shows your projects instead of topics.
 uvx driftogram
 ```
 
+### Install from GitHub
+
+Driftogram is not on PyPI yet. Until it is, install it once from its repository:
+
+```
+uv tool install git+https://github.com/shobhitverma/driftogram
+driftogram
+```
+
+After that, `driftogram` and `uvx driftogram` both run the installed copy. To update it, run
+`uv tool upgrade driftogram`; to remove it, `uv tool uninstall driftogram`.
+
 ### Run from a checkout
 
-Until Driftogram is published, use a checkout instead:
+To read or change the code, use a checkout instead:
 
 ```
 git clone https://github.com/shobhitverma/driftogram
@@ -30,8 +42,9 @@ cd driftogram
 uv run driftogram
 ```
 
-Everywhere these pages say `driftogram ...`, that is `uvx driftogram ...` once published and
-`uv run driftogram ...` from a checkout.
+Everywhere these pages say `driftogram ...`, that is the installed command, or
+`uv run driftogram ...` from a checkout. The source is open under Apache-2.0; see
+[CONTRIBUTING.md](https://github.com/shobhitverma/driftogram/blob/main/CONTRIBUTING.md) to help.
 
 ## What happens on the first run
 
