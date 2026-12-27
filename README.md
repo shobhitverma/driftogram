@@ -1,5 +1,8 @@
 # Driftogram
 
+[![PyPI](https://img.shields.io/pypi/v/driftogram)](https://pypi.org/project/driftogram/)
+[![Licence](https://img.shields.io/pypi/l/driftogram)](https://github.com/shobhitverma/driftogram/blob/main/LICENSE)
+
 **See what you have been using Claude Code for, and what changed this week.**
 
 Driftogram reads the Claude Code session history that is already on your computer and opens
