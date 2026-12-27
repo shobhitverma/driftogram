@@ -1,0 +1,28 @@
+# Publishes Driftogram to PyPI. Started by hand, or when a GitHub release is published.
+# It uses PyPI's Trusted Publishing, so no token is stored anywhere.
+name: Publish to PyPI
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/driftogram/
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run pytest
+      - run: uv build
+      - run: uv publish --trusted-publishing always
