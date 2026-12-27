@@ -22,8 +22,7 @@ uvx driftogram
 
 ### Run from a checkout
 
-Until Driftogram is published, use a checkout instead. The repository is private until
-release, so this works only for people who have been given access:
+Until Driftogram is published, use a checkout instead:
 
 ```
 git clone https://github.com/shobhitverma/driftogram
