@@ -1,0 +1,142 @@
+import json
+import time
+
+from driftogram.config import NAMING_MARKER
+from driftogram.reader import describe_tool, read_file
+
+
+def test_reads_turns_actions_and_tokens(transcript):
+    t = transcript()
+    t.turn("fix the failing video render", reply="Fixed it.", tokens=300, tools=[
+        ("Bash", {"command": "ffmpeg -i a.mp4 b.mp4", "description": "Re-encode the clip"}, "boom", True),
+        ("Read", {"file_path": "/work/demo/a.py"}),
+    ])
+    turns, loose = read_file(t.write())
+    assert len(turns) == 1 and not loose
+    turn = turns[0]
+    assert turn.prompt == "fix the failing video render" and turn.reply == "Fixed it."
+    assert turn.project == "/work/demo" and turn.kind == "normal"
+    assert turn.tokens == 300 + 300 + 2 * 20  # each API message is counted once
+    assert turn.tokens_cached == 5
+    assert [a.tool for a in turn.actions] == ["Bash", "Read"]
+    assert turn.actions[0].ok is False and turn.actions[0].error_excerpt == "boom"
+    assert turn.actions[0].description == "Re-encode the clip"
+    assert turn.actions[1].target == "/work/demo/a.py" and turn.actions[1].ok
+
+
+def test_usage_is_not_double_counted_across_blocks_of_one_message(transcript):
+    t = transcript()
+    t.prompt("explain the video pipeline")
+    usage = {"input_tokens": 50, "output_tokens": 50}
+    for block in ({"type": "thinking", "thinking": "..."}, {"type": "text", "text": "Here it is."}):
+        t.add({"type": "assistant", "message": {"id": "same-message", "stop_reason": "end_turn", "usage": usage, "content": [block]}})
+    turns, _ = read_file(t.write())
+    assert turns[0].tokens == 100
+
+
+def test_skips_what_is_not_a_typed_prompt(transcript):
+    t = transcript()
+    t.prompt("<local-command-caveat>Caveat</local-command-caveat>")
+    t.prompt("<command-name>/model</command-name><command-args></command-args>")
+    t.prompt("<bash-input>ls -la</bash-input>")
+    t.prompt("<task-notification>done</task-notification>")
+    t.prompt("a meta entry that looks typed", isMeta=True)
+    t.prompt("a subagent prompt", isSidechain=True)
+    t.prompt("a compaction summary", isCompactSummary=True)
+    t.turn("a real prompt about dns records")
+    turns, loose = read_file(t.write())
+    assert [x.prompt for x in turns] == ["a real prompt about dns records"]
+    assert sorted((a.kind, a.tool) for a in loose) == [("command", "/model"), ("shell", "!")]
+    assert [a.target for a in loose if a.kind == "shell"] == ["ls -la"]
+
+
+def test_skips_driftograms_own_traffic(transcript):
+    t = transcript()
+    t.turn(NAMING_MARKER + "\nBelow are 4 clusters", reply='{"0": "Video work"}')
+    t.turn("driftogram", reply="Opening.")
+    t.turn("Driftogram", reply="Opening.")
+    t.turn("what does driftogram do with my dns prompts", reply="It maps them.")
+    turns, _ = read_file(t.write())
+    assert [x.prompt for x in turns] == ["what does driftogram do with my dns prompts"]
+
+
+def test_half_written_last_line_is_left_for_next_time(transcript):
+    t = transcript()
+    t.turn("first prompt about tests")
+    turns, _ = read_file(t.write(trailing='{"type":"user","message":{"content":"half writ'))
+    assert [x.prompt for x in turns] == ["first prompt about tests"]
+
+
+def test_malformed_and_unknown_entries_never_raise(transcript):
+    t = transcript()
+    t.turn("a prompt about video")
+    path = t.write()
+    with path.open("a") as f:
+        f.write("not json at all\n")
+        f.write(json.dumps(["a", "list"]) + "\n")
+        f.write(json.dumps({"type": "assistant", "message": "not a dict"}) + "\n")
+        f.write(json.dumps({"type": "some-future-type", "payload": {"x": 1}}) + "\n")
+        f.write(json.dumps({"type": "user", "message": {"content": [{"type": "image", "source": {}}]}}) + "\n")
+    turns, _ = read_file(path, now=time.time() + 99999)
+    assert len(turns) == 1
+
+
+def test_running_turn_waits_then_counts_as_interrupted(transcript):
+    t = transcript()
+    t.turn("finished prompt about dns")
+    t.prompt("still running prompt about video")
+    t.tool("Bash", {"command": "sleep 100", "description": "Wait"})
+    fresh = t.write(age_seconds=30)
+    assert [x.prompt for x in read_file(fresh)[0]] == ["finished prompt about dns"]
+    idle = t.write(age_seconds=7200)
+    turns, _ = read_file(idle)
+    assert [x.prompt for x in turns] == ["finished prompt about dns", "still running prompt about video"]
+    assert turns[1].reply == "" and len(turns[1].actions) == 1
+
+
+def test_long_prompt_is_truncated_and_marked(transcript):
+    t = transcript()
+    t.turn("video " + "x" * 5000)
+    turn = read_file(t.write())[0][0]
+    assert turn.truncated and len(turn.prompt) == 1000
+
+
+def test_short_reply_kind_and_list_content_prompt(transcript):
+    t = transcript()
+    t.turn("yes")
+    t.add({"type": "user", "message": {"content": [{"type": "text", "text": "look at this screenshot of the dns page"},
+                                                    {"type": "image", "source": {"data": "..."}}]}})
+    t.reply("I see it.")
+    turns, _ = read_file(t.write())
+    assert [x.kind for x in turns] == ["short", "normal"]
+    assert turns[1].prompt == "look at this screenshot of the dns page"
+
+
+def test_compaction_and_subagent(transcript):
+    t = transcript()
+    t.prompt("research the video codecs")
+    t.tool("Agent", {"description": "Compare codecs", "subagent_type": "Explore", "prompt": "..."},
+           extra={"totalTokens": 4321, "totalToolUseCount": 7})
+    t.add({"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted"})
+    t.reply("Here is the comparison.")
+    turn = read_file(t.write())[0][0]
+    assert turn.compacted
+    kinds = {a.kind: a for a in turn.actions}
+    assert kinds["subagent"].tool == "Agent:Explore" and kinds["subagent"].tokens == 4321
+    assert "compaction" in kinds
+
+
+def test_secrets_are_redacted_before_storage(transcript):
+    t = transcript()
+    t.turn("deploy with API_KEY=abcdef1234567890 please", tools=[
+        ("Bash", {"command": "curl -H 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz' https://x", "description": "Call the API"})])
+    turn = read_file(t.write())[0][0]
+    assert "abcdef1234567890" not in turn.prompt and "[redacted]" in turn.prompt
+    assert "abcdefghijklmnopqrstuvwxyz" not in turn.actions[0].target
+
+
+def test_describe_tool_shapes():
+    assert describe_tool("mcp__github__create_issue", {"title": "Bug"}) == ("tool", "mcp:github", "create issue", "Bug")
+    assert describe_tool("Grep", {"pattern": "TODO"})[3] == "TODO"
+    assert describe_tool("WebSearch", {"query": "umap"})[3] == "umap"
+    assert describe_tool("Unknown", None)[1] == "Unknown"

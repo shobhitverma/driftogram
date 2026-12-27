@@ -1,0 +1,159 @@
+
+import numpy as np
+
+from driftogram import build, pipeline
+from driftogram.store import Store
+
+from .conftest import Transcript, fake_vector
+
+
+def test_first_refresh_fits_both_kinds_and_second_changes_nothing(history):
+    store = Store()
+    first = pipeline.refresh(store, quiet=True)
+    assert first.new_turns == 45 and first.new_actions == 90
+    assert sorted(first.fitted) == ["actions", "asks"]
+    assert first.new_topics["asks"]  # every topic of a first fit still needs a name
+    topics = store.rows("SELECT * FROM topic WHERE model_id=? AND parent_id=-1", (store.active_model("asks")["id"],))
+    assert 3 <= len(topics) <= 6
+    assert all(0 <= t["colour"] < 8 for t in topics)
+
+    before = [tuple(r) for r in store.rows("SELECT item_id, topic_id, x, y FROM assignment ORDER BY model_id, item_id")]
+    names = [tuple(r) for r in store.rows("SELECT topic_id, name, colour FROM topic ORDER BY model_id, topic_id")]
+    second = pipeline.refresh(store, quiet=True)
+    assert second.new_turns == 0 and second.fitted == []
+    assert before == [tuple(r) for r in store.rows("SELECT item_id, topic_id, x, y FROM assignment ORDER BY model_id, item_id")]
+    assert names == [tuple(r) for r in store.rows("SELECT topic_id, name, colour FROM topic ORDER BY model_id, topic_id")]
+
+
+def test_new_turns_are_assigned_without_refitting(history, isolated):
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    model_id = store.active_model("asks")["id"]
+    more = Transcript(isolated, session="s2")
+    more.turn("render one more video clip please", reply="Rendered.")
+    more.write()
+    summary = pipeline.refresh(store, quiet=True)
+    assert summary.new_turns == 1 and summary.fitted == []
+    assert store.active_model("asks")["id"] == model_id
+    row = store.rows("SELECT a.topic_id, a.fitted FROM assignment a JOIN turn t ON t.id=a.item_id"
+                     " WHERE t.session='s2' AND a.model_id=?", (model_id,))[0]
+    assert row["fitted"] == 0 and row["topic_id"] >= 0
+
+
+def test_new_kind_of_work_becomes_a_provisional_topic(history, isolated, monkeypatch):
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+
+    def embed(texts, model_name="x", progress=None, batch=64):
+        out = []
+        for t in texts:
+            if "kubernetes" in t:
+                v = np.zeros(384)
+                v[300:340] = 1
+                v += np.random.default_rng(abs(hash(t)) % 2**32).normal(0, 0.02, 384)
+                out.append((v / np.linalg.norm(v)).astype(np.float32))
+            else:
+                out.append(fake_vector(t))
+        return np.vstack(out)
+
+    monkeypatch.setattr("driftogram.pipeline.embed_texts", embed)
+    more = Transcript(isolated, session="s3")
+    for i in range(10):
+        more.turn(f"debug the kubernetes cluster ingress issue number {i}", reply="Looked at the cluster.")
+    more.write()
+    summary = pipeline.refresh(store, quiet=True)
+    assert summary.fitted == []  # 55 turns is not double 45
+    model_id = store.active_model("asks")["id"]
+    provisional = store.rows("SELECT * FROM topic WHERE model_id=? AND provisional=1", (model_id,))
+    assert len(provisional) == 1 and provisional[0]["size"] == 10
+    assert "kubernetes" in provisional[0]["name"] or "cluster" in provisional[0]["name"]
+    data = build.build(store)
+    assert any(f["type"] == "new_topic" for f in data["asks"]["flagList"])
+
+    # A refit turns it into a real topic and keeps the old topics' names and colours.
+    store.db.execute("UPDATE topic SET name='My video work', name_source='user' WHERE model_id=? AND topic_id=0", (model_id,))
+    store.db.commit()
+    pipeline.refresh(store, quiet=True, force_refit=True)
+    new_id = store.active_model("asks")["id"]
+    assert new_id != model_id
+    rows = store.rows("SELECT name, name_source, colour, provisional FROM topic WHERE model_id=? AND parent_id=-1", (new_id,))
+    assert not any(r["provisional"] for r in rows) and len(rows) >= 4
+    assert any(r["name"] == "My video work" and r["name_source"] == "user" for r in rows)  # user names survive
+    assert len({r["colour"] for r in rows if r["colour"] >= 0}) == len([r for r in rows if r["colour"] >= 0])
+
+    assert pipeline.undo_refit(store) and store.active_model("asks")["id"] == model_id
+
+
+def test_refit_happens_when_history_doubles(history, isolated):
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    more = Transcript(isolated, session="s4")
+    for i in range(50):
+        more.turn(f"write another test for the parser case {i}", reply="Added.")
+    more.write()
+    assert "asks" in pipeline.refresh(store, quiet=True).fitted
+
+
+def test_hook_mode_never_fits(history):
+    store = Store()
+    summary = pipeline.refresh(store, quiet=True, allow_fit=False)
+    assert summary.new_turns == 45 and summary.fitted == []
+    assert store.active_model("asks") is None
+
+
+def test_short_history_has_dots_but_no_topics(transcript):
+    t = transcript()
+    for text in ("render the video", "fix dns for the domain", "write a test", "trim the video intro",
+                 "check the domain record", "why does this test fail"):
+        t.turn(text)
+    t.turn("ok")
+    t.write()
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    data = build.build(store)
+    assert data["asks"]["n"] == 7 and not data["asks"]["hasTopics"]
+    assert sum(data["asks"]["placed"]) == 7  # the short reply sits beside the turn before it
+    assert data["asks"]["flagList"] == []  # no flags without enough history
+
+
+def test_forgotten_history_is_not_read_back(history):
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    store.forget(project="/work/demo")
+    store.db.execute("DELETE FROM source_file")
+    assert pipeline.refresh(store, quiet=True).new_turns == 0 and store.count("turn") == 0
+
+
+def test_time_budget_stops_early(history):
+    store = Store()
+    summary = pipeline.refresh(store, quiet=True, allow_fit=False, budget_seconds=1e-9)
+    assert summary.fitted == []
+
+
+def test_build_shapes_and_project_filter(history, transcript):
+    other = transcript(project="-work-other", session="o1", cwd="/work/other")
+    other.turn("check dns for the other domain", tools=[("Bash", {"command": "FOO=1 dig example.com", "description": "Look up"})])
+    other.write()
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    data = build.build(store)
+    a, c = data["asks"], data["actions"]
+    assert a["n"] == 46 and c["n"] == 91
+    for key in ("x", "y", "topic", "sub", "ts", "project", "tokens", "flags", "short", "nActions", "text", "reply"):
+        assert len(a[key]) == a["n"], key
+    for key in ("x", "y", "topic", "tool", "ok", "size", "turn", "flags", "cmd", "ext", "file", "text"):
+        assert len(c[key]) == c["n"], key
+    assert set(data["meta"]["projects"]) == {"demo", "other"}
+    assert "dig" in c["cmdNames"] and "make" in c["cmdNames"] and ".py" in c["extNames"]
+    assert all(0 <= t < a["n"] for t in c["turn"])
+    only = build.build(store, project="/work/other")
+    assert only["asks"]["n"] == 1 and only["actions"]["n"] == 1
+    assert build.build(store, text="none")["asks"].get("text") is None
+    ids = a["id"][:2]
+    assert set(build.texts_for(store, "asks", ids)) == set(ids)
+
+
+def test_same_folder_name_in_two_places():
+    assert build.project_labels(["/a/app", "/b/app", "/c/site"]) == ["a/app", "b/app", "site"]
+    assert build.command_word("FOO=1 BAR=2 /usr/bin/git status") == "git"
+    assert build.command_word("cd /tmp && npm test") == "npm"

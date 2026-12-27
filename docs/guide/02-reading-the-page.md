@@ -1,0 +1,261 @@
+# 2. Reading the page
+
+## One screen, three columns
+
+The page fills the window and does not scroll. Everything is one click away.
+
+![The whole page: the Views list on the left with Overview selected, the topic tree, the per-day chart and the Interesting list in the middle, and the Filters column with the topics on the right.](img/overview.webp "The Overview. Left: views. Middle: the panels of that view. Right: filters.")
+
+| Column | What it holds |
+|---|---|
+| **Left: views** | Six ways to look at the same history. **Overview** (the topic tree, the per-day chart and what is interesting), **Over time** (per day, the longer view, the driftogram), **Effort**, **Breakdown** (bar charts), **List** and **Flags**. Views you saved are listed below them. |
+| **Middle: panels** | The reports of the view you chose. The **Panels** row above them adds a panel to the view or takes one out: click *List* on the Overview and the list appears beside the charts. **Reset** returns the view to its own panels. A panel that cannot be shown yet is greyed, and hovering it says why. |
+| **Right: filters** | What is filtered now, how many items match, the topics, and a short list for each thing you can filter by. Clicking a chart in the middle changes this column, and clicking here changes the charts. |
+
+The page is light or dark with your system. The button at the right of the top bar switches
+between **Auto**, **Light** and **Dark**. Driftogram remembers the choice: the next run opens
+in it, and so does the waiting page of a long first run, which has the same button.
+
+![The same Overview in dark mode, with the tree's tiles tinted on a night-blue page.](img/dark-mode.webp "Dark mode.")
+
+A long panel, such as the list, scrolls inside itself. In a narrow window the three columns
+stack and the page scrolls instead. Your view and its panels are kept in the address, like
+the filters.
+
+## Prompts and Actions
+
+| Page | One item is | It answers |
+|---|---|---|
+| **Prompts** (opens first) | A turn: something you asked for, with Claude's reply | What have I been using Claude Code for? |
+| **Actions** | One thing Claude did: a tool call, a subagent run, or a slash command | What did Claude actually do, and where did it struggle? |
+
+Switch with the **Prompts** and **Actions** buttons at the top. **A selection on one page carries over to the other.**
+Select a topic on *Prompts*, switch to *Actions*, and you see what Claude did for that kind of
+request. A chip such as `from Prompts selection (49)` shows the link; remove it to see everything.
+
+![The Actions page: a tree of three kinds of work, Running commands, Reading and editing files and Database work, each with its parts inside.](img/actions-overview.webp "The Actions page. Its tree groups what Claude did into kinds of work.")
+
+## The topic tree
+
+The tree is the centre of the Overview. Each tile is a topic, and its area is that topic's
+share of what is selected. A topic with room to spare shows its sub-topics inside it.
+
+| To do this | Do this |
+|---|---|
+| Read a tile | Hover over it: turns, tokens and their shares, tokens per turn against the average, which model did the work, sessions, when it was last active, failed actions, flagged turns and keywords |
+| Open a topic | Click it. Its sub-topics become the tiles, the same figures appear in a row above them, and everything else on the page filters to it. |
+| Filter to one sub-topic | Click it, inside a topic or after opening one |
+| Go back | Click **All topics** above the tiles |
+| Select several topics | Shift-click each one |
+| Size by tokens instead of turns | Switch **Measure** to *Tokens* (*Prompts* only) |
+
+![The topic tree with the pointer on the Request ids tile inside API endpoints. A tooltip lists its turns, tokens, tokens per turn, model, sessions, failed actions, flagged turns and keywords.](img/tree-tile-figures.webp "Pointing at a tile shows its figures.")
+
+![The Payments and webhooks topic opened. A row of figures sits above five sub-topic tiles, and the Filters column shows the topic as a chip with its sub-topics listed below it.](img/tree-topic-open.webp "A topic opened. Its figures are in a row above its sub-topics, and the rest of the page is filtered to it: the per-day chart shows only its turns.")
+
+The tree follows every other filter. Pick a project or drag across some days and the tiles
+resize to show what that selection was made of.
+
+![The topic tree sized by tokens. Database migrations and Docs and write-ups are now the largest tiles.](img/tree-by-tokens.webp "The same tree with Measure on Tokens: a tile's area is what the topic cost, not how often you asked.")
+
+On *Actions*, **Colour by: Tool** turns the tiles into tools. With too little history for
+topics, the tiles are your projects.
+
+How topics are found: similar turns are gathered into small groups, and the groups are joined
+pair by pair into a tree, always the two that are most alike. The top branches are the topics
+and the branches under them are the sub-topics. A handful of stray turns never becomes a topic
+of its own: a topic is at least 8 turns and 2% of your history.
+
+## The map
+
+The map is an optional panel: press **Map** in the **Panels** row to add it to a view. Each dot
+is a turn (or an action). Similar ones sit close together, and the colour is the topic. The map
+is only a picture of the same topics; the topics come from the tree.
+
+![The Overview with the Map panel added below the tree: coloured groups of dots, each labelled with its topic name.](img/map-panel.webp "The Map panel added to the Overview.")
+
+| To do this | Do this |
+|---|---|
+| Read a dot | Hover over it |
+| Select one dot | Click it |
+| Select an area | Press **Select area**, then drag a box. Shift-drag also works. |
+| Zoom | Scroll, or press `+` and `-` with the map focused |
+| Move around | Drag, or use the arrow keys |
+| Go back to the full view | Press **Reset view**, or `0` |
+
+What the marks mean:
+
+| Mark | Meaning |
+|---|---|
+| Coloured dot | A turn in that topic |
+| Grey dot with a ring | Unusual: it fits no topic, or sits far from its topic's centre |
+| Hollow dot with a dashed edge | Part of a possible new topic (see below) |
+| Smaller dot | A short reply such as "yes" or "continue". It sits beside the turn before it and shares its topic. |
+| Larger dot | An expensive turn (*Prompts*) or an action with a very large output (*Actions*) |
+| Red ring (*Actions*) | The action failed |
+
+Topic names are written on the map. Zoom in and they are replaced by sub-topic names.
+
+At most eight topics get their own colour. The rest are grey and listed with the other topics.
+
+## Topics and sub-topics
+
+The **Topics** list in the Filters column shows the topics with their sizes.
+
+- **Click a topic** to show only it. Click more to add them. Click again to remove.
+- With one topic selected, **Split** recolours its dots by sub-topic and lists the sub-topics, which you can click in turn. Split appears for topics that have sub-topics, which needs about 24 turns in the topic.
+- **Rename** changes a topic's name. Type and press Enter.
+- Hovering a topic shows its keywords.
+
+On *Actions* the groups are kinds of work, such as "running tests" or "git". **Colour by
+Tool** switches the colours and the list in the Filters column to tools instead.
+
+### Topics stay put
+
+Driftogram does not reshuffle your topics every time you open it. New turns are placed into
+the topics that exist, and no dot moves.
+
+When you start a genuinely new kind of work, those turns fit nowhere and show as unusual.
+Once eight or more of them sit close together they are marked as a **possible new topic**,
+and a notice offers **Refit to confirm**. A refit recomputes the topics. Topics that kept
+most of their turns keep their name and colour.
+
+Topics are also recomputed automatically when your history has doubled since the last time.
+If you dislike a refit, `driftogram --undo-refit` returns to the previous topics.
+
+## Filters stack
+
+Almost everything on the page is a filter, and they combine.
+
+| Click or drag | Filters to |
+|---|---|
+| A topic in the Filters column | That topic |
+| A bar in the *Breakdown* view, or a row in a list in the Filters column | That value: a project, a session, a tool, a token range, and so on |
+| Across the per-day chart | That date range |
+| A cell in the driftogram | That topic on that day |
+| A box on the map | The dots inside it |
+| Model | Turns answered by that model. When a turn used more than one model, it counts under the one that spent most of its tokens. On *Actions*, a subagent run counts under its own model and every other action under its turn's model. |
+| An item under *Interesting* | The turns or topic it refers to |
+| Text in the search box | Turns whose text contains it |
+
+![The Overview filtered to one model. The chip reads model: opus-5-5, and the tree has reshaped to the topics that model worked on.](img/filter-by-model.webp "One filter, set from the Breakdown view: the turns answered by one model. The tree, the per-day chart and the Interesting list all follow it.")
+
+Each active filter appears as a chip at the top of the Filters column, whichever chart you
+clicked. Remove one with its `×`, or all with **Clear all**. The address in your browser holds the filters, so reloading or going back
+returns you to the same view.
+
+If nothing matches, the tree says so and offers **Reset filters**.
+
+## Sessions
+
+Driftogram reads every Claude Code session it can find, across all your projects, and each
+one has a name.
+
+- **Where the name comes from.** Claude Code writes a short title for each session as you work, and Driftogram uses it. If you renamed the session in Claude Code, your name is used. If a session has no title, its first prompt (shortened) stands in.
+- **Filter by session.** The **Session** list in the Filters column, on both pages, shows your sessions newest first with their sizes. Click one to see only that session; click more to add them. It combines with every other filter.
+- **See it on every turn.** The session name appears when you hover a dot and in the list of turns.
+- **From the command line**, `driftogram --session "part of the name"` opens the page for one session only. See [Commands](03-commands-and-settings.md#everyday).
+
+The list shows the ten most recent sessions. To reach an older one, use the search box, a
+date range, or `--session`.
+
+## Turns or tokens
+
+The **Measure** switch at the top of *Prompts* changes what everything counts. On **Turns**,
+a topic's size is how many times you asked. On **Tokens**, it is what those turns cost: the
+legend shows each topic's tokens and share, the per-day chart, the longer view and the
+driftogram stack tokens, and a dot's size follows its tokens. Use it to answer "what subject
+used up my allowance", which a per-day or per-session cost tool cannot.
+
+## Finding a session again
+
+![The List view after a search by meaning for customers charged twice. Thirty turns about webhooks delivered twice are listed, each with Copy resume command and Find similar buttons.](img/search-by-meaning.webp "Search by meaning for \"customers charged twice\". None of these turns contains those words.")
+
+- **Search text** matches exact words in prompts.
+- **Search by meaning** (the button beside it, or Shift+Enter) finds turns that mean the same
+  in other words: "people bounced back after signing in" finds the login-redirect work. It
+  runs on this computer with the same model that placed the dots, takes a moment, and lists
+  the closest turns first, in the *List* view.
+- **Find similar**, on any turn in the list, shows the turns most like it in any session.
+- **Copy resume command**, on any turn or action in the list, copies
+  `cd <project> && claude --resume <session id>`. Paste it in a terminal to carry on there.
+- From a terminal: `driftogram find "what you remember"`.
+
+## Where effort went
+
+The **Effort** view has two cards on *Prompts* and one on *Actions* that add up work that may
+have been avoidable. They count over your current selection, and clicking a row shows its
+items in the list below.
+
+- **Where effort went** (*Prompts*): the share of tokens in rough turns, runs of near-identical
+  prompts, asks repeated across sessions, the most expensive turns, and sessions long enough
+  to be compacted. A turn can be in more than one row.
+- **Asked again and again** (*Prompts*): the same ask typed in three or more sessions. These are
+  candidates for a skill, a slash command or a line in `CLAUDE.md`.
+- **Read again and again** (*Actions*): files read three or more times within one session.
+  Each read spends context.
+
+![The Effort view: a card of where effort went by share of tokens, a card of asks repeated across sessions, and the list of turns below.](img/effort.webp "The Effort view on Prompts.")
+
+They are observations. A long session or a repeated ask is often the right thing to do.
+
+## The recap
+
+**Copy recap** puts a Markdown summary of the last 7 days on your clipboard: what you worked
+on by topic with turns and tokens, your sessions with resume commands, and what is worth a
+look. `driftogram recap` prints the same. It is made from counts and names; no language
+model is involved.
+
+## The panels
+
+![The Over time view: turns per day, the longer view by week over the past year, and the driftogram grid of topics by day with a column comparing the last seven days with before.](img/over-time.webp "The Over time view: per day, the longer view, and the driftogram.")
+
+![The Breakdown view: bar charts for project, session, model, what the turn involved, tools used, tool calls per turn, tokens per turn and flags.](img/breakdown.webp "The Breakdown view on Prompts. Every bar is a filter.")
+
+- **The longer view.** Turns (or actions) per week over the past year, stacked by topic. It appears once Driftogram has counts older than the turns on the map, which by default is after 90 days. A dashed line marks where full detail begins. Left of it there are only counts. The project filter and the topic filter (on *Actions*, the group or tool filter) apply to this chart. Search, sessions, flags and the other filters do not, because they need the text and the per-turn facts, which are no longer kept that far back; the chart says so when one of them is on. A topic that no longer exists is drawn grey.
+- **Per day.** Turns (or actions) per day, stacked by topic. Drag across it to pick dates. On *Actions*, a small triangle marks a day when a long session was compacted.
+- **The driftogram.** A grid of topics by day. A darker cell means that topic took a larger share of that day. Once you have more than a week of history, a column on the right compares the last 7 days with everything before: `▲ +12 pts` means the topic's share rose by 12 percentage points.
+- **Breakdown.** Bar charts of the same things the Filters column lists. On *Prompts*: project, session, what the turn involved (touched files, ran a subagent, had a failed action, no tool calls), tools used, tool calls per turn, tokens per turn, and flags. On *Actions*: tool (with its failure rate), shell command, file type, most-touched files, outcome, output size, project, session, and flags.
+- **List.** The items themselves, newest first. How many match, which topics they are made of and their most distinctive words are at the top of the Filters column.
+
+## What gets flagged
+
+![The Flags view: the Interesting list with a surge, repeated asks, a topic gone quiet and rough turns, beside the list of turns.](img/flags.webp "The Flags view: what the rules found, beside the turns themselves.")
+
+The *Interesting* panel lists what the rules found, with flags about a whole topic first.
+Every flag is a plain rule on counts, distances or token numbers; no language model is
+involved. **A flag appears only when there is enough history for it to mean something**, so
+a new user sees few of them.
+
+| Flag | It means | Needs |
+|---|---|---|
+| Unusual turn | It fits no topic, or sits far from its topic's centre | Topics |
+| Possible new topic | Eight or more recent unusual turns that sit close together | Topics |
+| Surge | A topic had more than twice its weekly average this week, and at least 5 turns | 4 weeks of history |
+| Gone quiet | A topic was active in at least 3 earlier weeks and has had nothing for 14 days | 6 weeks of history |
+| Expensive turn | Tokens above the 95th percentile of your turns, and above 20,000 | 100 turns |
+| Expensive topic | A topic whose typical turn uses at least twice the tokens of your typical turn, with at least 10 turns | 100 turns |
+| Going in circles | Five or more near-identical prompts in a row in one session | — |
+| Rough turn | Three or more failed actions in one turn | — |
+| Long session | The session grew long enough for Claude Code to compact it | — |
+| Asked again and again | Prompts that mean the same, typed three or more times in three or more sessions | — |
+| Repeated action | The same action three or more times in one turn | — |
+| Heavy output | An action whose output is above the 95th percentile and above 20,000 characters | 200 actions |
+| Failure cluster | An action group or tool that fails at least twice as often as your overall rate, with at least 10 actions | 200 actions |
+| Unusual action | An action that fits no group | Action groups |
+
+These are observations, not alarms. By design about 5% of turns are "expensive" once you
+have 100 of them.
+
+**Tokens per turn** counts input, output and newly cached tokens, plus the tokens of any
+subagents. Tokens read back from the cache are left out, because they would swamp
+everything else.
+
+## Saving a view
+
+When filters are active, the top of the Filters column offers:
+
+- **Save view.** Type a name and save. The view appears in the left column under *Saved views* and reopens the same filters.
+- **Name this selection with Claude.** Asks Claude for a short name and saves the view under it. It sends the selection's distinctive words and three example turns, on the model you chose, and only when you click. It needs at least 5 items and is hidden if you turned Claude naming off.
+
+Next: [Commands and settings](03-commands-and-settings.md).

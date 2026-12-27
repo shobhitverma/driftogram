@@ -1,0 +1,22 @@
+#!/bin/sh
+# Runs Driftogram through uv, which fetches its own Python and the packages on first use.
+if command -v uvx >/dev/null 2>&1; then
+  exec uvx driftogram "$@"
+fi
+if command -v pipx >/dev/null 2>&1; then
+  exec pipx run driftogram "$@"
+fi
+if command -v driftogram-py >/dev/null 2>&1; then
+  exec driftogram-py "$@"
+fi
+cat >&2 <<'MSG'
+Driftogram needs `uv` to run (it brings its own Python, so you do not need one installed).
+
+Install uv with its official installer, then run this again:
+
+  curl -LsSf https://astral.sh/uv/install.sh | sh        # macOS, Linux
+  powershell -c "irm https://astral.sh/uv/install.ps1 | iex"   # Windows
+
+More: https://docs.astral.sh/uv/getting-started/installation/
+MSG
+exit 127

@@ -1,0 +1,14 @@
+{
+  "name": "driftogram",
+  "description": "Driftogram: a local, private map of your Claude Code history.",
+  "owner": {
+    "name": "Shobhit Verma"
+  },
+  "plugins": [
+    {
+      "name": "driftogram",
+      "source": "./plugin",
+      "description": "A local map of what you use Claude Code for, coloured by topic, with what changed flagged."
+    }
+  ]
+}

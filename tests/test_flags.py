@@ -1,0 +1,112 @@
+import numpy as np
+
+from driftogram import flags
+from driftogram.config import Limits
+
+DAY = 86400.0
+NOW = 1_800_000_000.0
+
+
+def run(ts, topic, tokens=None, n_failed=None, compacted=None, session=None, kind=None, dist=None,
+        sim_prev=None, topics=None, has_model=True, limits=Limits()):
+    n = len(ts)
+    topics = topics or {0: {"name": "alpha", "parent": -1}, 1: {"name": "beta", "parent": -1}}
+    return flags.ask_flags(
+        np.array(ts, dtype=float), np.array(topic), np.array(dist if dist is not None else [0.1] * n),
+        {t: 0.2 for t in topics}, np.array(tokens if tokens is not None else [0] * n, dtype=float),
+        session or ["s"] * n, kind or ["normal"] * n, np.array(n_failed if n_failed is not None else [0] * n),
+        np.array(compacted if compacted is not None else [0] * n),
+        np.array(sim_prev if sim_prev is not None else [0.0] * n), topics, has_model, NOW, limits)
+
+
+def types(result):
+    return sorted(f.type for f in result[1])
+
+
+def test_unusual_needs_a_model_and_ignores_short_replies():
+    ts = [NOW - DAY] * 4
+    out = run(ts, [-1, 0, 0, -1], dist=[0.5, 0.1, 0.9, 0.5], kind=["normal", "normal", "normal", "short"])
+    assert types(out) == ["unusual", "unusual"]  # fits no topic, and far from its topic
+    assert out[0].tolist() == [1, 0, 1, 0]
+    assert types(run(ts, [-1, 0, 0, -1], has_model=False)) == []
+
+
+def test_surge_needs_four_weeks_of_history():
+    old = [NOW - 40 * DAY + i * DAY for i in range(30)]
+    recent = [NOW - DAY] * 8
+    ts, topic = old + recent, [1] * 30 + [0] * 8
+    out = run(ts, topic)
+    assert "surge" in types(out) and out[2][0] == ["surge"]
+    young = [NOW - 10 * DAY] * 5 + recent
+    assert "surge" not in types(run(young, [1] * 5 + [0] * 8))
+
+
+def test_gone_quiet():
+    alpha = [NOW - (60 - 7 * w) * DAY for w in range(4)]  # active in four earlier weeks, then nothing
+    beta = [NOW - DAY * d for d in range(1, 6)]
+    out = run(alpha + beta, [0] * 4 + [1] * 5)
+    assert "quiet" in types(out) and out[2][0] == ["quiet"]
+    assert "quiet" not in types(run(alpha[2:] + beta, [0] * 2 + [1] * 5))
+
+
+def test_cost_flags_need_enough_turns_and_respect_the_floor():
+    n = 120
+    ts = [NOW - DAY - i for i in range(n)]
+    tokens = [1000] * (n - 12) + [3000] * 7 + [500_000] * 5
+    topic = [0] * (n - 12) + [1] * 12
+    out = run(ts, topic, tokens=tokens)
+    assert types(out).count("expensive") == 5 and "expensive_topic" in types(out)
+    assert out[2][1] == ["expensive_topic"]
+    cheap = run(ts, topic, tokens=[100] * (n - 12) + [900] * 12)
+    assert "expensive" not in types(cheap)  # above the 95th percentile but under the floor
+    assert "expensive" not in types(run(ts[:50], topic[:50], tokens=tokens[-50:]))
+
+
+def test_going_in_circles_counts_only_similar_prompts_in_a_row():
+    ts = [NOW - 1000 + i for i in range(7)]
+    # each value is the similarity to the turn before it in the session
+    out = run(ts, [0] * 7, sim_prev=[0.0, 0.95, 0.97, 0.99, 0.93, 0.2, 0.95])
+    circles = [f for f in out[1] if f.type == "circles"]
+    assert len(circles) == 1 and circles[0].items == [0, 1, 2, 3, 4]
+    assert "circles" not in types(run(ts[:4], [0] * 4, sim_prev=[0.0, 0.95, 0.95, 0.95]))
+    two_sessions = run(ts[:6], [0] * 6, sim_prev=[0.0, 0.95, 0.95, 0.0, 0.95, 0.95], session=["a"] * 3 + ["b"] * 3)
+    assert "circles" not in types(two_sessions)
+
+
+def test_rough_turn_long_session_and_provisional():
+    ts = [NOW - 10, NOW - 5, NOW - 1]
+    topics = {0: {"name": "alpha", "parent": -1}, 5: {"name": "k8s", "parent": -1, "provisional": True}}
+    out = run(ts, [0, 0, 5], n_failed=[3, 1, 0], compacted=[0, 1, 0], topics=topics)
+    assert types(out) == ["long_session", "new_topic", "rough"]
+    assert out[2][5] == ["new_topic"]
+
+
+def test_action_flags():
+    n = 240
+    ts = np.arange(n, dtype=float) + NOW - 1000
+    topic = np.array([0] * 200 + [1] * 40)
+    ok = np.ones(n, dtype=bool)
+    ok[200:220] = False  # group 1 fails half the time
+    size = np.full(n, 100.0)
+    size[5] = 900_000
+    turn = np.array([i // 6 for i in range(n)])
+    keys = [f"k{i}" for i in range(n)]
+    keys[12] = keys[13] = keys[14] = "same"  # one action three times in turn 2
+    tools = ["Bash"] * 200 + ["Edit"] * 40
+    topics = {0: {"name": "tests", "parent": -1}, 1: {"name": "edits", "parent": -1}}
+    embedded = np.ones(n, dtype=bool)
+    topic[30] = -1
+    bits, found, groups, flagged_tools = flags.action_flags(ts, topic, ok, size, turn, keys, tools, topics, True, embedded)
+    kinds = sorted({f.type for f in found})
+    assert kinds == ["failure_cluster", "heavy", "repeated", "unusual_action"]
+    assert groups[1] == ["failure_cluster"] and flagged_tools == ["Edit"]
+    assert bits[5] & flags.ACTION_BITS["heavy"] and bits[13] & flags.ACTION_BITS["repeated"]
+    assert bits[205] & flags.ACTION_BITS["failed"] and bits[30] & flags.ACTION_BITS["unusual"]
+    few = flags.action_flags(ts[:50], topic[:50], ok[:50], size[:50], turn[:50], keys[:50], tools[:50], topics, True, embedded[:50])
+    assert "heavy" not in {f.type for f in few[1]}  # not enough actions yet
+
+
+def test_empty_inputs():
+    assert run([], [])[1] == []
+    empty = np.zeros(0)
+    assert flags.action_flags(empty, empty.astype(int), empty.astype(bool), empty, empty.astype(int), [], [], {}, False, empty.astype(bool))[1] == []

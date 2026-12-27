@@ -1,0 +1,407 @@
+"""Serve the page from this computer only, for as long as the command runs."""
+
+from __future__ import annotations
+
+import gc
+import json
+import os
+import secrets
+import sqlite3
+import threading
+import time
+from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from . import build, config, naming, pipeline, render
+from .store import Store, jdump
+
+MAX_BODY = 2_000_000
+
+
+def build_page(store: Store, project: str | None, names: str, name_model: str,
+               sessions: list[str] | None = None) -> tuple[bytes, dict[str, int]]:
+    """Build the live page and its headline numbers."""
+    data = build.build(store, project, sessions=sessions)
+    data["meta"]["naming"] = names
+    data["meta"]["nameModel"] = name_model
+    stats = {
+        "turns": data["asks"]["n"], "actions": data["actions"]["n"],
+        "topics": sum(1 for t in data["asks"]["topics"] if t["parent"] == -1 and not t["provisional"]),
+        "flags": len(data["asks"]["flagList"]) + len(data["actions"]["flagList"]),
+    }
+    return render.render_page(data, live=True).encode("utf-8"), stats
+
+
+class Progress:
+    """What the command is doing, for the page to show while it waits."""
+
+    def __init__(self, ready: bool = False) -> None:
+        self._lock = threading.Lock()
+        self._state: dict[str, Any] = {"phase": "Starting", "done": 0, "total": 0, "ready": ready, "error": "",
+                                       "steps": []}
+
+    def update(self, phase: str, done: int = 0, total: int = 0) -> None:
+        with self._lock:
+            if phase != self._state["phase"] and self._state["phase"] != "Starting":
+                self._state["steps"].append(self._state["phase"])
+            self._state.update(phase=phase, done=int(done), total=int(total))
+
+    def finish(self) -> None:
+        with self._lock:
+            self._state["ready"] = True
+
+    def fail(self, message: str) -> None:
+        with self._lock:
+            self._state["error"] = message
+
+    @property
+    def ready(self) -> bool:
+        with self._lock:
+            return bool(self._state["ready"])
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            return dict(self._state, steps=list(self._state["steps"]))
+
+
+class App:
+    """What the page can ask the local command to do."""
+
+    def __init__(self, open_store: Callable[[], Store], project: str | None, names: str, name_model: str,
+                 progress: Progress | None = None, sessions: list[str] | None = None) -> None:
+        self.sessions = sessions
+        self.progress = progress or Progress(ready=True)
+        self.open_store = open_store
+        self.project = project
+        self.names = names  # "claude" or "keywords"
+        self.name_model = name_model
+        self.lock = threading.Lock()
+        self._page: tuple[tuple, bytes] | None = None
+        self._page_lock = threading.Lock()
+        self.stats: dict[str, int] = {}
+        self._samples: list[str] = []
+        self._samples_at = 0.0
+
+    def samples(self) -> list[str]:
+        """The openings of a few recent prompts, for the waiting page to animate.
+
+        Best effort. The store is read with its own read-only connection while the workers
+        write to it; if that fails, or nothing has been read yet, the list stays as it was.
+        Nothing is returned when the command was limited to a project or a session, so the
+        waiting page never shows text from outside what was asked for.
+        """
+        if self.project or self.sessions:
+            return []
+        now = time.time()
+        if len(self._samples) >= 40 or now - self._samples_at < 2.0:
+            return self._samples
+        self._samples_at = now
+        path = config.home() / "driftogram.db"
+        if not path.exists():
+            return self._samples
+        try:
+            db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.2)
+            try:
+                rows = db.execute(
+                    "SELECT prompt FROM turn WHERE length(prompt) >= 12 ORDER BY ts DESC LIMIT 60").fetchall()
+            finally:
+                db.close()
+            self._samples = [" ".join(str(r[0]).split())[:64] for r in rows if r[0]]
+        except sqlite3.Error:
+            pass
+        return self._samples
+
+    def _stamp(self, store: Store) -> tuple:
+        """Changes whenever anything the page shows has changed."""
+        row = store.db.execute(
+            "SELECT (SELECT COUNT(*) FROM turn), (SELECT COUNT(*) FROM action), (SELECT COUNT(*) FROM assignment),"
+            " (SELECT COALESCE(SUM(id), 0) FROM topic_model WHERE active=1), (SELECT COUNT(*) FROM topic),"
+            " (SELECT COALESCE(MAX(id), 0) FROM saved_view), (SELECT COUNT(*) FROM saved_view),"
+            " (SELECT COALESCE(SUM(length(title)), 0) FROM session)").fetchone()
+        return tuple(row)
+
+    def invalidate(self) -> None:
+        with self._page_lock:
+            self._page = None
+
+    def page(self, force: bool = False) -> bytes:
+        """The page as bytes. Built once and kept until the store changes, so reloading is cheap."""
+        if not self.progress.ready and not force:
+            return render.render_progress(self.theme()).encode("utf-8")
+        with self._page_lock:
+            store = self.open_store()
+            try:
+                stamp = self._stamp(store)
+                if self._page is not None and self._page[0] == stamp:
+                    return self._page[1]
+                if os.environ.get("DRIFTOGRAM_INPROCESS"):
+                    body, self.stats = build_page(store, self.project, self.names, self.name_model, self.sessions)
+                else:  # in a worker, so this long-lived process only ever holds the finished page
+                    from .worker import build_page_in_worker
+
+                    store.db.commit()
+                    body, self.stats = build_page_in_worker(self.project, self.names, self.name_model, self.sessions)
+                self._page = (stamp, body)
+            finally:
+                store.close()
+            gc.collect()  # the build makes a lot of short-lived objects; give them back now
+            return body
+
+    def text(self, page: str, ids: list[str]) -> dict:
+        store = self.open_store()
+        try:
+            return build.texts_for(store, "asks" if page == "asks" else "actions", ids[:500])
+        finally:
+            store.close()
+
+    def theme(self) -> str:
+        """The colour mode chosen on any page: auto, light or dark. Best effort while workers write."""
+        try:
+            store = self.open_store()
+            try:
+                value = store.get("theme", "auto")
+            finally:
+                store.close()
+        except Exception:
+            return "auto"
+        return value if value in ("light", "dark") else "auto"
+
+    def set_theme(self, body: dict) -> dict:
+        """Keep the colour mode, so the waiting page and the next run open in it."""
+        mode = body.get("theme")
+        if mode not in ("auto", "light", "dark"):
+            raise ValueError("theme must be auto, light or dark")
+        store = self.open_store()
+        try:
+            store.set("theme", mode)
+        finally:
+            store.close()
+        self.invalidate()
+        return {"theme": mode}
+
+    def choose_naming(self, body: dict) -> dict:
+        """The answer to the page's offer: have Claude name the topics, or keep keyword names."""
+        mode = "claude" if body.get("mode") == "claude" else "keywords"
+        with self.lock:
+            store = self.open_store()
+            try:
+                store.set("names", mode)
+                store.set("name_model", self.name_model)
+                self.names = mode
+                named, error = 0, ""
+                if mode == "claude":
+                    for kind in pipeline.KINDS:
+                        result = naming.name_topics(store, kind, None, self.name_model)
+                        named += len(result.names)
+                        error = error or result.error
+                self._page = None
+                return {"mode": mode, "named": named, "error": error}
+            finally:
+                store.close()
+
+    def similar(self, body: dict) -> dict:
+        """Turns most like one the page names. Uses stored vectors only."""
+        from . import search
+
+        store = self.open_store()
+        try:
+            return {"hits": search.similar(store, str(body.get("id", "")))}
+        finally:
+            store.close()
+
+    def search(self, body: dict) -> dict:
+        """Turns closest in meaning to what was typed. The model is loaded in a worker and let go."""
+        from . import search
+
+        query = str(body.get("q", ""))[:500]
+        if not query.strip():
+            raise ValueError("nothing to search for")
+        if os.environ.get("DRIFTOGRAM_INPROCESS"):
+            store = self.open_store()
+            try:
+                return {"hits": search.by_meaning(store, query)}
+            finally:
+                store.close()
+        from .worker import search_in_worker
+
+        return {"hits": search_in_worker(query)}
+
+    def rename(self, body: dict) -> dict:
+        from .naming import clean_name
+
+        name = clean_name(body.get("name"))
+        kind = "asks" if body.get("page") == "asks" else "actions"
+        if not name:
+            raise ValueError("empty name")
+        store = self.open_store()
+        try:
+            active = store.active_model(kind)
+            if active is None:
+                raise ValueError("no topics yet")
+            store.db.execute("UPDATE topic SET name=?, name_source='user' WHERE model_id=? AND topic_id=?",
+                             (name, active["id"], int(body.get("topic", -99))))
+            store.db.commit()
+            self._page = None
+            return {"name": name}
+        finally:
+            store.close()
+
+    def save_view(self, body: dict, ask: bool) -> dict:
+        from .naming import clean_name
+
+        page = "asks" if body.get("page") == "asks" else "actions"
+        filters = body.get("filters") if isinstance(body.get("filters"), dict) else {}
+        keywords = [str(k)[:40] for k in (body.get("keywords") or [])][:8]
+        name, source = clean_name(body.get("name")), "user"
+        store = self.open_store()
+        try:
+            if ask:
+                if self.names != "claude":
+                    raise ValueError("naming with Claude is switched off")
+                ids = [str(i) for i in (body.get("examples") or [])][:3]
+                texts = build.texts_for(store, page, ids)
+                examples = [texts[i]["text"] for i in ids if i in texts and texts[i].get("text")]
+                result = naming.name_groups([{"key": "selection", "keywords": keywords, "examples": examples}],
+                                            "requests" if page == "asks" else "tool actions", self.name_model)
+                name, source = result.names.get("selection", ""), "claude"
+                if not name:
+                    raise ValueError(result.error or "no name came back")
+            if not name:
+                raise ValueError("empty name")
+            cur = store.db.execute(
+                "INSERT INTO saved_view (page, name, filters, keywords, created_at, name_source) VALUES (?,?,?,?,?,?)",
+                (page, name, jdump(filters), jdump(keywords), time.time(), source))
+            store.db.commit()
+            self._page = None
+            return {"id": cur.lastrowid, "page": page, "name": name, "filters": filters, "keywords": keywords,
+                    "name_source": source}
+        finally:
+            store.close()
+
+    def delete_view(self, body: dict) -> dict:
+        store = self.open_store()
+        try:
+            store.db.execute("DELETE FROM saved_view WHERE id=?", (int(body.get("id", -1)),))
+            store.db.commit()
+            self._page = None
+            return {"ok": True}
+        finally:
+            store.close()
+
+    def refit(self) -> dict:
+        with self.lock:
+            store = self.open_store()
+            try:
+                store.db.commit()
+                if os.environ.get("DRIFTOGRAM_INPROCESS"):
+                    summary = pipeline.refresh(store, quiet=True, force_refit=True)
+                else:
+                    from .worker import refresh_in_workers
+
+                    summary = refresh_in_workers(True, True, None)
+                if self.names == "claude":
+                    for kind, ids in summary.new_topics.items():
+                        naming.name_topics(store, kind, ids, self.name_model)
+                self._page = None
+                return {"ok": True, "fitted": summary.fitted}
+            finally:
+                store.close()
+
+
+def make_handler(app: App, token: str, port_holder: list[int]):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "driftogram"
+
+        def log_message(self, *args: Any) -> None:  # keep the terminal quiet
+            pass
+
+        def _send(self, status: int, body: bytes, kind: str) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, value: Any, status: int = 200) -> None:
+            self._send(status, json.dumps(value).encode(), "application/json")
+
+        def _allowed(self, query_token: str | None) -> bool:
+            # Another website open in the browser must not be able to read this page or make
+            # it do anything: require the local address as Host, and the per-run token.
+            host = (self.headers.get("Host") or "").lower()
+            if host not in (f"127.0.0.1:{port_holder[0]}", f"localhost:{port_holder[0]}"):
+                return False
+            origin = self.headers.get("Origin")
+            if origin and origin.lower() not in (f"http://127.0.0.1:{port_holder[0]}", f"http://localhost:{port_holder[0]}"):
+                return False
+            given = self.headers.get("X-Driftogram-Token") or query_token or ""
+            return secrets.compare_digest(given, token)
+
+        def do_GET(self) -> None:
+            url = urlparse(self.path)
+            query = parse_qs(url.query)
+            if url.path == "/":
+                if not self._allowed(query.get("t", [""])[0] or None):
+                    return self._send(403, b"Forbidden", "text/plain")
+                return self._send(200, app.page(), "text/html; charset=utf-8")
+            if url.path == "/api/progress":
+                if not self._allowed(None):
+                    return self._send(403, b"Forbidden", "text/plain")
+                return self._json(dict(app.progress.snapshot(), samples=app.samples()))
+            if url.path == "/api/text":
+                if not self._allowed(None):
+                    return self._send(403, b"Forbidden", "text/plain")
+                ids = [i for i in (query.get("ids") or [""])[0].split(",") if i]
+                return self._json(app.text((query.get("page") or ["asks"])[0], ids))
+            self._send(404, b"Not found", "text/plain")
+
+        def do_POST(self) -> None:
+            if not self._allowed(None):
+                return self._send(403, b"Forbidden", "text/plain")
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > MAX_BODY:
+                    return self._send(413, b"Too large", "text/plain")
+                body = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("expected an object")
+                path = urlparse(self.path).path
+                if path == "/api/rename":
+                    return self._json(app.rename(body))
+                if path == "/api/view":
+                    return self._json(app.save_view(body, ask=False))
+                if path == "/api/name":
+                    return self._json(app.save_view(body, ask=True))
+                if path == "/api/view/delete":
+                    return self._json(app.delete_view(body))
+                if path == "/api/refit":
+                    return self._json(app.refit())
+                if path == "/api/theme":
+                    return self._json(app.set_theme(body))
+                if path == "/api/naming":
+                    return self._json(app.choose_naming(body))
+                if path == "/api/similar":
+                    return self._json(app.similar(body))
+                if path == "/api/search":
+                    return self._json(app.search(body))
+                self._send(404, b"Not found", "text/plain")
+            except (ValueError, TypeError, KeyError) as exc:
+                self._send(400, str(exc).encode("utf-8", "replace")[:300], "text/plain; charset=utf-8")
+
+    return Handler
+
+
+def serve(app: App) -> tuple[ThreadingHTTPServer, str]:
+    """Start the local server on a random port. Returns the server and the page address."""
+    token = secrets.token_urlsafe(24)
+    port_holder = [0]
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app, token, port_holder))
+    port_holder[0] = server.server_address[1]
+    server.daemon_threads = True
+    return server, f"http://127.0.0.1:{port_holder[0]}/?t={token}"

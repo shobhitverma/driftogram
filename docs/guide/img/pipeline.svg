@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 300" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" role="img">
+  <rect width="1180" height="300" rx="16" fill="#ffffff"/>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l10 5-10 5z" fill="#666b90"/></marker></defs>
+  <g fill="none" stroke="#666b90" stroke-width="1.6" marker-end="url(#a)">
+    <path d="M214 122h28"/><path d="M446 122h28"/><path d="M678 122h28"/><path d="M910 122h28"/>
+  </g>
+  <g>
+    <rect x="22" y="52" width="190" height="140" rx="12" fill="#eef2fb" stroke="#257de0" stroke-width="1.5"/>
+    <rect x="254" y="52" width="190" height="140" rx="12" fill="#e9f8f4" stroke="#00b894" stroke-width="1.5"/>
+    <rect x="486" y="52" width="190" height="140" rx="12" fill="#fdf3e0" stroke="#f2a600" stroke-width="1.5"/>
+    <rect x="718" y="52" width="190" height="140" rx="12" fill="#fdecef" stroke="#ec4647" stroke-width="1.5"/>
+    <rect x="950" y="52" width="208" height="140" rx="12" fill="#efecfc" stroke="#6a4ce2" stroke-width="1.5"/>
+  </g>
+  <g fill="#10143a" font-size="19" font-weight="650">
+    <text x="40" y="86">1. Read</text><text x="272" y="86">2. Embed</text><text x="504" y="86">3. Find topics</text><text x="736" y="86">4. Flag</text><text x="968" y="86">5. Show</text>
+  </g>
+  <g fill="#40456b" font-size="14">
+    <text x="40" y="114">Claude Code's own</text><text x="40" y="134">session files become</text><text x="40" y="154">turns and actions.</text><text x="40" y="174">Tool output is skipped.</text>
+    <text x="272" y="114">A small open model</text><text x="272" y="134">on your CPU turns each</text><text x="272" y="154">one into a list of</text><text x="272" y="174">numbers.</text>
+    <text x="504" y="114">Similar items join</text><text x="504" y="134">into a tree. Its top</text><text x="504" y="154">branches are topics,</text><text x="504" y="174">the next are sub-topics.</text>
+    <text x="736" y="114">Plain rules on counts,</text><text x="736" y="134">distances and tokens</text><text x="736" y="154">mark what is unusual</text><text x="736" y="174">or changing.</text>
+    <text x="968" y="114">One page, served on</text><text x="968" y="134">127.0.0.1 while the</text><text x="968" y="154">command runs.</text><text x="968" y="174">Nothing is uploaded.</text>
+  </g>
+  <g font-size="13.5" fill="#666b90">
+    <text x="22" y="232">Everything above runs on your computer and uses no language model.</text>
+    <text x="22" y="256">One optional step sits between 3 and 5: Claude turns each topic's keywords into a short name, unless you ran with</text>
+    <text x="22" y="276" font-family="ui-monospace, Menlo, monospace" font-size="12.5">driftogram --names keywords</text>
+  </g>
+</svg>

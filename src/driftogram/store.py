@@ -1,0 +1,385 @@
+"""The local store: one SQLite file that only the user can read."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sqlite3
+import time
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from . import config
+from .reader import Action, Turn
+
+SCHEMA_VERSION = 7
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS source_file (
+  path TEXT PRIMARY KEY, size INTEGER, mtime REAL);
+CREATE TABLE IF NOT EXISTS turn (
+  id TEXT PRIMARY KEY, ts REAL, project TEXT, session TEXT, prompt TEXT, reply_excerpt TEXT,
+  tokens INTEGER, tokens_cached INTEGER, duration_ms INTEGER, kind TEXT, truncated INTEGER,
+  flags TEXT DEFAULT '[]', sim_prev REAL, repeat_id INTEGER, model TEXT);
+CREATE TABLE IF NOT EXISTS turn_facts (
+  turn_id TEXT PRIMARY KEY, tools TEXT, n_actions INTEGER, n_failed INTEGER,
+  files_touched INTEGER, n_subagents INTEGER, subagent_tokens INTEGER, compacted INTEGER);
+CREATE TABLE IF NOT EXISTS action (
+  id TEXT PRIMARY KEY, turn_id TEXT, ts REAL, project TEXT, session TEXT, kind TEXT, tool TEXT,
+  description TEXT, target TEXT, ok INTEGER, output_size INTEGER, error_excerpt TEXT,
+  tokens INTEGER, text_hash TEXT, flags TEXT DEFAULT '[]', model TEXT);
+CREATE TABLE IF NOT EXISTS embedding (
+  key TEXT, model TEXT, vector BLOB, PRIMARY KEY (key, model));
+CREATE TABLE IF NOT EXISTS topic_model (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, created_at REAL, n_items INTEGER,
+  params TEXT, seed INTEGER, active INTEGER DEFAULT 0, embed_model TEXT);
+CREATE TABLE IF NOT EXISTS topic (
+  model_id INTEGER, topic_id INTEGER, parent_id INTEGER, name TEXT, name_source TEXT,
+  keywords TEXT, colour INTEGER, size INTEGER, provisional INTEGER DEFAULT 0,
+  centroid BLOB, radius REAL, flags TEXT DEFAULT '[]', hidden INTEGER DEFAULT 0,
+  PRIMARY KEY (model_id, topic_id));
+CREATE TABLE IF NOT EXISTS assignment (
+  model_id INTEGER, item_id TEXT, topic_id INTEGER, sub_id INTEGER, x REAL, y REAL,
+  dist REAL, fitted INTEGER DEFAULT 0, PRIMARY KEY (model_id, item_id));
+CREATE TABLE IF NOT EXISTS topic_day (
+  model_id INTEGER, topic_id INTEGER, day TEXT, turns INTEGER, tokens INTEGER,
+  PRIMARY KEY (model_id, topic_id, day));
+CREATE TABLE IF NOT EXISTS saved_view (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, page TEXT, name TEXT, filters TEXT, keywords TEXT,
+  created_at REAL, name_source TEXT);
+CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY, title TEXT, title_source TEXT);
+CREATE TABLE IF NOT EXISTS history_day (
+  day TEXT, project TEXT, dim TEXT, key TEXT, turns INTEGER DEFAULT 0, actions INTEGER DEFAULT 0,
+  failed INTEGER DEFAULT 0, tokens INTEGER DEFAULT 0, PRIMARY KEY (day, project, dim, key));
+CREATE INDEX IF NOT EXISTS action_turn ON action (turn_id);
+CREATE INDEX IF NOT EXISTS action_hash ON action (text_hash);
+CREATE INDEX IF NOT EXISTS turn_ts ON turn (ts);
+"""
+
+
+def text_hash(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()
+
+
+def _restrict(path: Path, mode: int) -> None:
+    try:
+        os.chmod(path, mode)
+    except OSError:
+        pass  # not supported on every filesystem
+
+
+def _lock_is_stale(lock: Path) -> bool:
+    """A lock is stale when the process that wrote it is gone, or it is older than ten minutes."""
+    try:
+        if time.time() - lock.stat().st_mtime > 600:
+            return True
+        pid = int(lock.read_text().strip() or 0)
+    except (OSError, ValueError):
+        return True
+    if pid <= 0:
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except (PermissionError, OSError):
+        return False  # it exists but belongs to someone else, or the platform cannot tell
+    return False
+
+
+class Store:
+    def __init__(self, path: Path | None = None) -> None:
+        self.dir = (path.parent if path else config.home())
+        self.dir.mkdir(parents=True, exist_ok=True)
+        _restrict(self.dir, 0o700)
+        self.path = path or self.dir / "driftogram.db"
+        self._compacted: float | None = None
+        fresh = not self.path.exists()
+        self.db = sqlite3.connect(self.path, timeout=30)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.executescript(_SCHEMA)
+        if fresh:
+            _restrict(self.path, 0o600)
+        self._migrate()
+
+    # ------------------------------------------------------------------ housekeeping
+    def _migrate(self) -> None:
+        version = int(self.get("schema_version", "0") or 0)
+        if version > SCHEMA_VERSION:
+            raise RuntimeError(
+                f"This store was written by a newer Driftogram (schema {version}). Upgrade Driftogram."
+            )
+        # 2 adds turn.sim_prev (similarity to the previous turn of the session); 5 adds
+        # turn.repeat_id (the group of an ask that comes back in several sessions).
+        if 0 < version < SCHEMA_VERSION:
+            columns = {r["name"] for r in self.db.execute("PRAGMA table_info(turn)")}
+            for name, kind in (("sim_prev", "REAL"), ("repeat_id", "INTEGER"), ("model", "TEXT")):
+                if name not in columns:
+                    self.db.execute(f"ALTER TABLE turn ADD COLUMN {name} {kind}")
+            if "model" not in {r["name"] for r in self.db.execute("PRAGMA table_info(action)")}:
+                self.db.execute("ALTER TABLE action ADD COLUMN model TEXT")
+        # 3 adds the session table (titles). It is created above, so there is nothing to alter;
+        # titles are filled in as session files are next read.
+        # 6 adds turn.model (the model that answered) and 7 adds action.model (a subagent's own
+        # model). Turns stored earlier get them when their session file is read again; a turn
+        # whose file Claude Code has deleted stays without one.
+        if 0 < version < 7:
+            self.db.execute("DELETE FROM source_file")  # read every session again
+        # 4 adds history_day, the long-term summary. It is created above and filled on the next run.
+        if version != SCHEMA_VERSION:
+            self.set("schema_version", str(SCHEMA_VERSION))
+
+    def close(self) -> None:
+        self.db.commit()
+        self.db.close()
+
+    def get(self, key: str, default: str | None = None) -> str | None:
+        row = self.db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
+
+    def set(self, key: str, value: str) -> None:
+        self.db.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", (key, value))
+        self.db.commit()
+
+    @contextmanager
+    def refresh_lock(self) -> Iterator[bool]:
+        """Only one run refreshes at a time. Yields False when another run holds the lock."""
+        lock = self.dir / "refresh.lock"
+        try:
+            if lock.exists() and _lock_is_stale(lock):
+                lock.unlink()  # left behind by a run that was killed, such as a hook at session end
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except (FileExistsError, OSError):
+            yield False
+            return
+        try:
+            os.write(fd, str(os.getpid()).encode())
+            os.close(fd)
+            yield True
+        finally:
+            try:
+                lock.unlink()
+            except OSError:
+                pass
+
+    # ------------------------------------------------------------------ ingestion
+    def file_changed(self, path: Path) -> bool:
+        try:
+            stat = path.stat()
+        except OSError:
+            return False
+        row = self.db.execute("SELECT size, mtime FROM source_file WHERE path=?", (str(path),)).fetchone()
+        return row is None or row["size"] != stat.st_size or abs(row["mtime"] - stat.st_mtime) > 1e-6
+
+    def mark_file(self, path: Path) -> None:
+        try:
+            stat = path.stat()
+        except OSError:
+            return
+        self.db.execute("INSERT OR REPLACE INTO source_file VALUES (?,?,?)", (str(path), stat.st_size, stat.st_mtime))
+
+    def add_turns(self, turns: Iterable[Turn]) -> int:
+        """Store turns and their actions. Idempotent: an id already present is left alone."""
+        added = 0
+        for t in turns:
+            cur = self.db.execute(
+                "INSERT OR IGNORE INTO turn (id, ts, project, session, prompt, reply_excerpt, tokens,"
+                " tokens_cached, duration_ms, kind, truncated, model) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (t.id, t.ts, t.project, t.session, t.prompt, t.reply, t.tokens, t.tokens_cached,
+                 t.duration_ms, t.kind, int(t.truncated), t.model or None),
+            )
+            if not cur.rowcount:
+                if t.model:  # stored before models were kept: fill it in, change nothing else
+                    self.db.execute("UPDATE turn SET model=? WHERE id=? AND model IS NULL", (t.model, t.id))
+                for a in t.actions:
+                    if a.model:
+                        self.db.execute("UPDATE action SET model=? WHERE id=? AND model IS NULL", (a.model, a.id))
+                continue
+            added += 1
+            tools = sorted({a.tool for a in t.actions if a.kind in ("tool", "subagent")})
+            files = {a.target for a in t.actions if a.tool in ("Read", "Edit", "Write", "NotebookEdit", "MultiEdit")}
+            subagents = [a for a in t.actions if a.kind == "subagent"]
+            self.db.execute(
+                "INSERT OR REPLACE INTO turn_facts VALUES (?,?,?,?,?,?,?,?)",
+                (t.id, json.dumps(tools), len([a for a in t.actions if a.kind != "compaction"]),
+                 sum(1 for a in t.actions if not a.ok), len(files), len(subagents),
+                 sum(a.tokens for a in subagents), int(t.compacted)),
+            )
+            self.add_actions(t.actions)
+        self.db.commit()
+        return added
+
+    def set_titles(self, titles: dict[str, tuple[str, str]]) -> None:
+        """Record session titles. A title the user chose is never replaced by a generated one."""
+        for session, (title, source) in titles.items():
+            row = self.db.execute("SELECT title_source FROM session WHERE id=?", (session,)).fetchone()
+            if row is not None and row["title_source"] == "user" and source != "user":
+                continue
+            self.db.execute("INSERT OR REPLACE INTO session VALUES (?,?,?)", (session, title, source))
+
+    def add_actions(self, actions: Iterable[Action]) -> int:
+        added = 0
+        for a in actions:
+            cur = self.db.execute(
+                "INSERT OR IGNORE INTO action (id, turn_id, ts, project, session, kind, tool, description,"
+                " target, ok, output_size, error_excerpt, tokens, text_hash, model) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (a.id, a.turn_id, a.ts, a.project, a.session, a.kind, a.tool, a.description, a.target,
+                 int(a.ok), a.output_size, a.error_excerpt, a.tokens, text_hash(a.text), a.model or None),
+            )
+            added += cur.rowcount
+        return added
+
+    # ------------------------------------------------------------------ embeddings
+    def missing_embeddings(self, keys: list[str], model: str) -> list[str]:
+        have: set[str] = set()
+        for i in range(0, len(keys), 500):
+            chunk = keys[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            rows = self.db.execute(
+                f"SELECT key FROM embedding WHERE model=? AND key IN ({marks})", (model, *chunk)
+            )
+            have.update(r["key"] for r in rows)
+        seen: set[str] = set()
+        out = []
+        for k in keys:
+            if k not in have and k not in seen:
+                seen.add(k)
+                out.append(k)
+        return out
+
+    def put_embeddings(self, keys: list[str], vectors: np.ndarray, model: str) -> None:
+        self.db.executemany(
+            "INSERT OR REPLACE INTO embedding VALUES (?,?,?)",
+            [(k, model, np.asarray(v, dtype=np.float32).tobytes()) for k, v in zip(keys, vectors)],
+        )
+        self.db.commit()
+
+    def get_embeddings(self, keys: list[str], model: str) -> np.ndarray:
+        found: dict[str, np.ndarray] = {}
+        for i in range(0, len(keys), 500):
+            chunk = keys[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            for r in self.db.execute(
+                f"SELECT key, vector FROM embedding WHERE model=? AND key IN ({marks})", (model, *chunk)
+            ):
+                found[r["key"]] = np.frombuffer(r["vector"], dtype=np.float32)
+        if not keys:
+            return np.zeros((0, 0), dtype=np.float32)
+        return np.vstack([found[k] for k in keys])
+
+    # ------------------------------------------------------------------ reads
+    def rows(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
+        return self.db.execute(sql, args).fetchall()
+
+    def count(self, table: str) -> int:
+        return int(self.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+
+    def active_model(self, kind: str) -> sqlite3.Row | None:
+        return self.db.execute(
+            "SELECT * FROM topic_model WHERE kind=? AND active=1 ORDER BY id DESC LIMIT 1", (kind,)
+        ).fetchone()
+
+    # ------------------------------------------------------------------ forgetting
+    def forget(self, project: str | None = None, before: float | None = None, everything: bool = False) -> int:
+        """Delete stored history. Returns the number of turns removed."""
+        if everything:
+            n = self.count("turn")
+            for table in ("turn", "turn_facts", "action", "embedding", "topic_model", "topic",
+                          "assignment", "topic_day", "saved_view", "source_file", "session", "history_day"):
+                self.db.execute(f"DELETE FROM {table}")
+            self.set("forget_rules", "[]")
+            self.set("compacted_before", "")
+            self._compacted = 0.0
+            self.db.commit()
+            self.db.execute("VACUUM")
+            return n
+        where: list[str] = []
+        args: list[Any] = []
+        if project:
+            where.append("(project=? OR project LIKE ?)")
+            args += [project, project.rstrip("/") + "/%"]
+        if before is not None:
+            where.append("ts<?")
+            args.append(before)
+        if not where:
+            return 0
+        clause = " AND ".join(where)
+        ids = self._delete_detail(clause, args)
+        # Forgetting also removes the long-term summary of what was forgotten.
+        summary, summary_args = [], []
+        if project:
+            summary.append("(project=? OR project LIKE ?)")
+            summary_args += [project, project.rstrip("/") + "/%"]
+        if before is not None:
+            summary.append("day<?")
+            summary_args.append(time.strftime("%Y-%m-%d", time.localtime(before)))
+        self.db.execute(f"DELETE FROM history_day WHERE {' AND '.join(summary)}", summary_args)
+        # Forgotten transcripts must not be read back in on the next run.
+        rules = json.loads(self.get("forget_rules", "[]") or "[]")
+        rules.append({"project": project, "before": before})
+        self.set("forget_rules", json.dumps(rules))
+        self.db.commit()
+        self.db.execute("VACUUM")
+        return len(ids)
+
+    def _delete_detail(self, clause: str, args: list[Any]) -> list[str]:
+        """Delete turns and actions matching the clause, with everything that hangs off them."""
+        ids = [r["id"] for r in self.db.execute(f"SELECT id FROM turn WHERE {clause}", args)]
+        self.db.execute(f"DELETE FROM action WHERE {clause}", args)
+        self.db.execute(f"DELETE FROM turn WHERE {clause}", args)
+        for i in range(0, len(ids), 500):
+            chunk = ids[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            self.db.execute(f"DELETE FROM turn_facts WHERE turn_id IN ({marks})", chunk)
+            self.db.execute(f"DELETE FROM embedding WHERE key IN ({marks})", chunk)
+            self.db.execute(f"DELETE FROM assignment WHERE item_id IN ({marks})", chunk)
+        self.db.execute("DELETE FROM embedding WHERE length(key)=40 AND key NOT IN (SELECT text_hash FROM action)")
+        self.db.execute("DELETE FROM assignment WHERE item_id NOT IN (SELECT id FROM turn) AND item_id NOT IN (SELECT text_hash FROM action)")
+        self.db.execute("DELETE FROM session WHERE id NOT IN (SELECT session FROM turn) AND id NOT IN (SELECT session FROM action)")
+        return ids
+
+    def drop_detail_before(self, cutoff: float) -> int:
+        """Drop turns and actions older than the cutoff, keeping their long-term summary.
+
+        Unlike ``forget``, this leaves ``history_day`` alone. The cutoff is remembered, so
+        transcripts that are still on disk are not read back in.
+        """
+        if not self.db.execute("SELECT 1 FROM turn WHERE ts<? UNION ALL SELECT 1 FROM action WHERE ts<? LIMIT 1",
+                               (cutoff, cutoff)).fetchone():
+            self._compacted = max(self.compacted_before(), cutoff)
+            self.set("compacted_before", repr(self._compacted))
+            return 0
+        ids = self._delete_detail("ts<?", [cutoff])
+        self._compacted = max(self.compacted_before(), cutoff)
+        self.set("compacted_before", repr(self._compacted))
+        self.db.commit()
+        if len(ids) >= 500:
+            self.db.execute("VACUUM")
+        return len(ids)
+
+    def compacted_before(self) -> float:
+        if self._compacted is None:
+            self._compacted = float(self.get("compacted_before") or 0)
+        return self._compacted
+
+    def is_forgotten(self, project: str, ts: float) -> bool:
+        if ts < self.compacted_before():
+            return True
+        for rule in json.loads(self.get("forget_rules", "[]") or "[]"):
+            p, before = rule.get("project"), rule.get("before")
+            in_project = p is None or project == p or project.startswith(p.rstrip("/") + "/")
+            in_time = before is None or ts < before
+            if in_project and in_time:
+                return True
+        return False
+
+
+def jdump(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))

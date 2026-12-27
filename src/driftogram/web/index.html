@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Driftogram</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27%3E%3Crect width=%2720%27 height=%2720%27 rx=%274%27 fill=%27%230c1130%27/%3E%3Cg transform=%27translate(2.5 2.5) scale(.75)%27%3E%3Crect x=%271%27 y=%271%27 width=%275%27 height=%275%27 rx=%271%27 fill=%27%23bcbfd9%27 opacity=%27.3%27/%3E%3Crect x=%277.5%27 y=%271%27 width=%275%27 height=%275%27 rx=%271%27 fill=%27%23bcbfd9%27 opacity=%27.3%27/%3E%3Crect x=%2714%27 y=%271%27 width=%275%27 height=%275%27 rx=%271%27 fill=%27%23ffc763%27/%3E%3Crect x=%271%27 y=%277.5%27 width=%275%27 height=%275%27 rx=%271%27 fill=%27%23bcbfd9%27 opacity=%27.3%27/%3E%3Crect x=%277.5%27 y=%277.5%27 width=%275%27 height=%275%27 rx=%271%27 fill=%27%23e2542e%27/%3E%3Crect x=%2714%27 y=%277.5%27 width=%275%27 height=%275%27 rx=%271%27 fill=%27%23ff8c50%27/%3E%3Crect x=%271%27 y=%2714%27 width=%275%27 height=%275%27 rx=%271%27 fill=%27%23bcbfd9%27 opacity=%27.3%27/%3E%3Crect x=%277.5%27 y=%2714%27 width=%275%27 height=%275%27 rx=%271%27 fill=%27%23bcbfd9%27 opacity=%27.3%27/%3E%3Crect x=%2714%27 y=%2714%27 width=%275%27 height=%275%27 rx=%271%27 fill=%27%234cc3de%27/%3E%3C/g%3E%3C/svg%3E">
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg class="logo" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="5" height="5" rx="1" fill="currentColor" opacity=".18"/><rect x="7.5" y="1" width="5" height="5" rx="1" fill="currentColor" opacity=".18"/><rect x="14" y="1" width="5" height="5" rx="1" fill="var(--mark-hot, #e0582e)"/><rect x="1" y="7.5" width="5" height="5" rx="1" fill="currentColor" opacity=".18"/><rect x="7.5" y="7.5" width="5" height="5" rx="1" fill="var(--mark-hot, #e0582e)" opacity=".55"/><rect x="14" y="7.5" width="5" height="5" rx="1" fill="var(--mark-hot, #e0582e)"/><rect x="1" y="14" width="5" height="5" rx="1" fill="currentColor" opacity=".18"/><rect x="7.5" y="14" width="5" height="5" rx="1" fill="currentColor" opacity=".18"/><rect x="14" y="14" width="5" height="5" rx="1" fill="var(--mark-cool, #247a9e)" opacity=".7"/></svg>Driftogram</div>
+  <nav class="tabs" role="tablist" aria-label="What a dot is">
+    <button role="tab" id="tab-asks" data-page="asks" title="One dot is something you asked for, with Claude's reply">Prompts</button>
+    <button role="tab" id="tab-actions" data-page="actions" title="One dot is one thing Claude did: a tool call, a subagent run or a slash command">Actions</button>
+  </nav>
+  <div class="colour-by" id="colour-by" hidden>
+    <span>Colour by</span>
+    <button data-colour="group" aria-pressed="true">Group</button>
+    <button data-colour="tool" aria-pressed="false">Tool</button>
+  </div>
+  <div class="measure" id="measure" hidden>
+    <span>Measure</span>
+    <button data-measure="turns" aria-pressed="true">Turns</button>
+    <button data-measure="tokens" aria-pressed="false" title="Size everything by tokens spent instead of by number of turns">Tokens</button>
+  </div>
+  <input id="search" type="search" placeholder="Search text" aria-label="Search text" autocomplete="off" spellcheck="false">
+  <button class="small" id="meaning" hidden title="Finds turns that mean the same, even in other words. Runs on this computer and takes a few seconds.">Search by meaning</button>
+  <button class="small" id="recap-btn" hidden title="Copies a Markdown summary of the last 7 days: topics, sessions, tokens and what is worth a look">Copy recap</button>
+  <button class="small" id="theme" title="Colour mode: follows your system on Auto">Auto</button>
+  <div class="meta" id="meta"></div>
+</header>
+
+<div class="app">
+  <nav class="rail" aria-label="Views">
+    <div class="rail-title">Views</div>
+    <div id="nav" class="nav"></div>
+    <div id="saved" class="saved" hidden>
+      <div class="rail-title">Saved views</div>
+      <div id="views" class="legend views"></div>
+    </div>
+    <footer class="foot" id="foot"></footer>
+  </nav>
+
+  <main class="centre">
+    <div class="viewbar">
+      <h1 id="view-title"></h1>
+      <div class="pchooser" id="pchooser" role="group" aria-label="Panels shown in this view"></div>
+    </div>
+    <div class="notice" id="notice" hidden></div>
+    <div class="board" id="board">
+      <section class="panel tree-panel" data-panel="tree" aria-label="Topic tree">
+        <h2 id="tree-title">Topics</h2>
+        <div id="tree-stats" class="tstats" hidden></div>
+        <div id="tree" class="tree"></div>
+        <div class="tree-help" id="tree-help"></div>
+      </section>
+
+      <section class="panel map-panel" data-panel="map" aria-label="Map">
+        <canvas id="map" tabindex="0" aria-label="Map of items, coloured by topic. The list holds the same items as text."></canvas>
+        <div class="map-tools">
+          <button class="small" id="box-mode" aria-pressed="false" title="Then drag on the map. Shift-drag does the same.">Select area</button>
+          <button class="small" id="reset-view">Reset view</button>
+        </div>
+        <div class="map-help">Scroll to zoom · drag to move · click a dot to select it</div>
+        <div class="map-empty" id="map-empty" hidden></div>
+      </section>
+
+      <section class="panel" data-panel="day">
+        <h2 id="timeline-title">Per day</h2>
+        <div class="cv"><canvas id="timeline" aria-label="Items per day. Drag across to select a date range."></canvas></div>
+      </section>
+
+      <section class="panel" data-panel="flags">
+        <h2>Interesting</h2>
+        <div id="flags" class="flags scroll"></div>
+      </section>
+
+      <section class="panel" data-panel="year" id="year-panel">
+        <h2>The longer view <span class="sub" id="year-sub"></span></h2>
+        <div class="cv"><canvas id="year" aria-label="Items per week over the past year, from the long-term summary."></canvas></div>
+        <p class="year-note" id="year-note"></p>
+      </section>
+
+      <section class="panel" data-panel="heat" id="heat-panel">
+        <h2>The driftogram <span class="sub" id="heat-sub"></span></h2>
+        <div id="heat" class="heat scroll"></div>
+      </section>
+
+      <section class="pwrap" data-panel="effort" aria-label="Where effort went">
+        <div id="effort" class="hists"></div>
+      </section>
+
+      <section class="pwrap" data-panel="breakdown" aria-label="Breakdown">
+        <div id="hists" class="hists"></div>
+      </section>
+
+      <section class="panel" data-panel="list">
+        <h2 id="list-title">Turns</h2>
+        <div id="list" class="list scroll"></div>
+      </section>
+    </div>
+  </main>
+
+  <aside class="filters" aria-label="Filters">
+    <div class="fhead">
+      <h2>Filters</h2>
+      <button class="link" id="clear-all" hidden>Clear all</button>
+    </div>
+    <div class="crumbs" id="crumbs" aria-live="polite"></div>
+    <div id="summary" class="summary"></div>
+    <section class="fsec">
+      <h3 id="legend-title">Topics</h3>
+      <div id="legend" class="legend"></div>
+    </section>
+    <div id="facets" class="facets"></div>
+  </aside>
+</div>
+
+<div id="tip" class="tip" hidden></div>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>/*__JS__*/</script>
+</body>
+</html>

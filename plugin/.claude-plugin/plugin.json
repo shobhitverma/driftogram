@@ -1,0 +1,9 @@
+{
+  "name": "driftogram",
+  "version": "0.1.0",
+  "description": "A local map of what you use Claude Code for, coloured by topic, with what changed flagged. Run `uvx driftogram` in a terminal.",
+  "author": { "name": "Shobhit Verma", "url": "https://driftogram.com" },
+  "homepage": "https://driftogram.com",
+  "license": "Apache-2.0",
+  "keywords": ["history", "topics", "visualization", "usage", "embeddings"]
+}

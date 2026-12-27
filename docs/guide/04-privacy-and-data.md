@@ -1,0 +1,94 @@
+# 4. Privacy and your data
+
+## The short version
+
+- Everything is read, embedded and analysed **on your computer**.
+- One thing leaves it by default: a few example turns per topic, sent to Claude to name the topics. `driftogram --names keywords` turns that off.
+- Everything is in one folder that only you can read, and one command deletes it.
+
+## What is stored
+
+Driftogram keeps one file, `~/.driftogram/driftogram.db`, readable only by your user account.
+
+| Stored | Detail |
+|---|---|
+| Your turns | The prompt (first 1,000 characters), the start of Claude's reply (400 characters), the time, project, session, token counts, and the name of the model that answered |
+| Actions | The tool, a one-line description, the target (file path, command, search pattern or address), whether it succeeded, the size of its output, and the first 200 characters of an error |
+| Vectors | One list of numbers per turn and per distinct action, computed locally |
+| Topics | Names, keywords, colours and each item's position on the map |
+| Session titles | The short title Claude Code wrote for each session, passed through the secret filter |
+| Your settings and saved views | |
+
+**Not stored:** the output of tools. File contents and command output stay in Claude Code's
+own files. Only their size is recorded.
+
+The embedding model (about 65 MB) is kept in `~/.driftogram/models/`.
+
+## Secrets
+
+Before anything is stored, text that looks like a key or token is replaced with
+`[redacted]`: common key formats (such as `sk-…`, GitHub and Slack tokens, AWS key ids,
+bearer tokens, JWTs), private key blocks, values assigned to names like `API_KEY` or
+`PASSWORD`, and passwords inside addresses.
+
+This catches recognisable shapes. **It is not a guarantee.** An unusual secret pasted into a
+prompt will be stored as you typed it.
+
+## How long it is kept
+
+Claude Code deletes its own session files after 30 days by default. Driftogram keeps what it
+has read for longer, in two steps. The first run tells you this.
+
+1. **Every turn, in full, for 90 days.** That is the text, the embeddings and the place on
+   the map.
+2. **Daily counts only, for a year.** When a day is older than 90 days, its text and
+   embeddings are deleted. What stays is how many turns, actions, failed actions and tokens
+   there were that day, by topic, tool, action group and project. No prompt text is kept, but
+   topic names are, and a topic name is made from your prompts.
+
+Both stay on your computer. Nothing is uploaded, and there is no account.
+
+- `driftogram --keep 30` matches Claude Code's 30 days. Any number of days works, or `forever`.
+- `driftogram --history 180` keeps the daily counts for half a year. `forever` also works.
+- Shortening `--keep` deletes detail on the next run, and that cannot be undone. The counts
+  for those days are kept.
+- `driftogram forget …` deletes by project, by date, or everything. See [Commands](03-commands-and-settings.md#your-data).
+
+## What leaves your computer
+
+| When | What is sent | To |
+|---|---|---|
+| First run only | A request to download the embedding model | Hugging Face |
+| When topics are found or refitted, unless you ran with `--names keywords` | Each topic's keywords and three example turns, each cut to 200 characters and passed through the secret filter | Claude, through your Claude Code login |
+| When you click *Name this selection with Claude* | That selection's distinctive words and three example turns | Claude, the same way |
+
+Nothing else. There is no telemetry and no account. **Search by meaning, find similar, the recap,
+the repeated-ask detection and the long-term counts all run on your computer.**
+
+The page holds your project folder paths, so it can build the resume command. A copy exported
+with `--no-text` leaves the paths and the recap out.
+
+The turns sent for naming are ones you already sent to Claude when you typed them. To send
+nothing at all, run `driftogram --names keywords`.
+
+## The page in your browser
+
+- It is served only on `127.0.0.1`, on a random port, and only while the command is running.
+- The address contains a one-time token. Without it, requests are refused, so another website open in your browser cannot read the page.
+- **The page contains your prompts.** Anyone who can see your screen can read them, and anyone you give the address to on the same machine can open it while the command runs.
+
+## Files you create
+
+- **`driftogram export`** writes a file that contains your prompt text (each turn cut to 300 characters) unless you add `--no-text`. Treat it like a document full of your prompts. With `--no-text`, session names are left out too, because a title is a summary of what you asked; sessions appear as `session` and the start of their id.
+- **`driftogram share`** writes an image with topic names and counts only. Look at it before posting: a topic name can itself give something away. Leave one out with `--hide "name"`.
+
+## Removing everything
+
+```
+driftogram forget --all      # delete the stored history
+rm -rf ~/.driftogram         # also remove the embedding model and settings
+```
+
+If you installed the plugin, uninstall it as well so it stops reading new turns.
+
+Next: [Troubleshooting](05-troubleshooting.md).

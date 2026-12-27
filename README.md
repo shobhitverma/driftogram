@@ -1,0 +1,129 @@
+# Driftogram
+
+**See what you have been using Claude Code for, and what changed this week.**
+
+Driftogram reads the Claude Code session history that is already on your computer and opens
+one interactive page:
+
+- **A tree of topics.** Every topic is a tile sized by its share of your turns or tokens, with its sub-topics inside. Click to open one.
+- **A map of every turn** as an optional panel: one dot each, with similar requests placed together.
+- **Filters that stack**: topic, project, session, dates, tokens, tools used, text search, or a box drawn on the map. Split a topic into its sub-topics.
+- **What is interesting, flagged**: unusual turns, possible new topics, surges, expensive turns, turns where many tool calls failed, prompts going in circles.
+- **A second page for what Claude did**: every tool call, subagent run and slash command, grouped into kinds of work, with failure rates and output sizes.
+
+Everything is computed locally. The only optional use of a language model is giving topics
+short names, on the cheapest Claude model by default, and you are asked first.
+
+**Full guide: [docs/guide/](docs/guide/README.md)** (getting started, reading the page,
+commands, privacy, troubleshooting, worked examples, how it works).
+
+> **Status: v0.1 is not released yet.** Until it is, `uvx driftogram` will not work; run it
+> from source (see [Run from source](#run-from-source)).
+
+## Install and run
+
+You need [`uv`](https://docs.astral.sh/uv/getting-started/installation/). You do not need
+Python: `uv` brings its own.
+
+```
+uvx driftogram
+```
+
+The page opens in your browser straight away and shows progress while Driftogram reads your
+history; it switches to the page by itself when ready. The first run downloads the packages
+and a small embedding model. On a history of about 60 turns and 530 actions it took about 70
+seconds on an Apple-silicon laptop; later runs take a second or two.
+
+**It is built to stay small.** Embedding and topic fitting run in short-lived worker
+processes, and Driftogram checks free memory and processor cores to choose how hard to work.
+On a history of 10,200 turns and 61,000 actions the largest worker peaked at about
+320 to 350 MB (the embedding model), and the command that stays running while the page is open
+used 51 MB.
+
+### As a Claude Code plugin
+
+```
+/plugin marketplace add shobhitverma/driftogram
+/plugin install driftogram@driftogram
+```
+
+The plugin keeps the page's data fresh in the background when a session starts. It prints
+nothing, never calls a model, and does nothing until you have run `uvx driftogram` once
+yourself. You still open the page with `uvx driftogram` in a terminal: a Claude Code slash
+command would pass through the model on every use, and Driftogram is meant to cost nothing
+to open.
+
+## Commands
+
+```
+driftogram                      refresh and open the page
+driftogram --no-open            print the address instead of opening a browser
+driftogram --project PATH       one project only
+driftogram --session NAME       one session only (part of its name, or the start of its id)
+driftogram --refit              recompute topics
+driftogram --undo-refit         return to the previous topics
+driftogram --names MODEL        who names topics: haiku (default), another Claude model, or keywords
+driftogram --tier TIER          how hard to work: auto (default), low, standard or high
+driftogram --keep DAYS          how long to keep every turn in full (default: 90, or forever)
+driftogram --history DAYS       how long to keep daily counts after that (default: 365, or forever)
+driftogram find "what you remember"   the sessions closest in meaning, each with its resume command
+driftogram recap                a Markdown recap of the last 7 days (--days N, -o FILE)
+driftogram --json               topics, counts, flags and examples as JSON
+driftogram export -o page.html  a standalone copy of the page (add --no-text to leave prompts out)
+driftogram share -o card.png    an image with topic names and a heatmap, no prompt text
+driftogram forget --all         delete Driftogram's store (or --project PATH, --before DATE)
+```
+
+## What it stores, and where
+
+| What | Where | Notes |
+|---|---|---|
+| Your turns (prompt, start of the reply, token counts) | `~/.driftogram/driftogram.db` | Readable only by you. |
+| Actions (tool, description, target, size, success) | same file | **Tool outputs are never stored**, only their size. |
+| Embeddings and topics | same file | Computed on your machine with `BAAI/bge-small-en-v1.5`. |
+
+- Driftogram keeps every turn for 90 days, longer than Claude Code keeps its own transcripts (30 days by default). After that it keeps only daily counts by topic, tool and project, for a year. Change both with `--keep DAYS` and `--history DAYS`.
+- Things that look like keys and tokens are masked before anything is stored. This catches common shapes, not every possible secret.
+- **Naming topics** sends each topic's keywords and three short example turns to Claude through your existing Claude Code login. It happens when topics are fitted, not on every run. `--names keywords` turns it off, and then nothing leaves your machine. Naming 4 topics and 30 action groups on the cheapest model costs under one cent.
+- The page is served from `127.0.0.1` on a random port while the command runs, and needs a per-run token. Closing the command ends it.
+- An exported page contains your prompt text. The share card does not.
+
+To remove everything: `driftogram forget --all`, and uninstall the plugin.
+
+## How it works
+
+1. **Read.** Each typed prompt and Claude's final reply is a *turn*. Tool calls, subagents and slash commands are *actions*. Tool results, system messages and Driftogram's own naming requests are skipped.
+2. **Embed.** Turns and action descriptions become vectors with [fastembed](https://github.com/qdrant/fastembed), on your CPU.
+3. **Find topics.** Similar items are gathered into at most 256 small groups, and the groups are joined pair by pair into a tree (Ward's method on cosine distance). The tree's top branches are the topics and the branches below them are the sub-topics. Class-based TF-IDF picks each one's keywords, as [BERTopic](https://github.com/MaartenGr/BERTopic) does. The tree is built on the groups, never on single items, so its cost does not grow with the square of your history. [raso](https://github.com/mmacpherson/raso), a small Rust library, draws the optional map with UMAP.
+4. **Stay stable.** Topics change only on a refit. New turns are placed into existing topics, and a group of new turns that fit nowhere is shown as a *possible new topic* until you refit.
+5. **Flag.** Plain rules on counts, distances and token numbers. No model.
+
+## Limits to know about
+
+- Claude Code's transcript format is internal and can change. The reader skips what it does not recognise; a format change could still mean missing data until Driftogram is updated.
+- Topics need about 30 turns. With fewer, the tree shows your projects instead.
+- Several flags need weeks of history before they can appear.
+- The default embedding model is English-only. For other languages use `--embed-model` with a multilingual fastembed model.
+- Needs Python 3.11 or newer (uv provides it). Runs on macOS. Linux should work; Windows is untested.
+
+## Run from source
+
+```
+git clone https://github.com/shobhitverma/driftogram && cd driftogram
+uv run driftogram
+```
+
+To change Driftogram, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## In this repository
+
+| Path | What |
+|---|---|
+| `src/driftogram/` | The Python package, including the page it serves (`web/`) |
+| `plugin/`, `.claude-plugin/` | The Claude Code plugin and its marketplace file |
+| `tests/` | Tests. They build a temporary Claude Code folder and never load the real model |
+| `docs/guide/` | The user guide, also published at [driftogram.com/docs](https://driftogram.com/docs/) |
+
+## Licence
+
+Apache-2.0. See [LICENSE](LICENSE).

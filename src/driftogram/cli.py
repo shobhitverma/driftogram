@@ -1,0 +1,438 @@
+"""Command line for Driftogram."""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import os
+import sys
+import time
+import webbrowser
+from datetime import datetime
+from pathlib import Path
+
+from . import __version__, build, config, naming, pipeline, render
+from .config import LIMITS
+from .embed import ModelUnavailable
+from .store import Store
+
+
+def say(message: str = "") -> None:
+    print(message, file=sys.stderr)
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="driftogram",
+        description="A local picture of what you use Claude Code for: a tree of topics, with what changed flagged.")
+    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap"], help="optional sub-command")
+    p.add_argument("query", nargs="*", help="find: what to look for, in your own words")
+    p.add_argument("--version", action="version", version=f"driftogram {__version__}")
+    p.add_argument("--no-open", action="store_true", help="print the address instead of opening a browser")
+    p.add_argument("--json", action="store_true", help="print topics, counts, flags and examples as JSON")
+    p.add_argument("--quiet", action="store_true", help="refresh only and print nothing (used by the hook)")
+    p.add_argument("--refit", action="store_true", help="recompute topics")
+    p.add_argument("--undo-refit", action="store_true", help="return to the previous topics")
+    p.add_argument("--names", metavar="MODEL", help="who names topics: haiku (default), any Claude model alias, or keywords")
+    p.add_argument("--project", metavar="PATH", help="one project only")
+    p.add_argument("--session", metavar="NAME_OR_ID", help="one session only: part of its name, or the start of its id")
+    p.add_argument("--keep", metavar="DAYS", help="how long to keep every turn in full: days (default 90), or forever")
+    p.add_argument("--history", metavar="DAYS", help="how long to keep daily counts after that: days (default 365), or forever")
+    p.add_argument("--tier", choices=["auto", "low", "standard", "high"], default=None,
+                   help="how hard to work: auto (default) picks from free memory and cores")
+    p.add_argument("--embed-model", metavar="NAME", help="embedding model (changing it re-embeds everything)")
+    p.add_argument("-o", "--output", metavar="FILE", help="output file for export and share")
+    p.add_argument("--no-text", action="store_true", help="export: leave prompt text out")
+    p.add_argument("--days", type=int, default=None, help="share: days on the card (default 30). recap: days covered (default 7)")
+    p.add_argument("--hide", action="append", default=[], metavar="TOPIC", help="share: leave this topic off the card")
+    p.add_argument("--before", metavar="DATE", help="forget: everything before this date (YYYY-MM-DD)")
+    p.add_argument("--all", action="store_true", help="forget: everything")
+    p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    return p
+
+
+def _interactive() -> bool:
+    return sys.stdin.isatty() and sys.stderr.isatty()
+
+
+def _settle_names(store: Store, args: argparse.Namespace) -> tuple[str, str, bool]:
+    """Who names topics. Returns (mode, model, name_everything).
+
+    Claude names topics unless the user chose keywords. Nothing is asked: the first run says
+    what is sent and how to switch it off, then names every topic. ``name_everything`` is true
+    on that first run, and again after a run where naming failed outright, so a missing or
+    logged-out ``claude`` is not left with keyword names for good.
+    """
+    if args.names:
+        if args.names == "keywords":
+            store.set("names", "keywords")
+        else:
+            if store.get("names") != "claude":
+                store.set("names_pending", "1")  # switched on: name what is already there
+            store.set("names", "claude")
+            store.set("name_model", args.names)
+    mode = store.get("names")
+    model_name = store.get("name_model") or config.DEFAULT_NAME_MODEL
+    if mode == "keywords":
+        return mode, model_name, False
+    if mode not in ("claude",):
+        if args.json:
+            return "keywords", model_name, False  # a script reading JSON gets no model call it did not ask for
+        store.set("names", "claude")
+        store.set("name_model", model_name)
+        store.set("names_pending", "1")
+    return "claude", model_name, store.get("names_pending") == "1"
+
+
+def _run_naming(store: Store, summary: pipeline.Summary, mode: str, model_name: str, everything: bool = False) -> None:
+    if mode != "claude":
+        return
+    failed = named = 0
+    for kind in pipeline.KINDS:
+        ids = None if everything else summary.new_topics.get(kind)
+        if ids is None and not everything:
+            continue
+        if ids == []:
+            continue
+        result = naming.name_topics(store, kind, ids, model_name)
+        if result.error:
+            failed += 1
+            say(f"Could not name {kind} topics with Claude ({result.error}). Using keyword names; will retry on the next run.")
+        elif result.names:
+            named += len(result.names)
+            say(f"Named {len(result.names)} {kind} topics with {model_name}.")
+    if everything:
+        # Keep trying on later runs only while nothing at all came back.
+        store.set("names_pending", "1" if failed and not named else "0")
+
+
+def _mostly_non_latin(store: Store) -> bool:
+    rows = store.rows("SELECT prompt FROM turn ORDER BY ts DESC LIMIT 200")
+    letters = [c for r in rows for c in r["prompt"] if c.isalpha()]
+    if len(letters) < 400:
+        return False
+    return sum(1 for c in letters if ord(c) > 0x24F) / len(letters) > 0.5
+
+
+def _first_run_notes(store: Store) -> None:
+    if store.get("ready") == "1":
+        return
+    say(f"Driftogram keeps its history in {store.path}, readable only by you.")
+    say("It keeps every turn for 90 days, longer than Claude Code keeps its own transcripts (30 days by default).")
+    say("After that it keeps only daily counts by topic, tool and project, for a year. Your history stays on this computer.")
+    say("Change that with --keep DAYS and --history DAYS (or forever), or delete with: driftogram forget --all")
+    say()
+
+
+def _json_summary(data: dict) -> dict:
+    out: dict = {"meta": {k: data["meta"][k] for k in ("version", "generated", "spanDays", "naming")},
+                 "sessions": data["meta"]["sessions"]}
+    for page in ("asks", "actions"):
+        p = data[page]
+        topics = []
+        for t in p["topics"]:
+            members = [i for i in range(p["n"]) if p["topic"][i] == t["id"]] if t["parent"] == -1 else \
+                      [i for i in range(p["n"]) if p["sub"][i] == t["id"]]
+            examples = [p["text"][i][:160] for i in members[:3]] if "text" in p else []
+            topics.append({**{k: t[k] for k in ("id", "parent", "name", "keywords", "size", "provisional", "flags")},
+                           "count": len(members), "examples": examples})
+        out[page] = {"count": p["n"], "topics": topics, "flags": p["flagList"]}
+    out["history"] = data.get("history")
+    return out
+
+
+def _find(store: Store, query: str, as_json: bool) -> int:
+    """Print the turns closest in meaning to the query, each with the command that resumes its session."""
+    from . import search
+
+    if not query.strip():
+        say('Say what to look for: driftogram find "where I fixed the webhook retries"')
+        return 2
+    try:
+        found = search.describe(store, search.by_meaning(store, query, limit=60))
+        hits, seen = [], set()
+        for hit in found:  # the best turn of each session: the question is usually "which session was it?"
+            if hit["session"] not in seen:
+                seen.add(hit["session"])
+                hits.append(hit)
+        hits = hits[:8]
+    except ModelUnavailable as exc:
+        say(str(exc))
+        return 2
+    if as_json:
+        print(json.dumps(hits, ensure_ascii=False, indent=2))
+        return 0
+    if not hits:
+        say("Nothing found. Driftogram searches the turns it still keeps in full.")
+        return 1
+    for hit in hits:
+        folder = os.path.basename(hit["project"].rstrip("/"))
+        print(f"{hit['date']}  {hit['prompt']}")
+        print(f"            session: {hit['sessionName'] or hit['session'][:8]}" + (f" ({folder})" if folder else ""))
+        print(f"            {hit['resume']}")
+        print()
+    return 0
+
+
+def _forget(store: Store, args: argparse.Namespace) -> int:
+    before = None
+    if args.before:
+        try:
+            before = datetime.strptime(args.before, "%Y-%m-%d").timestamp()
+        except ValueError:
+            say("--before needs a date like 2026-11-30")
+            return 2
+    if not (args.all or args.project or before is not None):
+        say("Say what to forget: --all, --project PATH, or --before DATE")
+        return 2
+    what = "everything" if args.all else " and ".join(
+        x for x in (f"project {args.project}" if args.project else "", f"turns before {args.before}" if args.before else "") if x)
+    if not args.yes:
+        if not _interactive():
+            say("Refusing to delete without confirmation. Add --yes.")
+            return 2
+        if input(f"Delete {what} from Driftogram's store? This cannot be undone. [y/N] ").strip().lower() not in ("y", "yes"):
+            say("Nothing deleted.")
+            return 0
+    project = os.path.abspath(args.project) if args.project else None
+    removed = store.forget(project=project, before=before, everything=args.all)
+    say(f"Deleted {removed} turns. Claude Code's own transcripts are not touched.")
+    if not args.all:
+        _refresh(store, quiet=True, refit=True, report=None)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+
+    if args.quiet:
+        return _hook_refresh()
+
+    store = Store()
+    try:
+        if args.command == "forget":
+            return _forget(store, args)
+        for flag, value in (("keep", args.keep), ("history", args.history)):
+            if value:
+                if value != "forever" and not value.isdigit():
+                    say(f"--{flag} takes a number of days, or forever")
+                    return 2
+                store.set(flag, value)
+        if args.embed_model:
+            store.set("embed_model", args.embed_model)
+        project = os.path.abspath(args.project) if args.project else None
+
+        if not config.transcripts_dir().is_dir() and store.count("turn") == 0:
+            say(f"No Claude Code history found at {config.transcripts_dir()}.")
+            say("Use Claude Code for a while, or set CLAUDE_CONFIG_DIR if it keeps its files elsewhere.")
+            return 1
+
+        if args.undo_refit:
+            done = pipeline.undo_refit(store)
+            say("Returned to the previous topics." if done else "There is no earlier fit to return to.")
+
+        _first_run_notes(store)
+        mode, model_name, name_everything = _settle_names(store, args)
+        if mode == "claude" and store.get("naming_told") != "1":  # said once, before anything is sent
+            say(f"Topics get short names from Claude ({model_name}): each topic's keywords and three short example turns")
+            say("are sent through your Claude Code login when topics are found. To send nothing: driftogram --names keywords")
+            say()
+            store.set("naming_told", "1")
+        from . import resources
+
+        tier, machine = resources.resolve(args.tier)
+        if not args.json:
+            say(f"Working at the {tier.describe(machine)}. Change with --tier low|standard|high.")
+            if machine.available_mb and machine.available_mb < 700:
+                say("Very little memory is free. This will work, slowly; closing other apps will help.")
+        started = time.time()
+        # For the page itself, open it straight away and let it show progress while this works.
+        session = (_open_page(project, mode, model_name, args.no_open, args.session)
+                   if args.command is None and not args.json else None)
+        report = session.progress.update if session else None
+        try:
+            summary = _refresh(store, quiet=args.json, refit=args.refit, report=report, tier=tier.name)
+        except ModelUnavailable as exc:
+            say(str(exc))
+            return _stop(session, "The embedding model could not be downloaded. Check your connection and run driftogram again.", 2)
+        if summary.skipped:
+            say(f"Showing what is stored ({summary.skipped}).")
+        if report and mode == "claude" and (name_everything or any(summary.new_topics.values())):
+            report("Naming topics with Claude", 0, 0)
+        _run_naming(store, summary, mode, model_name, everything=name_everything)
+        store.set("ready", "1")
+
+        if summary.turns == 0:
+            say("No turns found yet. Driftogram reads sessions once a turn has finished.")
+            return _stop(session, "No finished turns found yet. Use Claude Code for a while and run driftogram again.", 1)
+        if _mostly_non_latin(store) and (store.get("embed_model") or config.EMBED_MODEL) == config.EMBED_MODEL:
+            say("Most of your prompts are not in Latin script and the default model is English-only.")
+            say("For better topics: driftogram --embed-model sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
+
+        only: list[str] | None = None
+        if args.session:
+            only = build.resolve_sessions(store, args.session)
+            if not only:
+                say(f"No session matches \"{args.session}\". The most recent ones are:")
+                for s in build.session_names(store)[:8]:
+                    say(f"  {s['id'][:8]}  {s['name']}")
+                return _stop(session, f"No session matches \"{args.session}\". See the terminal for a list.", 2)
+            if session is not None:
+                session.app.sessions = only
+
+        if args.command == "export":
+            out = Path(args.output or "driftogram.html")
+            data = build.build(store, project, text="none" if args.no_text else "inline", sessions=only)
+            for page in ("asks", "actions"):
+                for key in ("text", "reply", "error"):
+                    if key in data[page]:
+                        data[page][key] = [t[: LIMITS.export_chars] for t in data[page][key]]
+            data["meta"]["naming"] = "keywords"
+            out.write_text(render.render_page(data, live=False), encoding="utf-8")
+            say(f"Wrote {out}.")
+            if not args.no_text:
+                say("This file contains the text of your prompts. Share it only with people who should read them,")
+                say("or export again with --no-text.")
+            return 0
+
+        if args.command == "share":
+            from .share import write_card
+
+            out = Path(args.output or "driftogram-card.png")
+            n = write_card(store, out, days=args.days or 30, hide=args.hide)
+            say(f"Wrote {out} with {n} topics. It holds topic names and counts only, no prompt text.")
+            say("Look at it before posting: a topic name can itself be sensitive. Leave one out with --hide \"name\".")
+            return 0
+
+        if args.command == "find":
+            return _find(store, " ".join(args.query), args.json)
+
+        if args.command == "recap":
+            from . import recap
+
+            data = build.build(store, project, text="inline", sessions=only)
+            text = recap.markdown(data, data["asks"].get("text"), days=args.days or 7)
+            if args.output:
+                Path(args.output).write_text(text, encoding="utf-8")
+                say(f"Wrote {args.output}.")
+            else:
+                print(text, end="")
+            return 0
+
+        if args.json:
+            print(json.dumps(_json_summary(build.build(store, project, sessions=only)), ensure_ascii=False, indent=2))
+            return 0
+
+        assert session is not None
+        if report:
+            report("Building the page", 0, 0)
+        store.db.commit()
+        stats = session.build()  # builds the page once; the server keeps it until the store changes
+        say(f"{summary.turns:,} turns and {summary.actions:,} actions"
+            + (f" ({summary.new_turns} new)" if summary.new_turns else "") + f", read in {time.time() - started:.0f}s.")
+        say(f"{stats['topics']} topics." if stats["topics"] else
+            f"Topics need {LIMITS.min_turns_for_topics} turns; you have {stats['turns']}. The page shows what there is.")
+        say(f"{stats['flags']} items flagged as interesting.")
+        session.progress.finish()
+        return _wait(session)
+    finally:
+        store.close()
+
+
+def _refresh(store: Store, quiet: bool, refit: bool, report, tier: str = "auto") -> pipeline.Summary:
+    """Bring the store up to date, in short-lived worker processes so this one stays small."""
+    if os.environ.get("DRIFTOGRAM_INPROCESS"):
+        return pipeline.refresh(store, quiet=quiet, force_refit=refit, report=report)
+    from .worker import refresh_in_workers
+
+    store.db.commit()
+    return refresh_in_workers(refit, quiet, report, tier)
+
+
+class Session:
+    """The local server for one run of the command."""
+
+    def __init__(self, server, address: str, progress, app=None) -> None:
+        self.server, self.address, self.progress, self.app = server, address, progress, app
+
+    def build(self) -> dict[str, int]:
+        """Build the page now and return its headline numbers."""
+        self.app.page(force=True)
+        return self.app.stats
+
+
+def _open_page(project: str | None, mode: str, model_name: str, no_open: bool, session: str | None = None) -> Session:
+    """Start serving and open the browser. The page shows progress until the data is ready."""
+    import threading
+
+    from .server import App, Progress, serve
+
+    progress = Progress()
+    app = App(Store, project, mode, model_name, progress)
+    server, address = serve(app)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    opened = False
+    if not no_open:
+        try:
+            opened = webbrowser.open(address)
+        except webbrowser.Error:
+            opened = False
+    say("Opened in your browser (it shows progress until the page is ready):" if opened
+        else "Open this address in a browser on this computer:")
+    say(f"  {address}")
+    if not opened and not no_open:
+        say("No browser here? Use: driftogram export -o page.html")
+    say()
+    return Session(server, address, progress, app)
+
+
+def _stop(session: Session | None, message: str, code: int) -> int:
+    """End a run that cannot show a map, leaving the reason on the page for a moment."""
+    if session is not None:
+        session.progress.fail(message)
+        time.sleep(2.0)  # long enough for the open page to fetch the message
+        session.server.shutdown()
+        session.server.server_close()
+    return code
+
+
+def _wait(session: Session) -> int:
+    say("Press Ctrl-C to stop. Nothing keeps running after that.")
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        say()
+    finally:
+        session.server.shutdown()
+        session.server.server_close()
+    return 0
+
+
+def _hook_refresh() -> int:
+    """The background refresh. Never installs, fits, names or prints, and gives up quickly."""
+    if os.environ.get("DRIFTOGRAM_CHILD"):
+        return 0  # this is one of Driftogram's own naming requests
+    try:
+        if not (config.home() / "driftogram.db").exists():
+            return 0
+        store = Store()
+        try:
+            if store.get("ready") != "1":
+                return 0  # Driftogram has not been run by hand yet
+            from . import resources
+
+            # Same automatic choice as a normal run, at lower priority because nobody is waiting for it.
+            tier, _ = resources.resolve(None)
+            resources.apply(dataclasses.replace(tier, polite=True))
+            pipeline.refresh(store, quiet=True, allow_fit=False, budget_seconds=LIMITS.hook_budget_seconds)
+        finally:
+            store.close()
+    except Exception:
+        pass  # a hook must never disturb the session
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 430" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" role="img">
+  <rect width="1180" height="430" rx="16" fill="#ffffff"/>
+  <g font-size="13.5" fill="#666b90">
+    <text x="24" y="56">Topics</text><text x="24" y="74" font-size="12">2 to 12 branches</text>
+    <text x="24" y="176">Sub-topics</text><text x="24" y="194" font-size="12">2 to 5 per topic</text>
+    <text x="24" y="296">Small groups</text><text x="24" y="314" font-size="12">at most 256</text>
+    <text x="24" y="388">Your turns</text>
+  </g>
+  <g fill="none" stroke="#b9bdd3" stroke-width="1.5">
+    <path d="M590 20V34M280 34H900M280 34V44M620 34V44M900 34V44"/>
+    <path d="M280 96V140M190 140H370M190 140V150M370 140V150"/>
+    <path d="M620 96V140M520 140H720M520 140V150M620 140V150M720 140V150"/>
+    <path d="M900 96V140M820 140H990M820 140V150M990 140V150"/>
+    <path d="M190 206V250M150 250H230M150 250V268M230 250V268"/>
+    <path d="M370 206V250M330 250H410M330 250V268M410 250V268"/>
+    <path d="M520 206V268"/><path d="M620 206V250M590 250H655M590 250V268M655 250V268"/><path d="M720 206V268"/>
+    <path d="M820 206V250M785 250H855M785 250V268M855 250V268"/>
+    <path d="M990 206V250M950 250H1030M950 250V268M1030 250V268"/>
+  </g>
+  <path d="M130 118H1160" stroke="#10143a" stroke-width="1.2" stroke-dasharray="5 5"/>
+  <text x="1160" y="112" text-anchor="end" font-size="12.5" fill="#10143a">the tree is cut here: the division with the best separation</text>
+  <g font-size="15" font-weight="650" fill="#10143a">
+    <rect x="200" y="44" width="160" height="52" rx="10" fill="#dce9fb" stroke="#257de0" stroke-width="1.5"/><text x="280" y="76" text-anchor="middle">Database work</text>
+    <rect x="540" y="44" width="160" height="52" rx="10" fill="#d9f4ee" stroke="#00b894" stroke-width="1.5"/><text x="620" y="76" text-anchor="middle">API endpoints</text>
+    <rect x="820" y="44" width="160" height="52" rx="10" fill="#fbdfe0" stroke="#ec4647" stroke-width="1.5"/><text x="900" y="76" text-anchor="middle">Payments</text>
+  </g>
+  <g font-size="13" fill="#10143a">
+    <rect x="130" y="150" width="120" height="56" rx="8" fill="#eaf2fd" stroke="#257de0"/><text x="190" y="174" text-anchor="middle">Indexes &amp;</text><text x="190" y="192" text-anchor="middle">constraints</text>
+    <rect x="310" y="150" width="120" height="56" rx="8" fill="#eaf2fd" stroke="#257de0"/><text x="370" y="174" text-anchor="middle">Locking</text><text x="370" y="192" text-anchor="middle">migrations</text>
+    <rect x="470" y="150" width="100" height="56" rx="8" fill="#e8f8f4" stroke="#00b894"/><text x="520" y="174" text-anchor="middle">Request</text><text x="520" y="192" text-anchor="middle">ids</text>
+    <rect x="576" y="150" width="88" height="56" rx="8" fill="#e8f8f4" stroke="#00b894"/><text x="620" y="174" text-anchor="middle">Cursor</text><text x="620" y="192" text-anchor="middle">pagination</text>
+    <rect x="670" y="150" width="100" height="56" rx="8" fill="#e8f8f4" stroke="#00b894"/><text x="720" y="174" text-anchor="middle">Error</text><text x="720" y="192" text-anchor="middle">responses</text>
+    <rect x="760" y="150" width="120" height="56" rx="8" fill="#fdecec" stroke="#ec4647"/><text x="820" y="174" text-anchor="middle">Duplicate</text><text x="820" y="192" text-anchor="middle">webhooks</text>
+    <rect x="930" y="150" width="120" height="56" rx="8" fill="#fdecec" stroke="#ec4647"/><text x="990" y="174" text-anchor="middle">Retries &amp;</text><text x="990" y="192" text-anchor="middle">refunds</text>
+  </g>
+  <g>
+    <g fill="#257de0"><circle cx="150" cy="282" r="13" opacity=".28"/><circle cx="230" cy="282" r="13" opacity=".28"/><circle cx="330" cy="282" r="13" opacity=".28"/><circle cx="410" cy="282" r="13" opacity=".28"/></g>
+    <g fill="#00b894"><circle cx="520" cy="282" r="13" opacity=".28"/><circle cx="590" cy="282" r="13" opacity=".28"/><circle cx="655" cy="282" r="13" opacity=".28"/><circle cx="720" cy="282" r="13" opacity=".28"/></g>
+    <g fill="#ec4647"><circle cx="785" cy="282" r="13" opacity=".28"/><circle cx="855" cy="282" r="13" opacity=".28"/><circle cx="950" cy="282" r="13" opacity=".28"/><circle cx="1030" cy="282" r="13" opacity=".28"/></g>
+  </g>
+  <g fill="none" stroke="#d5d8e6" stroke-width="1.2">
+    <path d="M150 295V340M230 295V340M330 295V340M410 295V340M520 295V340M590 295V340M655 295V340M720 295V340M785 295V340M855 295V340M950 295V340M1030 295V340"/>
+  </g>
+  <g>
+    <g fill="#257de0"><circle cx="138" cy="352" r="4"/><circle cx="150" cy="362" r="4"/><circle cx="162" cy="350" r="4"/><circle cx="220" cy="354" r="4"/><circle cx="234" cy="362" r="4"/><circle cx="244" cy="350" r="4"/><circle cx="320" cy="352" r="4"/><circle cx="334" cy="362" r="4"/><circle cx="342" cy="350" r="4"/><circle cx="400" cy="354" r="4"/><circle cx="412" cy="362" r="4"/><circle cx="424" cy="350" r="4"/></g>
+    <g fill="#00b894"><circle cx="510" cy="352" r="4"/><circle cx="522" cy="362" r="4"/><circle cx="532" cy="350" r="4"/><circle cx="582" cy="354" r="4"/><circle cx="596" cy="362" r="4"/><circle cx="646" cy="352" r="4"/><circle cx="660" cy="362" r="4"/><circle cx="668" cy="350" r="4"/><circle cx="712" cy="354" r="4"/><circle cx="726" cy="362" r="4"/></g>
+    <g fill="#ec4647"><circle cx="776" cy="352" r="4"/><circle cx="788" cy="362" r="4"/><circle cx="798" cy="350" r="4"/><circle cx="846" cy="354" r="4"/><circle cx="860" cy="362" r="4"/><circle cx="940" cy="352" r="4"/><circle cx="954" cy="362" r="4"/><circle cx="962" cy="350" r="4"/><circle cx="1022" cy="354" r="4"/><circle cx="1036" cy="362" r="4"/></g>
+  </g>
+  <text x="130" y="408" font-size="13" fill="#666b90">Turns are gathered into small groups. Groups are joined pair by pair, always the two most alike, until one tree remains.</text>
+</svg>

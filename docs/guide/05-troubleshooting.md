@@ -1,0 +1,76 @@
+# 5. Troubleshooting
+
+## Messages
+
+| You see | What it means | What to do |
+|---|---|---|
+| `No Claude Code history found at …` | There is no `projects` folder where Driftogram looked | Use Claude Code first. If it keeps its files elsewhere, set `CLAUDE_CONFIG_DIR`. |
+| `No turns found yet.` | Sessions exist but none has a finished turn Driftogram can read | Finish a turn and run again. A turn still in progress is left out until it ends or its session has been idle for an hour. |
+| `Topics need 30 turns; you have N.` | Too little history for topics | Keep using Claude Code. Until then the tree shows your projects, and the map has no colours. |
+| `Could not load the embedding model …` | The first run could not download the model | Check your connection and run again. It continues where it stopped. Later runs work offline. |
+| `Showing what is stored (another run is refreshing).` | Another Driftogram process, usually the plugin, is reading new turns right now | Nothing. Reload the page in a moment. |
+| `Could not name … topics with Claude (…). Using keyword names` | The naming request failed: `claude` not found, not logged in, rate-limited, or too slow | Nothing is lost. It is tried again on the next run. To stop trying, `driftogram --names keywords`. |
+| `No session matches "…"` | `--session` found no session by that name or id | Pick from the list it prints: use the id at the start of a line, or part of the name. |
+| `Very little memory is free.` | Under about 700 MB free | It will work, slowly. Closing other apps helps. |
+| `Driftogram needs the 'raso' package …` | No build of one component for your platform or Python | Use Python 3.11 or newer on macOS, Linux (x86-64 or arm64) or Windows (x86-64). |
+| `Driftogram needs uv to run` (from the plugin) | `uv` is not installed | Install it with the one-line command the message prints. |
+| On the page: `The Driftogram command has stopped.` | The terminal command was closed | Run `driftogram` again. |
+
+## The map looks wrong
+
+**All the dots are grey.** You have fewer than 30 turns, so there are no topics yet.
+
+**A topic's name makes no sense.** Hover it to see its keywords, click it, and read a few
+turns in the *Selection* panel. Then rename it. With Claude naming off, names are only the
+three most distinctive words.
+
+**Two things I think of as different are one topic.** Select it and press **Split**. If it
+does not split usefully, `driftogram --refit` recomputes topics from your current history.
+
+**Topics changed after a run.** A refit happened, either because you asked or because your
+history doubled. `driftogram --undo-refit` goes back.
+
+**Lots of dots are flagged unusual.** Common just after you start a new kind of work. Once
+enough of them gather, Driftogram offers a refit.
+
+**There are hardly any flags.** Most flags need weeks of history or a hundred turns. See
+[what gets flagged](02-reading-the-page.md#what-gets-flagged).
+
+**A recent turn is missing.** The current turn is not read until it finishes. If you run
+`driftogram` from inside Claude Code, the turn you are in is not there yet.
+
+**Search is greyed out.** Above 20,000 turns the page fetches text on demand, and search is
+off. Use `--project` to look at one project, where search works.
+
+## It is slow
+
+- The **first run** embeds everything and is the slow one. The progress page shows where it is.
+- Check the tier it chose, printed at the start. `--tier high` works harder if you have the memory.
+- A **refit** on a long history takes tens of seconds.
+
+## Starting again
+
+```
+driftogram --refit            # new topics from the same stored history
+driftogram forget --all       # delete the stored history and start from Claude Code's files
+```
+
+After `forget --all`, only what Claude Code still has on disk (30 days by default) comes back.
+
+## Where things are
+
+| Thing | Place |
+|---|---|
+| Driftogram's data | `~/.driftogram/driftogram.db` |
+| Embedding model | `~/.driftogram/models/` |
+| When the plugin last ran | `~/.driftogram/last-hook` |
+| Claude Code's session files | `~/.claude/projects/` |
+
+## Known limits
+
+- Claude Code's session file format is internal and can change. Driftogram skips what it does not recognise, so a format change shows up as missing data, not a crash.
+- The default embedding model is for English. For other languages use `--embed-model` with a multilingual fastembed model.
+- Driftogram runs on macOS. Linux should work; Windows is untested.
+- History from several computers is not merged.
+
+Next: [Worked examples](06-worked-examples.md).

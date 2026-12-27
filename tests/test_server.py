@@ -1,0 +1,232 @@
+import json
+import threading
+import urllib.error
+import urllib.request
+
+import pytest
+
+from driftogram import naming, pipeline, render
+from driftogram.server import App, serve
+from driftogram.store import Store
+
+NASTY = 'close it </script><script>window.__pwned=1</script> <img src=x onerror=alert(1)> <!-- \u2028 & "quotes"'
+
+
+def test_prompt_text_can_never_break_out_of_the_page():
+    data = {"meta": {}, "asks": {"text": [NASTY]}, "actions": {}, "views": []}
+    html = render.render_page(data, live=False)
+    payload = html.split('<script type="application/json" id="data">')[1].split("</script>")[0]
+    assert "<" not in payload and ">" not in payload and "&" not in payload and "\u2028" not in payload
+    assert json.loads(payload)["asks"]["text"][0] == NASTY  # nothing is lost, only escaped
+    assert html.count("window.__pwned") == 1 and "<script>window.__pwned" not in html
+    assert "default-src 'none'" in html
+
+
+def test_placeholder_text_inside_data_is_not_expanded():
+    html = render.render_page({"meta": {}, "asks": {"text": ["/*__JS__*/ __DATA__ /*__CSS__*/"]}, "actions": {}, "views": []}, live=False)
+    payload = html.split('id="data">')[1].split("</script>")[0]
+    assert json.loads(payload)["asks"]["text"] == ["/*__JS__*/ __DATA__ /*__CSS__*/"]
+
+
+@pytest.fixture
+def running(history):
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    store.close()
+    server, address = serve(App(Store, None, "claude", "haiku"))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base, token = address.split("/?t=")
+    yield base, token
+    server.shutdown()
+    server.server_close()
+
+
+def call(base, path, token=None, body=None, headers=None):
+    request = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Content-Type": "application/json", **(headers or {})})
+    if token:
+        request.add_header("X-Driftogram-Token", token)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, response.read().decode()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode()
+
+
+def test_page_needs_the_token(running):
+    base, token = running
+    status, html = call(base, f"/?t={token}")
+    assert status == 200 and "Driftogram" in html and '"live":true' in html
+    assert call(base, "/")[0] == 403
+    assert call(base, "/?t=wrong")[0] == 403
+    assert call(base, "/api/text?page=asks&ids=x")[0] == 403
+    assert call(base, "/nope", token)[0] == 404
+
+
+def test_requests_from_other_sites_are_refused(running):
+    base, token = running
+    assert call(base, f"/?t={token}", headers={"Host": "evil.example"})[0] == 403  # DNS rebinding
+    assert call(base, "/api/refit", token, {}, {"Origin": "https://evil.example"})[0] == 403
+    assert call(base, "/api/rename", None, {"page": "asks", "topic": 0, "name": "x"})[0] == 403
+
+
+def test_rename_views_and_text(running, monkeypatch):
+    base, token = running
+    status, body = call(base, "/api/rename", token, {"page": "asks", "topic": 0, "name": "<b>Video</b> work"})
+    assert status == 200 and json.loads(body)["name"] == "bVideo/b work"
+    assert call(base, "/api/rename", token, {"page": "asks", "topic": 0, "name": "  "})[0] == 400
+
+    filters = {"topics": [0], "facets": {"project": [0]}}
+    status, body = call(base, "/api/view", token, {"page": "asks", "name": "Video this week", "filters": filters, "keywords": ["video"]})
+    view = json.loads(body)
+    assert status == 200 and view["name"] == "Video this week" and view["filters"] == filters
+    status, html = call(base, f"/?t={token}")
+    assert "Video this week" in html and "bVideo/b work" in html
+
+    store = Store()
+    ids = [r["id"] for r in store.rows("SELECT id FROM turn LIMIT 3")]
+    store.close()
+    monkeypatch.setattr(naming, "ask_claude", lambda prompt, model, timeout=60: ('{"selection": "Clip rendering"}', "", 0.0))
+    status, body = call(base, "/api/name", token, {"page": "asks", "filters": filters, "keywords": ["video"], "examples": ids})
+    assert status == 200 and json.loads(body)["name"] == "Clip rendering" and json.loads(body)["name_source"] == "claude"
+    monkeypatch.setattr(naming, "ask_claude", lambda prompt, model, timeout=60: ("", "no answer within 60 seconds", 0.0))
+    status, body = call(base, "/api/name", token, {"page": "asks", "filters": {}, "examples": ids})
+    assert status == 400 and "no answer" in body
+
+    assert call(base, "/api/view/delete", token, {"id": view["id"]})[0] == 200
+    status, body = call(base, "/api/text?page=asks&ids=" + ",".join(ids), token)
+    assert status == 200 and set(json.loads(body)) == set(ids)
+    assert call(base, "/api/rename", token, ["not", "an", "object"])[0] == 400
+
+
+def test_naming_can_be_switched_off(history):
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    store.close()
+    app = App(Store, None, "keywords", "haiku")
+    with pytest.raises(ValueError, match="switched off"):
+        app.save_view({"page": "asks", "filters": {}, "examples": []}, ask=True)
+    assert '"naming":"keywords"' in app.page().decode()
+
+
+def test_progress_page_until_ready(history):
+    from driftogram.server import Progress
+
+    progress = Progress()
+    server, address = serve(App(Store, None, "keywords", "haiku", progress))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base, token = address.split("/?t=")
+        status, html = call(base, f"/?t={token}")
+        assert status == 200 and "getting ready" in html and 'id="data"' not in html
+        assert call(base, "/api/progress")[0] == 403
+        progress.update("Reading sessions", 3, 10)
+        progress.update("Embedding turns", 128, 512)
+        state = json.loads(call(base, "/api/progress", token)[1])
+        assert state.pop("samples") == []  # nothing has been read into this store yet
+        assert state == {"phase": "Embedding turns", "done": 128, "total": 512, "ready": False, "error": "",
+                         "steps": ["Reading sessions"]}
+        progress.fail("offline")
+        assert json.loads(call(base, "/api/progress", token)[1])["error"] == "offline"
+        pipeline.refresh(Store(), quiet=True)
+        progress.finish()
+        status, html = call(base, f"/?t={token}")
+        assert 'id="data"' in html
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_page_is_built_once_and_rebuilt_only_when_the_store_changes(history, monkeypatch):
+    from driftogram import build
+
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    calls = []
+    real = build.build
+    monkeypatch.setattr(build, "build", lambda *a, **k: calls.append(1) or real(*a, **k))
+    app = App(Store, None, "keywords", "haiku")
+    first = app.page()
+    assert app.page() is first and len(calls) == 1  # a reload costs nothing
+    assert app.stats["turns"] == 45 and app.stats["topics"] >= 3
+    app.rename({"page": "asks", "topic": 0, "name": "Renamed"})
+    assert b"Renamed" in app.page() and len(calls) == 2
+    store.db.execute("DELETE FROM turn WHERE id IN (SELECT id FROM turn LIMIT 1)")
+    store.db.commit()
+    app.page()
+    assert len(calls) == 3  # something else changed the store, such as the background hook
+
+
+def test_similar_and_search_by_meaning(running):
+    base, token = running
+    store = Store()
+    video = store.rows("SELECT id FROM turn WHERE prompt LIKE '%video%' LIMIT 1")[0]["id"]
+    store.close()
+    status, body = call(base, "/api/similar", token, {"id": video})
+    hits = json.loads(body)["hits"]
+    assert status == 200 and len(hits) == 30 and all(len(h) == 2 for h in hits) and video not in [h[0] for h in hits]
+    assert json.loads(call(base, "/api/similar", token, {"id": "nope"})[1]) == {"hits": []}
+    status, body = call(base, "/api/search", token, {"q": "nameservers for the domain"})
+    assert status == 200 and len(json.loads(body)["hits"]) == 30
+    assert call(base, "/api/search", token, {"q": "  "})[0] == 400
+    assert call(base, "/api/search", None, {"q": "dns"})[0] == 403
+
+
+def test_naming_is_offered_on_the_page_and_the_answer_is_kept(history, monkeypatch):
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    store.close()
+    asked = []
+
+    def fake(prompt, model, timeout=60):
+        asked.append(model)
+        keys = [line.split('"')[1] for line in prompt.splitlines() if line.startswith("<cluster")]
+        return json.dumps({k: f"Named {k}" for k in keys}), "", 0.0
+
+    monkeypatch.setattr(naming, "ask_claude", fake)
+    app = App(Store, None, "ask", "haiku")
+    assert '"naming":"ask"' in app.page().decode() and not asked  # offered, nothing sent
+
+    kept = app.choose_naming({"mode": "keywords"})
+    assert kept == {"mode": "keywords", "named": 0, "error": ""} and not asked
+    assert '"naming":"keywords"' in app.page().decode()
+
+    done = app.choose_naming({"mode": "claude"})
+    assert done["mode"] == "claude" and done["named"] >= 3 and set(asked) == {"haiku"}
+    store = Store()
+    assert store.get("names") == "claude" and store.get("name_model") == "haiku"
+    assert store.rows("SELECT 1 FROM topic WHERE name LIKE 'Named %'")
+    store.close()
+    assert '"naming":"claude"' in app.page().decode() and "Named " in app.page().decode()
+
+
+def test_colour_mode_is_kept_for_the_waiting_page_and_the_next_run(history):
+    from driftogram.server import Progress
+
+    progress = Progress()
+    server, address = serve(App(Store, None, "keywords", "haiku", progress))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base, token = address.split("/?t=")
+        waiting = call(base, f"/?t={token}")[1]
+        assert 'id="theme"' in waiting and '<html lang="en">' in waiting
+        assert call(base, "/api/theme", None, {"theme": "dark"})[0] == 403
+        assert call(base, "/api/theme", token, {"theme": "purple"})[0] == 400
+        assert json.loads(call(base, "/api/theme", token, {"theme": "dark"})[1]) == {"theme": "dark"}
+        assert '<html lang="en" data-theme="dark">' in call(base, f"/?t={token}")[1]
+        pipeline.refresh(Store(), quiet=True)
+        progress.finish()
+        page = call(base, f"/?t={token}")[1]
+        assert 'id="data"' in page and '"theme":"dark"' in page
+        # Changing it again reaches a page that was already built.
+        call(base, "/api/theme", token, {"theme": "auto"})
+        assert '"theme":"auto"' in call(base, f"/?t={token}")[1]
+    finally:
+        server.shutdown()
+        server.server_close()
+    store = Store()
+    assert store.get("theme") == "auto"
+    store.close()

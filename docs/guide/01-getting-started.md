@@ -1,0 +1,144 @@
+# 1. Getting started
+
+Driftogram is one command. It reads the sessions Claude Code has already saved on your
+computer and opens a page like this one in your browser.
+
+![The Driftogram page on an example history: views down the left, a tree of eight topics with a chart per day and a list of what is interesting in the middle, and filters on the right.](img/overview.webp "The page after a first run. Every picture in this guide uses the same example history of a small shop team, never from a real one.")
+
+## What you need
+
+- **Claude Code**, used at least a little. Driftogram reads the sessions it has already saved.
+- **[uv](https://docs.astral.sh/uv/getting-started/installation/).** You do not need Python; uv brings its own (3.11 or newer).
+- macOS or Linux. Windows is untested.
+
+About 30 finished turns are needed before topics appear. With fewer you still get the page;
+the tree shows your projects instead of topics.
+
+## Run it
+
+```
+uvx driftogram
+```
+
+### Run from a checkout
+
+Until Driftogram is published, use a checkout instead. The repository is private until
+release, so this works only for people who have been given access:
+
+```
+git clone https://github.com/shobhitverma/driftogram
+cd driftogram
+uv run driftogram
+```
+
+Everywhere these pages say `driftogram ...`, that is `uvx driftogram ...` once published and
+`uv run driftogram ...` from a checkout.
+
+## What happens on the first run
+
+1. **It tells you where it keeps its data** (`~/.driftogram/`) and that it keeps turns longer than Claude Code does.
+2. **It asks nothing, and says what it will send.** Topics get short names from Claude. The first run prints one note saying what is sent for that and how to switch it off. See [Topic names](#topic-names).
+3. **It says how hard it will work**, for example `Working at the standard tier (8 cores, 3.2 GB of 16 GB free)`. It chooses this from your machine. See [tiers](03-commands-and-settings.md#tiers).
+4. **Your browser opens straight away** on a waiting page: the current step, a count where there is one, and the steps already finished. It is animated: the openings of your recent prompts fly in, turn into dots, and gather into coloured groups as the steps go by. The dots are decoration, not your map yet. The prompt text never leaves the page, and it is not shown when you ran with `--project` or `--session`.
+5. **The waiting page gives way to your page by itself** when the data is ready.
+6. The terminal prints how many turns, actions and topics it found, then waits. **Press Ctrl-C to stop.** Nothing keeps running after that.
+
+![The waiting page during a first run: prompt openings drift over a field of dots, above a card that reads Embedding turns, 2,304 of 3,056, with the steps Read, Embed, Find topics and Build the page.](img/waiting-page.webp "The waiting page, part-way through embedding. The card at the bottom is the real progress; the dots are decoration until your page is ready.")
+
+What the terminal prints, on the example history used in this guide:
+
+```
+$ uvx driftogram
+Driftogram keeps its history in ~/.driftogram/driftogram.db, readable only by you.
+It keeps every turn for 90 days, longer than Claude Code keeps its own transcripts (30 days by default).
+After that it keeps only daily counts by topic, tool and project, for a year. Your history stays on this computer.
+Change that with --keep DAYS and --history DAYS (or forever), or delete with: driftogram forget --all
+
+Working at the high tier (10 cores, 29.2 GB of 64 GB free). Change with --tier low|standard|high.
+Open this address in a browser on this computer:
+  http://127.0.0.1:63195/?t=…
+
+1,495 turns and 7,965 actions (3300 new), read in 45s.
+8 topics.
+186 items flagged as interesting.
+Press Ctrl-C to stop. Nothing keeps running after that.
+```
+
+That run used `--names keywords`, so the note about topic names is not in it.
+
+The first run is the slow one. It downloads the packages and a small embedding model, then
+embeds your whole history. As a guide, on an Apple-silicon laptop:
+
+| History | First run |
+|---|---|
+| About 60 turns and 530 actions | About 70 seconds, including the model download |
+| About 10,000 turns and 61,000 actions | About 3 minutes |
+
+Later runs only process what is new and usually take a second or two.
+
+## Your first five minutes
+
+Once the page is open, these five steps show most of what it does.
+
+1. **Read the tree.** Each tile is a topic, and its size is its share of your turns. Point at one for its figures. See [The topic tree](02-reading-the-page.md#the-topic-tree).
+2. **Open the biggest topic.** Click it. Its sub-topics become the tiles, and the Filters column on the right now lists it. Click **All topics** to go back.
+3. **Switch Measure to Tokens.** The tiles resize to what each topic cost. A small tile that grows is work that was expensive for its size.
+4. **Look at Interesting.** The list under the tree is what the rules found: a surge, a topic gone quiet, asks you keep retyping. Click one to see its turns. See [What gets flagged](02-reading-the-page.md#what-gets-flagged).
+5. **Find something you remember.** Type what a past session was about, in your own words, and press **Search by meaning**. See [Finding a session again](02-reading-the-page.md#finding-a-session-again).
+
+> **Tip.** Everything you click becomes a chip at the top of the Filters column. **Clear all** returns to the whole history, and the browser's back button undoes one step.
+
+[Worked examples](06-worked-examples.md) goes through nine common questions step by step.
+
+## Topic names
+
+Every topic first gets keywords such as `video · render · clip`, computed on your machine.
+Claude then turns those into short names such as "Video rendering". **This happens by
+itself, on the cheapest model, whenever topics are found.** It is the only use of a language
+model in Driftogram, and the only time anything about your history leaves your computer.
+
+- **What is sent:** each topic's keywords and three short example turns, cut to 200
+  characters and passed through the secret filter. It goes through your Claude Code login
+  and is billed like the rest of your Claude Code use; a first run is well under 30,000 tokens.
+- **When:** when topics are first found and when they are refitted. An ordinary run sends
+  nothing.
+- **To send nothing, ever:** `driftogram --names keywords`. Run it that way the first time
+  and nothing is sent at all. The setting is remembered.
+- **If Claude cannot be reached** (not installed, not logged in, too slow), you get the
+  keyword names and it is tried again on the next run.
+
+- It runs when topics are first found and again only for new topics after a refit. Opening the page and exploring it never calls a model.
+- It goes through your existing Claude Code login, on the cheapest model (`haiku`) unless you choose another.
+- It sends each topic's keywords and three short example turns.
+- Naming 4 topics and 30 action groups costs under one cent.
+
+Change your mind at any time:
+
+```
+driftogram --names keywords     # stop using Claude for names
+driftogram --names haiku        # use it, on the cheapest model
+driftogram --names sonnet       # use it, on another model
+```
+
+You can also rename any topic yourself in the page. Your own names are never overwritten.
+
+## Optional: the Claude Code plugin
+
+The plugin is installed from the same repository, so it too becomes available at release.
+
+```
+/plugin marketplace add shobhitverma/driftogram
+/plugin install driftogram@driftogram
+```
+
+The plugin does one thing: when a Claude Code session starts, it quietly reads any new turns
+into Driftogram's store, so the page is current the next time you open it.
+
+- It prints nothing and never calls a model.
+- It does nothing until you have run `driftogram` once yourself.
+- It never recomputes topics. That only happens when you open Driftogram.
+
+You still open the page from a terminal. A Claude Code slash command would pass through the
+model each time, and opening Driftogram is meant to cost nothing.
+
+Next: [Reading the page](02-reading-the-page.md).
