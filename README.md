@@ -14,12 +14,8 @@ one interactive page:
 Everything is computed locally. The only optional use of a language model is giving topics
 short names, on the cheapest Claude model by default, and you are asked first.
 
-**Full guide: [docs/guide/](docs/guide/README.md)** (getting started, reading the page,
+**Full guide: [driftogram.com/docs](https://driftogram.com/docs/)** (getting started, reading the page,
 commands, privacy, troubleshooting, worked examples, how it works).
-
-> **Status: v0.1 is not on PyPI yet.** Until it is, install it from this repository with
-> `uv tool install git+https://github.com/shobhitverma/driftogram`. After that, `driftogram`
-> and `uvx driftogram` both work as written below. Or [run from source](#run-from-source).
 
 ## Install and run
 
@@ -29,6 +25,8 @@ Python: `uv` brings its own.
 ```
 uvx driftogram
 ```
+
+To keep it installed, so that plain `driftogram` works: `uv tool install driftogram`.
 
 The page opens in your browser straight away and shows progress while Driftogram reads your
 history; it switches to the page by itself when ready. The first run downloads the packages
@@ -116,7 +114,7 @@ uv run driftogram
 
 ## Contributing
 
-Bug reports, fixes and small improvements are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
+Bug reports, fixes and small improvements are welcome. See [CONTRIBUTING.md](https://github.com/shobhitverma/driftogram/blob/main/CONTRIBUTING.md)
 for how to set up, what to check, and the promises a change must keep.
 
 ## In this repository
@@ -130,4 +128,4 @@ for how to set up, what to check, and the promises a change must keep.
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](https://github.com/shobhitverma/driftogram/blob/main/LICENSE).

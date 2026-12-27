@@ -1,6 +1,6 @@
 # 3. Commands and settings
 
-`driftogram` here means the installed command (or `uvx driftogram`), or `uv run driftogram` from a checkout.
+`driftogram` here means `uvx driftogram`, the installed command, or `uv run driftogram` from a checkout.
 
 ## Everyday
 
