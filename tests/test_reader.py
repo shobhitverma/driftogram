@@ -140,3 +140,47 @@ def test_describe_tool_shapes():
     assert describe_tool("Grep", {"pattern": "TODO"})[3] == "TODO"
     assert describe_tool("WebSearch", {"query": "umap"})[3] == "umap"
     assert describe_tool("Unknown", None)[1] == "Unknown"
+
+
+def test_skips_what_the_transcript_marks_as_automatic(transcript):
+    from driftogram.config import AUTO_OPENINGS
+    from driftogram.reader import read_session
+
+    t = transcript()
+    skipped = [
+        t.prompt("a summary only the transcript shows", isVisibleInTranscriptOnly=True),
+        t.prompt("a prompt the system queued about dns", promptSource="system"),
+        t.prompt("a background task finished its video render", origin={"kind": "task-notification"}),
+        t.prompt("another background task about the tests", turnOrigin="task_notification"),
+    ]
+    skipped += [t.prompt(opening + " and so on.") for opening in AUTO_OPENINGS]
+    t.prompt("a real prompt about dns records", promptSource="typed", origin={"kind": "human"}, turnOrigin="human")
+    t.reply("Done.")
+    t.add({"type": "system", "subtype": "turn_duration", "durationMs": 5})
+    turns, _, _, ids = read_session(t.write())
+    assert [x.prompt for x in turns] == ["a real prompt about dns records"]
+    assert ids == [e["uuid"] for e in skipped] and len(ids) == 7
+
+
+def test_reply_to_an_automatic_prompt_stays_with_the_turn_before(transcript):
+    t = transcript()
+    t.turn("fix the video subtitles", tokens=100)
+    t.prompt("This session is being continued from a previous conversation that ran out of context.")
+    t.reply("Carrying on with the subtitles.", tokens=50)
+    turns, _ = read_file(t.write())
+    assert [x.prompt for x in turns] == ["fix the video subtitles"]
+    assert turns[0].tokens == 200 + 100
+
+
+def test_odd_values_in_the_source_fields_mean_typed(transcript):
+    t = transcript()
+    t.turn("a real prompt about the tests")
+    t.lines[0].update(origin="not a dict", turnOrigin=7, promptSource=None)
+    assert len(read_file(t.write())[0]) == 1
+
+
+def test_an_origin_this_version_does_not_know_is_a_typed_prompt(transcript):
+    t = transcript()
+    t.turn("a prompt spoken about the dns records")
+    t.lines[0].update(origin={"kind": "voice"}, turnOrigin="voice", promptSource="dictated")
+    assert len(read_file(t.write())[0]) == 1

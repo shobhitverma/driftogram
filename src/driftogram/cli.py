@@ -12,7 +12,7 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, build, config, naming, pipeline, render
+from . import __version__, automatic, build, config, naming, pipeline, render
 from .config import LIMITS
 from .embed import ModelUnavailable
 from .store import Store
@@ -26,8 +26,8 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="driftogram",
         description="A local picture of what you use Claude Code for: a tree of topics, with what changed flagged.")
-    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap"], help="optional sub-command")
-    p.add_argument("query", nargs="*", help="find: what to look for, in your own words")
+    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore"], help="optional sub-command")
+    p.add_argument("query", nargs="*", help="find: what to look for, in your own words. ignore: how the prompts to leave out start")
     p.add_argument("--version", action="version", version=f"driftogram {__version__}")
     p.add_argument("--no-open", action="store_true", help="print the address instead of opening a browser")
     p.add_argument("--json", action="store_true", help="print topics, counts, flags and examples as JSON")
@@ -49,6 +49,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--before", metavar="DATE", help="forget: everything before this date (YYYY-MM-DD)")
     p.add_argument("--all", action="store_true", help="forget: everything")
     p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    p.add_argument("--list", action="store_true", help="ignore: show the automatic prompts that are left out, and why")
+    p.add_argument("--mine", type=int, metavar="NUMBER", help="ignore: you typed these; put them back (number from --list)")
     return p
 
 
@@ -203,6 +205,65 @@ def _forget(store: Store, args: argparse.Namespace) -> int:
     return 0
 
 
+def _left_out(n: int) -> str:
+    return f"Left out {n:,} automatic prompt{'s' if n != 1 else ''}"
+
+
+def _ignore(store: Store, args: argparse.Namespace) -> int:
+    """Automatic prompts: list what is left out, leave out one more opening, or take one back."""
+    opening = " ".join(args.query).strip()
+    if args.list:
+        rows = automatic.listing(store)
+        if not rows:
+            say("Nothing is left out. Every stored prompt counts as one you typed.")
+            return 0
+        for r in rows:
+            number = "" if r["id"] is None else str(r["id"])
+            why = {"claude code": "written by Claude Code itself (summaries after compaction, interruptions, notices)",
+                   "user": "you said so", "kept": "switched off: these are back in your history"}[r["source"]]
+            start = f'  "{r["opening"]}"' if r["opening"] else ""
+            print(f"{number:<3}{r['prompts']:>6,} prompts {r['tokens']:>12,} tokens  {why}{start}")
+        say()
+        say("You typed one of these? driftogram ignore --mine NUMBER")
+        say('Missed one? driftogram ignore "how those prompts start"')
+        return 0
+    if args.mine is None and not opening:
+        say("Automatic prompts are ones a program sent, not you. They are left out of your history.")
+        say("  driftogram ignore --list                        what is left out, and why")
+        say('  driftogram ignore "how those prompts start"     leave out prompts that start with this text')
+        say("  driftogram ignore --mine NUMBER                 you typed these: put them back")
+        return 2
+    with store.refresh_lock() as mine:  # never move turns while another run is placing them
+        if not mine:
+            say("Nothing changed: another run is refreshing. Try again in a moment.")
+            return 1
+        if args.mine is not None:
+            back = automatic.keep(store, args.mine)
+        else:
+            try:
+                automatic.add_rule(store, opening)
+            except ValueError as exc:
+                say(str(exc))
+                return 2
+            moved = automatic.sweep(store)
+    if args.mine is not None:
+        if back < 0:
+            say(f"No rule {args.mine}. See the numbers with: driftogram ignore --list")
+            return 2
+        say(f"{back:,} prompt{'s are' if back != 1 else ' is'} back in your history.")
+    else:
+        say(f"{_left_out(moved)} that start with \"{automatic.normalise(opening)}\". Later ones are left out as they arrive.")
+        say("To undo: driftogram ignore --list, then driftogram ignore --mine NUMBER")
+    try:
+        summary = _refresh(store, quiet=True, refit=False, report=None)  # topics and counts follow the change
+    except ModelUnavailable as exc:
+        say(str(exc))
+        return 0
+    if store.get("names") == "claude":  # topics found again get names the same way as on any run
+        _run_naming(store, summary, "claude", store.get("name_model") or config.DEFAULT_NAME_MODEL)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
 
@@ -213,6 +274,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "forget":
             return _forget(store, args)
+        if args.command == "ignore":
+            return _ignore(store, args)
         for flag, value in (("keep", args.keep), ("history", args.history)):
             if value:
                 if value != "forever" and not value.isdigit():
@@ -258,6 +321,10 @@ def main(argv: list[str] | None = None) -> int:
             return _stop(session, "The embedding model could not be downloaded. Check your connection and run driftogram again.", 2)
         if summary.skipped:
             say(f"Showing what is stored ({summary.skipped}).")
+        untold = int(store.get("automatic_untold") or 0)  # what this run or a background refresh left out
+        if untold > 0 and not args.json:
+            say(f"{_left_out(untold)} (sent by a program, not typed by you). See them: driftogram ignore --list")
+            store.set("automatic_untold", "0")
         if report and mode == "claude" and (name_everything or any(summary.new_topics.values())):
             report("Naming topics with Claude", 0, 0)
         _run_naming(store, summary, mode, model_name, everything=name_everything)
@@ -321,7 +388,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.json:
-            print(json.dumps(_json_summary(build.build(store, project, sessions=only)), ensure_ascii=False, indent=2))
+            result = _json_summary(build.build(store, project, sessions=only))
+            result["automatic"] = automatic.count(store)  # prompts left out because a program sent them
+            print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
 
         assert session is not None

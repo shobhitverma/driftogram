@@ -43,7 +43,7 @@ def test_turns_stored_before_models_were_kept_are_filled_in(transcript):
     store.db.commit()
     store.close()
     store = Store()  # opening an older store reads every session again
-    assert store.get("schema_version") == "7" and store.count("source_file") == 0
+    assert store.get("schema_version") == "8" and store.count("source_file") == 0
     pipeline.refresh(store)
     assert [r["model"] for r in store.rows("SELECT model FROM turn")] == ["claude-fable-5-2"]
 

@@ -176,6 +176,7 @@ def refresh_in_workers(refit: bool, quiet: bool, report: Callable[[str, int, int
         return first
     second = run_stage(("fit",), refit, quiet, report, tier)
     second.new_turns, second.new_actions, second.files_found = first.new_turns, first.new_actions, first.files_found
+    second.automatic = first.automatic
     return second
 
 

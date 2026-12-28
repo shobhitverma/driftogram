@@ -106,3 +106,74 @@ def test_lock_left_by_a_killed_run_is_taken_over():
     lock.write_text("not a pid")
     with store.refresh_lock() as mine:
         assert mine
+
+
+def _stored(history):
+    store = Store()
+    store.add_turns(read_file(history.path)[0])
+    return store
+
+
+def test_set_aside_moves_a_turn_and_everything_hung_on_it(history):
+    store = _stored(history)
+    turn = store.rows("SELECT id, tokens FROM turn ORDER BY ts LIMIT 1")[0]
+    store.put_embeddings([turn["id"]], np.ones((1, 4), dtype=np.float32), "m")
+    store.db.execute("INSERT INTO assignment (model_id, item_id, topic_id) VALUES (1, ?, 0)", (turn["id"],))
+    assert store.set_aside([turn["id"], "no-such-turn"], "rule:1") == 1
+    assert store.count("turn") == 44
+    assert store.count("embedding") == 0 and store.count("assignment") == 0
+    kept = store.rows("SELECT id, tokens, reason FROM auto_turn")
+    assert [(r["id"], r["tokens"], r["reason"]) for r in kept] == [(turn["id"], turn["tokens"], "rule:1")]
+    assert store.count("action") == 90  # what was done stays
+    later = store.rows("SELECT sim_prev FROM turn ORDER BY ts LIMIT 1")[0]
+    assert later["sim_prev"] is None  # the turn after it is compared with its new neighbour
+    assert store.set_aside([turn["id"]], "rule:1") == 0
+
+
+def test_a_turn_set_aside_is_not_stored_again(history):
+    store = _stored(history)
+    first = store.rows("SELECT id FROM turn ORDER BY ts LIMIT 1")[0]["id"]
+    store.set_aside([first], "opening")
+    assert store.add_turns(read_file(history.path)[0]) == 0
+    assert store.count("turn") == 44 and store.count("action") == 90
+
+
+def test_restore_brings_turns_back(history):
+    store = _stored(history)
+    ids = [r["id"] for r in store.rows("SELECT id FROM turn ORDER BY ts LIMIT 3")]
+    store.set_aside(ids[:2], "rule:1")
+    store.set_aside(ids[2:], "rule:2")
+    history.path.unlink()  # Claude Code has deleted the transcript: nothing can be read again
+    assert store.restore("rule:1") == 2
+    assert store.count("turn") == 44 and store.count("auto_turn") == 1
+    back = store.rows("SELECT f.n_actions, f.files_touched FROM turn t JOIN turn_facts f ON f.turn_id=t.id WHERE t.id=?", (ids[0],))
+    assert [(r["n_actions"], r["files_touched"]) for r in back] == [(2, 1)]
+    assert store.rows("SELECT COUNT(*) AS n FROM action WHERE turn_id=?", (ids[0],))[0]["n"] == 2
+
+
+def test_forget_all_empties_automatic_prompts(history):
+    store = _stored(history)
+    store.set_aside([store.rows("SELECT id FROM turn LIMIT 1")[0]["id"]], "rule:1")
+    store.db.execute("INSERT INTO auto_rule (opening, source, created_at) VALUES ('x', 'user', 0)")
+    store.forget(everything=True)
+    assert store.count("auto_turn") == 0 and store.count("auto_rule") == 0
+
+
+def test_upgrade_to_schema_8_reads_every_file_again(history):
+    store = _stored(history)
+    store.mark_file(history.path)
+    store.set("schema_version", "7")
+    store.close()
+    again = Store()
+    assert again.count("source_file") == 0 and again.get("schema_version") == "8"
+    assert again.count("turn") == 45
+
+
+def test_forgetting_and_ageing_out_reach_automatic_prompts_too(history):
+    store = _stored(history)
+    rows = store.rows("SELECT id, ts FROM turn ORDER BY ts LIMIT 2")
+    store.set_aside([r["id"] for r in rows], "rule:1")
+    store.drop_detail_before(rows[0]["ts"] + 1)  # the first one's day is reduced to counts
+    assert [r["id"] for r in store.rows("SELECT id FROM auto_turn")] == [rows[1]["id"]]
+    store.forget(project="/work/demo")
+    assert store.count("auto_turn") == 0 and store.count("turn_facts") == 0

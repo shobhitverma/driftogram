@@ -151,6 +151,6 @@ def test_older_store_gains_the_summary_on_its_next_run(history):
     store.set("schema_version", "3")
     store.close()
     store = Store()
-    assert store.get("schema_version") == str(7) and store.count("history_day") == 0
+    assert store.get("schema_version") == str(8) and store.count("history_day") == 0
     pipeline.refresh(store, quiet=True)
     assert summary(store)[("total", "")] == (45, 90)

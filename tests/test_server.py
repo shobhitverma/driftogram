@@ -230,3 +230,8 @@ def test_colour_mode_is_kept_for_the_waiting_page_and_the_next_run(history):
     store = Store()
     assert store.get("theme") == "auto"
     store.close()
+
+
+def test_the_repeat_panel_says_what_to_do_about_prompts_a_program_sent():
+    html = render.render_page({"meta": {}, "asks": {}, "actions": {}, "views": []}, live=False)
+    assert "Not typed by you?" in html and 'driftogram ignore \\"how it starts\\"' in html

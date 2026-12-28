@@ -15,12 +15,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .config import LIMITS, NAMING_MARKER, TRIGGER_WORD
+from .config import AUTO_OPENINGS, LIMITS, NAMING_MARKER, TRIGGER_WORD
 from .redact import redact
 
 _TAG = re.compile(r"^\s*<([\w-]+)")
 _COMMAND_NAME = re.compile(r"<command-name>\s*/?([^<\s]+)\s*</command-name>")
 _BASH_INPUT = re.compile(r"<bash-input>(.*?)</bash-input>", re.DOTALL)
+#: Values of ``origin.kind`` and ``turnOrigin`` that mean a program sent the entry.
+_PROGRAM_ORIGINS = {"task-notification", "task_notification"}
 _FILE_TOOLS = {"Read", "Edit", "Write", "NotebookEdit", "MultiEdit"}
 
 
@@ -167,6 +169,7 @@ class _Session:
         self.pending: dict[str, Action] = {}  # tool_use id -> action awaiting its result
         self.seen_messages: set[str] = set()
         self.titles: dict[str, tuple[str, str]] = {}  # session id -> (title, source)
+        self.skipped: list[str] = []  # ids of entries that hold text nobody typed
 
     def start_turn(self, entry: dict, prompt: str) -> None:
         clipped = prompt[: LIMITS.prompt_chars]
@@ -196,6 +199,24 @@ class _Session:
             self.loose.append(action)
 
 
+def _not_typed(entry: dict, text: str) -> bool:
+    """True when the transcript itself says a program wrote this entry, not the user.
+
+    Only values this reader knows count. A field that is missing or in an unknown shape
+    means "typed", so a new Claude Code version never makes real prompts disappear.
+    """
+    if any(entry.get(k) for k in ("isMeta", "isSidechain", "isCompactSummary", "isVisibleInTranscriptOnly")):
+        return True
+    if entry.get("promptSource") == "system":
+        return True
+    origin = entry.get("origin")
+    kind = origin.get("kind") if isinstance(origin, dict) else None
+    for value in (kind, entry.get("turnOrigin")):
+        if isinstance(value, str) and value in _PROGRAM_ORIGINS:
+            return True
+    return text.startswith(AUTO_OPENINGS)
+
+
 def _handle_user(s: _Session, entry: dict) -> None:
     message = entry.get("message") or {}
     content = message.get("content")
@@ -221,10 +242,11 @@ def _handle_user(s: _Session, entry: dict) -> None:
         if results:
             return
 
-    if entry.get("isMeta") or entry.get("isSidechain") or entry.get("isCompactSummary"):
-        return
-
     text = _text_of(content).strip()
+    if _not_typed(entry, text):
+        if text and entry.get("uuid"):
+            s.skipped.append(str(entry["uuid"]))
+        return
     if not text:
         return
 
@@ -318,18 +340,21 @@ def _handle_title(s: _Session, entry: dict) -> None:
 
 def read_file(path: Path, now: float | None = None) -> tuple[list[Turn], list[Action]]:
     """Read one transcript. Returns the turns that are ready to store and loose actions."""
-    turns, loose, _ = read_session(path, now)
+    turns, loose, _, _ = read_session(path, now)
     return turns, loose
 
 
-def read_session(path: Path, now: float | None = None) -> tuple[list[Turn], list[Action], dict[str, tuple[str, str]]]:
-    """Read one transcript: turns ready to store, loose actions, and session titles."""
+def read_session(
+    path: Path, now: float | None = None,
+) -> tuple[list[Turn], list[Action], dict[str, tuple[str, str]], list[str]]:
+    """Read one transcript: turns ready to store, loose actions, session titles, and the ids
+    of entries whose text was written by a program, not typed."""
     now = time.time() if now is None else now
     s = _Session(project=path.parent.name, session=path.stem)
     try:
         handle = path.open("r", encoding="utf-8", errors="replace")
     except OSError:
-        return [], [], {}
+        return [], [], {}, []
     with handle:
         for line in handle:
             if not line.endswith("\n"):
@@ -367,7 +392,7 @@ def read_session(path: Path, now: float | None = None) -> tuple[list[Turn], list
     for turn in turns:
         if not turn.ts and turn.actions:
             turn.ts = turn.actions[0].ts
-    return [t for t in turns if t.ts], s.loose, s.titles
+    return [t for t in turns if t.ts], s.loose, s.titles, s.skipped
 
 
 def transcript_files(root: Path) -> Iterator[Path]:

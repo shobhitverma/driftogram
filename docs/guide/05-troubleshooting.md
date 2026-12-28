@@ -36,6 +36,15 @@ enough of them gather, Driftogram offers a refit.
 **There are hardly any flags.** Most flags need weeks of history or a hundred turns. See
 [what gets flagged](02-reading-the-page.md#what-gets-flagged).
 
+**A prompt I did not type shows up as an ask.** A program sent it: usually a tool that wraps
+Claude Code and adds a summary or a handoff note. They often show up as one large
+*Asked again and again* flag, or a topic of their own. Give the first few words they share:
+`driftogram ignore "Summary of the previous session"`. Topics are found again without them,
+and later ones are left out as they arrive.
+
+**A prompt I typed is missing.** Run `driftogram ignore --list`. If it starts with text you
+gave to `driftogram ignore`, `driftogram ignore --mine NUMBER` puts those prompts back.
+
 **A recent turn is missing.** The current turn is not read until it finishes. If you run
 `driftogram` from inside Claude Code, the turn you are in is not there yet.
 

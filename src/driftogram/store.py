@@ -17,7 +17,7 @@ import numpy as np
 from . import config
 from .reader import Action, Turn
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -57,10 +57,21 @@ CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY, title TEXT, title_sourc
 CREATE TABLE IF NOT EXISTS history_day (
   day TEXT, project TEXT, dim TEXT, key TEXT, turns INTEGER DEFAULT 0, actions INTEGER DEFAULT 0,
   failed INTEGER DEFAULT 0, tokens INTEGER DEFAULT 0, PRIMARY KEY (day, project, dim, key));
+CREATE TABLE IF NOT EXISTS auto_turn (
+  id TEXT PRIMARY KEY, ts REAL, project TEXT, session TEXT, prompt TEXT, reply_excerpt TEXT,
+  tokens INTEGER, tokens_cached INTEGER, duration_ms INTEGER, kind TEXT, truncated INTEGER,
+  model TEXT, reason TEXT);
+CREATE TABLE IF NOT EXISTS auto_rule (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, opening TEXT UNIQUE, source TEXT, created_at REAL);
 CREATE INDEX IF NOT EXISTS action_turn ON action (turn_id);
 CREATE INDEX IF NOT EXISTS action_hash ON action (text_hash);
 CREATE INDEX IF NOT EXISTS turn_ts ON turn (ts);
+CREATE INDEX IF NOT EXISTS assignment_item ON assignment (item_id);
 """
+
+
+# The columns a turn keeps when it is set aside as an automatic prompt, and gets back if restored.
+_TURN_COLUMNS = "id, ts, project, session, prompt, reply_excerpt, tokens, tokens_cached, duration_ms, kind, truncated, model"
 
 
 def text_hash(text: str) -> str:
@@ -130,7 +141,9 @@ class Store:
         # 6 adds turn.model (the model that answered) and 7 adds action.model (a subagent's own
         # model). Turns stored earlier get them when their session file is read again; a turn
         # whose file Claude Code has deleted stays without one.
-        if 0 < version < 7:
+        # 8 adds auto_turn and auto_rule: prompts a program wrote are kept apart from turns.
+        # Reading every session again finds the ones the transcript itself marks.
+        if 0 < version < 8:
             self.db.execute("DELETE FROM source_file")  # read every session again
         # 4 adds history_day, the long-term summary. It is created above and filled on the next run.
         if version != SCHEMA_VERSION:
@@ -189,6 +202,9 @@ class Store:
         """Store turns and their actions. Idempotent: an id already present is left alone."""
         added = 0
         for t in turns:
+            if self.db.execute("SELECT 1 FROM auto_turn WHERE id=?", (t.id,)).fetchone():
+                self.add_actions(t.actions)  # an automatic prompt is not a turn; what was done still counts
+                continue
             cur = self.db.execute(
                 "INSERT OR IGNORE INTO turn (id, ts, project, session, prompt, reply_excerpt, tokens,"
                 " tokens_cached, duration_ms, kind, truncated, model) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -235,6 +251,39 @@ class Store:
             )
             added += cur.rowcount
         return added
+
+    # ------------------------------------------------------------------ automatic prompts
+    def set_aside(self, ids: Iterable[str], reason: str) -> int:
+        """Move turns out of the history into ``auto_turn``. Returns how many were moved.
+
+        A prompt a program wrote is not an ask. Its row, its facts and its actions are kept, so
+        the choice can be undone even after Claude Code has deleted the transcript; its vector
+        and its place in the topics go. An action whose turn is set aside shows as belonging to none.
+        """
+        moved = 0
+        for turn_id in ids:
+            cur = self.db.execute(
+                f"INSERT OR IGNORE INTO auto_turn ({_TURN_COLUMNS}, reason) SELECT {_TURN_COLUMNS}, ? FROM turn WHERE id=?",
+                (reason, turn_id))
+            if not cur.rowcount:
+                continue
+            moved += 1
+            session = self.db.execute("SELECT session FROM turn WHERE id=?", (turn_id,)).fetchone()["session"]
+            self.db.execute("DELETE FROM turn WHERE id=?", (turn_id,))
+            self.db.execute("DELETE FROM embedding WHERE key=?", (turn_id,))
+            self.db.execute("DELETE FROM assignment WHERE item_id=?", (turn_id,))
+            # Its neighbours in the session changed: "going in circles" is worked out again for them.
+            self.db.execute("UPDATE turn SET sim_prev=NULL WHERE session=?", (session,))
+        self.db.commit()
+        return moved
+
+    def restore(self, reason: str) -> int:
+        """Put back the turns set aside for this reason. Returns how many came back."""
+        cur = self.db.execute(
+            f"INSERT OR IGNORE INTO turn ({_TURN_COLUMNS}) SELECT {_TURN_COLUMNS} FROM auto_turn WHERE reason=?", (reason,))
+        self.db.execute("DELETE FROM auto_turn WHERE reason=?", (reason,))
+        self.db.commit()
+        return cur.rowcount
 
     # ------------------------------------------------------------------ embeddings
     def missing_embeddings(self, keys: list[str], model: str) -> list[str]:
@@ -292,7 +341,8 @@ class Store:
         if everything:
             n = self.count("turn")
             for table in ("turn", "turn_facts", "action", "embedding", "topic_model", "topic",
-                          "assignment", "topic_day", "saved_view", "source_file", "session", "history_day"):
+                          "assignment", "topic_day", "saved_view", "source_file", "session", "history_day",
+                          "auto_turn", "auto_rule"):
                 self.db.execute(f"DELETE FROM {table}")
             self.set("forget_rules", "[]")
             self.set("compacted_before", "")
@@ -334,12 +384,15 @@ class Store:
         ids = [r["id"] for r in self.db.execute(f"SELECT id FROM turn WHERE {clause}", args)]
         self.db.execute(f"DELETE FROM action WHERE {clause}", args)
         self.db.execute(f"DELETE FROM turn WHERE {clause}", args)
+        self.db.execute(f"DELETE FROM auto_turn WHERE {clause}", args)  # prompts set aside go the same way
         for i in range(0, len(ids), 500):
             chunk = ids[i : i + 500]
             marks = ",".join("?" * len(chunk))
             self.db.execute(f"DELETE FROM turn_facts WHERE turn_id IN ({marks})", chunk)
             self.db.execute(f"DELETE FROM embedding WHERE key IN ({marks})", chunk)
             self.db.execute(f"DELETE FROM assignment WHERE item_id IN ({marks})", chunk)
+        self.db.execute("DELETE FROM turn_facts WHERE turn_id NOT IN (SELECT id FROM turn)"
+                        " AND turn_id NOT IN (SELECT id FROM auto_turn)")
         self.db.execute("DELETE FROM embedding WHERE length(key)=40 AND key NOT IN (SELECT text_hash FROM action)")
         self.db.execute("DELETE FROM assignment WHERE item_id NOT IN (SELECT id FROM turn) AND item_id NOT IN (SELECT text_hash FROM action)")
         self.db.execute("DELETE FROM session WHERE id NOT IN (SELECT session FROM turn) AND id NOT IN (SELECT session FROM action)")
@@ -351,8 +404,8 @@ class Store:
         Unlike ``forget``, this leaves ``history_day`` alone. The cutoff is remembered, so
         transcripts that are still on disk are not read back in.
         """
-        if not self.db.execute("SELECT 1 FROM turn WHERE ts<? UNION ALL SELECT 1 FROM action WHERE ts<? LIMIT 1",
-                               (cutoff, cutoff)).fetchone():
+        if not self.db.execute("SELECT 1 FROM turn WHERE ts<? UNION ALL SELECT 1 FROM action WHERE ts<?"
+                               " UNION ALL SELECT 1 FROM auto_turn WHERE ts<? LIMIT 1", (cutoff, cutoff, cutoff)).fetchone():
             self._compacted = max(self.compacted_before(), cutoff)
             self.set("compacted_before", repr(self._compacted))
             return 0

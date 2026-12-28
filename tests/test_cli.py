@@ -207,3 +207,100 @@ def test_a_run_with_nothing_to_show_says_so_on_the_page(transcript, no_server, c
     transcript().write()  # a Claude folder with an empty session
     assert cli.main([]) == 1
     assert "No finished turns" in no_server[0][3].progress.snapshot()["error"]
+
+
+def _wrapper_sessions(transcript, n=12):
+    for k in range(n):
+        t = transcript(session=f"w{k:02d}")
+        t.t += k * 600
+        t.turn(f"Handoff summary from the previous session. Continue from where it stopped: part {k} of the video work")
+        t.turn(f"render the vertical video cut, take {k}")
+        t.turn(f"add a dns record for mail, host {k}")
+        t.write()
+
+
+def _ignored(transcript, capsys, n=12):
+    """A history where the user has said how the wrapper's prompts start."""
+    _wrapper_sessions(transcript, n)
+    cli.main(["--json", "--names", "keywords"])
+    assert cli.main(["ignore", "Handoff summary from the previous session"]) == 0
+    return capsys.readouterr()
+
+
+def test_nothing_is_left_out_until_the_user_says_so(transcript, capsys):
+    _wrapper_sessions(transcript)
+    assert cli.main(["--names", "keywords"]) == 0
+    err = capsys.readouterr().err
+    assert "Left out" not in err and "36 turns" in err
+
+
+def test_json_counts_automatic_prompts(transcript, capsys):
+    _ignored(transcript, capsys)
+    assert cli.main(["--json", "--names", "keywords"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["automatic"] == 12 and data["asks"]["count"] == 24
+
+
+def test_ignore_list_shows_what_was_left_out(transcript, capsys):
+    assert cli.main(["ignore", "--list"]) == 0
+    assert "Nothing is left out" in capsys.readouterr().err
+    _ignored(transcript, capsys)
+    assert cli.main(["ignore", "--list"]) == 0
+    out = capsys.readouterr().out
+    assert "12 prompts" in out and "handoff summary from the previous session" in out and out.lstrip().startswith("1 ")
+    assert "you said so" in out
+
+
+def test_ignore_adds_an_opening(transcript, capsys):
+    _wrapper_sessions(transcript, n=4)
+    cli.main(["--json", "--names", "keywords"])
+    capsys.readouterr()
+    assert cli.main(["ignore", "Handoff summary from", "the previous session"]) == 0
+    assert "Left out 4 automatic prompts" in capsys.readouterr().err
+    store = Store()
+    assert store.count("turn") == 8 and store.count("auto_turn") == 4
+    store.close()
+
+
+def test_ignore_keep_brings_prompts_back(transcript, capsys):
+    _ignored(transcript, capsys)
+    assert cli.main(["ignore", "--mine", "1"]) == 0
+    assert "12 prompts are back" in capsys.readouterr().err
+    store = Store()
+    assert store.count("turn") == 36 and store.count("auto_turn") == 0 and store.count("turn_facts") == 36
+    store.close()
+    assert cli.main(["ignore", "--mine", "7"]) == 2
+    assert "No rule 7" in capsys.readouterr().err
+
+
+def test_ignore_without_arguments_explains(capsys):
+    assert cli.main(["ignore"]) == 2
+    assert "driftogram ignore --list" in capsys.readouterr().err
+    assert cli.main(["ignore", "short"]) == 2
+    assert "at least 10 characters" in capsys.readouterr().err
+
+
+def test_prompts_left_out_by_the_background_refresh_are_reported_on_the_next_run(transcript, capsys):
+    _ignored(transcript, capsys, n=4)
+    cli.main(["--names", "keywords"])
+    capsys.readouterr()
+    _wrapper_sessions(transcript)
+    assert cli.main(["--quiet"]) == 0  # the plugin's hook: prints nothing
+    assert capsys.readouterr().err == ""
+    check = Store()
+    assert check.count("auto_turn") == 12
+    check.close()
+    assert cli.main(["--names", "keywords"]) == 0
+    assert "Left out 8 automatic prompts" in capsys.readouterr().err  # the ones that arrived since
+    cli.main(["--names", "keywords"])
+    assert "Left out" not in capsys.readouterr().err
+
+
+def test_ignore_waits_its_turn_when_another_run_is_refreshing(transcript, capsys):
+    _wrapper_sessions(transcript, n=4)
+    cli.main(["--json", "--names", "keywords"])
+    store = Store()
+    with store.refresh_lock():
+        assert cli.main(["ignore", "Handoff summary from the previous session"]) == 1
+    assert "another run is refreshing" in capsys.readouterr().err and store.count("auto_turn") == 0
+    store.close()

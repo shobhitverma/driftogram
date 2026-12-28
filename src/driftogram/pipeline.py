@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import config, history, model
+from . import automatic, config, history, model
 from .config import LIMITS
 from .embed import embed_texts, terminal_progress
 from .reader import read_session, transcript_files
@@ -29,6 +29,7 @@ class Summary:
     new_topics: dict[str, list[int]] = field(default_factory=dict)  # kind -> topic ids needing names
     skipped: str = ""
     files_found: int = 0
+    automatic: int = 0  # prompts set aside in this run because nobody typed them
 
 
 # --------------------------------------------------------------------------- ingest
@@ -47,10 +48,11 @@ def ingest(store: Store, deadline: float | None = None, report: Report | None = 
             break
         if not store.file_changed(path):
             continue
-        turns, loose, titles = read_session(path)
+        turns, loose, titles, skipped = read_session(path)
         turns = [t for t in turns if not store.is_forgotten(t.project, t.ts)]
         before = store.count("action")
         new_turns += store.add_turns(turns)
+        automatic.set_aside(store, skipped, "transcript")  # stored as turns by an earlier version
         store.add_actions(a for a in loose if not store.is_forgotten(a.project, a.ts))
         new_actions += store.count("action") - before
         if turns or loose:
@@ -437,7 +439,12 @@ def refresh(store: Store, quiet: bool = False, allow_fit: bool = True, force_ref
             summary.skipped = "another run is refreshing"
         else:
             if "ingest" in stages:
+                already = automatic.count(store)
                 summary.new_turns, summary.new_actions, summary.files_found = ingest(store, deadline, report)
+                automatic.sweep(store)
+                summary.automatic = automatic.count(store) - already
+                if summary.automatic > 0:  # kept until a run that can speak has told the user
+                    store.set("automatic_untold", str(int(store.get("automatic_untold") or 0) + summary.automatic))
             if "embed" in stages:
                 embed_missing(store, quiet, deadline, report)
                 update_similarity(store)
@@ -449,7 +456,11 @@ def refresh(store: Store, quiet: bool = False, allow_fit: bool = True, force_ref
                 grown = active is not None and n_items >= max(active["n_items"], 1) * LIMITS.refit_growth
                 first = active is None or (active["n_items"] < LIMITS.min_turns_for_topics <= n_items)
                 changed_model = active is not None and active["embed_model"] != (store.get("embed_model", config.EMBED_MODEL) or config.EMBED_MODEL)
-                if allow_fit and (force_refit or first or grown or changed_model):
+                # Turns that had a place were set aside as automatic: the topics need finding again.
+                emptied = kind == "asks" and active is not None and store.get("refit_asks") == "1"
+                if allow_fit and (force_refit or first or grown or changed_model or emptied):
+                    if kind == "asks":
+                        store.set("refit_asks", "")
                     if report:
                         report("Finding topics" if kind == "asks" else "Finding action groups", 0, 0)
                     summary.new_topics[kind] = fit_model(store, kind)

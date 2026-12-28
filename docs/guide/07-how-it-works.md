@@ -22,6 +22,22 @@ and shares its topic.
 
 Later runs read only what is new, which is why they take a second or two.
 
+### Prompts you did not type
+
+Some prompts in a transcript were sent by a program. They are left out, because they say
+nothing about what you asked for. There are two ways one is known, and neither is a guess:
+
+1. **The transcript says so.** Claude Code marks its own messages: the summary after
+   compaction, notices from background tasks, the note left when you interrupt. These are
+   skipped as they are read, so they do not appear in `driftogram ignore --list`.
+2. **You said so**, with `driftogram ignore "how those prompts start"`. Every prompt that
+   starts with that text is left out, now and as new ones arrive. Case and spacing do not
+   matter.
+
+A prompt left out by your rule is kept aside, not deleted, until its day is reduced to daily
+counts, so `driftogram ignore --mine NUMBER` can put it back. Daily counts for days already
+reduced before you gave the rule are not changed.
+
 ## 2. Embed
 
 Each turn, and each distinct action, is turned into a list of numbers by a small open model
@@ -131,6 +147,7 @@ things that can leave your computer.
 | Word | Meaning |
 |---|---|
 | Turn | One prompt you typed, with Claude's reply |
+| Automatic prompt | A prompt a program sent in your place. Left out of your history |
 | Action | One thing Claude did: a tool call, a subagent run or a slash command |
 | Topic | A group of turns about the same kind of work, found from the tree |
 | Sub-topic | A part of a topic, one level down the tree |

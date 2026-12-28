@@ -49,6 +49,28 @@ command behind it.
 `forget` asks before deleting; add `--yes` to skip the question. Forgotten history is not
 read back in later. Claude Code's own files are never touched.
 
+## Automatic prompts
+
+A prompt that a program sent in your place is not one of your asks. Driftogram leaves out
+the ones Claude Code writes itself, such as the summary after compaction. A tool that wraps
+Claude Code may add its own, for example a handoff note at the start of each session. Those
+look like any typed prompt, so you say how they start and Driftogram leaves them out too.
+Prompts that are left out form no topic, are never flagged as *Asked again and again*, and
+add nothing to a topic's cost or to the counts by model.
+
+| Command | What it does |
+|---|---|
+| `driftogram ignore --list` | Show what is left out and why: a number, how many prompts and tokens, and how the prompts start |
+| `driftogram ignore "how those prompts start"` | Leave out every prompt that starts with this text (at least 10 characters; case and spacing do not matter), now and as new ones arrive |
+| `driftogram ignore --mine 2` | Undo: put the prompts of rule 2 back and switch the rule off |
+
+Nothing is left out by guessing. When prompts that match one of your rules arrive, the next
+run says so: `Left out 12 automatic prompts`.
+What Claude did in answer to an automatic prompt still shows on the *Actions* view. Work that
+follows one of Claude Code's own messages, such as the summary after compaction, counts with
+the turn you typed before it.
+[How it works](07-how-it-works.md) says how they are found.
+
 ## Tiers
 
 Driftogram checks free memory and processor cores when it starts and picks how hard to work.

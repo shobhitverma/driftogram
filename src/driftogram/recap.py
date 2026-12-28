@@ -158,7 +158,8 @@ def markdown(data: dict[str, Any], prompts: list[str] | None = None, days: int =
             listed.append((f"“{_clip(prompts[f['items'][0]], 80)}” " if prompts else "") + f"({times})")
         more = f", and {len(repeats) - 3} more" if len(repeats) > 3 else ""
         notes.append("Asked again and again: " + "; ".join(listed) + more +
-                     ". A skill, a slash command or a line in CLAUDE.md would save retyping these.")
+                     ". A skill, a slash command or a line in CLAUDE.md would save retyping these."
+                     ' If a program sent one of them, not you, leave it out with: driftogram ignore "how it starts"')
     reads: Counter[tuple[int, int]] = Counter()
     for j in acts:
         if x["toolNames"][x["tool"][j]] == "Read" and x["fileNames"][x["file"][j]]:

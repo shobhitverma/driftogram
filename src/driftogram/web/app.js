@@ -1031,7 +1031,8 @@ function effortCards(p) {
       cards.push(h("section", { class: "panel hist" }, h("h2", {}, "Asked again and again", h("span", { class: "sub" }, "the same ask in several sessions")),
         again.map((g) => { const t = textOf(p, g.idxs[0]), label = t && t.text ? t.text : "…", sessions = new Set(g.idxs.map((i) => p.session[i])).size;
           return row(label, g.idxs.length / top, g.idxs.length + "× · " + sessions + " sessions", label, () => pickItems(g.idxs, "asked again: " + label.slice(0, 30))); }),
-        h("p", { class: "hint" }, "A skill, a slash command or a line in CLAUDE.md would save retyping these.")));
+        h("p", { class: "hint" }, "A skill, a slash command or a line in CLAUDE.md would save retyping these."),
+        h("p", { class: "hint" }, "Not typed by you? A tool that wraps Claude Code may have sent it. Leave such prompts out with: ", h("code", {}, "driftogram ignore \"how it starts\""))));
     }
   } else {
     const read = p.toolNames.indexOf("Read"), groups = new Map();

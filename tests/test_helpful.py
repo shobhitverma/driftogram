@@ -54,6 +54,7 @@ def test_recap_says_what_was_worked_on_and_what_is_worth_a_look(transcript):
     assert "**10 turns** in 4 sessions across 1 project" in text and "16 actions" in text
     assert "## Sessions" in text and "cd /work/demo && claude --resume a" in text
     assert "Asked again and again: " in text and "(4 times in 4 sessions)" in text and SAME in text
+    assert 'driftogram ignore "how it starts"' in text  # for a repeat that a program sent
     assert "app.py (4 times)" in text  # the same file read four times in one session
     assert "No language model was used" in text
     assert recap.markdown(data, None, days=1).count("\n") < 6  # everything is five days old

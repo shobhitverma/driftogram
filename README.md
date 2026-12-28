@@ -93,7 +93,7 @@ To remove everything: `driftogram forget --all`, and uninstall the plugin.
 
 ## How it works
 
-1. **Read.** Each typed prompt and Claude's final reply is a *turn*. Tool calls, subagents and slash commands are *actions*. Tool results, system messages and Driftogram's own naming requests are skipped.
+1. **Read.** Each typed prompt and Claude's final reply is a *turn*. Tool calls, subagents and slash commands are *actions*. Tool results, system messages, prompts a program sent in your place and Driftogram's own naming requests are skipped.
 2. **Embed.** Turns and action descriptions become vectors with [fastembed](https://github.com/qdrant/fastembed), on your CPU.
 3. **Find topics.** Similar items are gathered into at most 256 small groups, and the groups are joined pair by pair into a tree (Ward's method on cosine distance). The tree's top branches are the topics and the branches below them are the sub-topics. Class-based TF-IDF picks each one's keywords, as [BERTopic](https://github.com/MaartenGr/BERTopic) does. The tree is built on the groups, never on single items, so its cost does not grow with the square of your history. [raso](https://github.com/mmacpherson/raso), a small Rust library, draws the optional map with UMAP.
 4. **Stay stable.** Topics change only on a refit. New turns are placed into existing topics, and a group of new turns that fit nowhere is shown as a *possible new topic* until you refit.
