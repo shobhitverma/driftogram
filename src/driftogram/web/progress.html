@@ -33,24 +33,32 @@
     background: var(--pill); color: var(--star); cursor: pointer; }
   #theme:hover { border-color: var(--star-3); }
   #theme:focus-visible { outline: 2px solid var(--star); outline-offset: 2px; }
-  .hud { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); width: min(600px, 92vw); padding: 20px 24px 18px; border-radius: 18px;
+  .hud { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); width: min(680px, 94vw); padding: 22px 26px 18px; border-radius: 20px;
     background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 30px 80px var(--shadow); }
-  .steps { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0 0 14px; padding: 0; }
+  .top { display: flex; align-items: center; gap: 20px; margin-bottom: 14px; }
+  .pct { font: 500 64px/1 "Newsreader", Georgia, serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; min-width: 2.6ch; }
+  .pct small { font-size: .45em; margin-left: 2px; color: var(--star-3); }
+  .headline { min-width: 0; }
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 14px 0 0; padding: 0; }
   .steps li { font-size: 12px; padding: 3px 10px; border-radius: 999px; color: var(--star-3); box-shadow: inset 0 0 0 1px var(--line); transition: color .3s, background-color .3s; }
   .steps li.done { color: var(--star-2); }
   .steps li.done::before { content: "\2713  "; }
   .steps li.now { color: var(--night); background: var(--star); box-shadow: none; font-weight: 600; }
-  .phase { font: 480 28px/1.25 "Newsreader", Georgia, serif; letter-spacing: -.015em; min-height: 1.25em; margin-bottom: 4px; }
-  .say { color: var(--star-2); margin: 2px 0 14px; min-height: 1.5em; }
-  .track { height: 6px; border-radius: 3px; background: var(--trackbg); overflow: hidden; }
-  .fill { height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #338ced, #9887ef 55%, #e24d8b); transition: width .3s cubic-bezier(.2, .7, .2, 1); }
-  .fill.busy { width: 34%; animation: slide 1.3s ease-in-out infinite; }
-  @keyframes slide { 0% { margin-left: -34%; } 100% { margin-left: 100%; } }
+  .phase { font: 480 24px/1.25 "Newsreader", Georgia, serif; letter-spacing: -.015em; min-height: 1.25em; }
+  .say { color: var(--star-2); margin: 2px 0 0; min-height: 1.5em; }
+  .track { height: 12px; border-radius: 6px; background: var(--trackbg); overflow: hidden; }
+  /* One bar for the whole run. The light that crosses it says the command is alive even when the bar is slow. */
+  .fill { position: relative; height: 100%; width: 0; border-radius: 6px; overflow: hidden; background: linear-gradient(90deg, #338ced, #9887ef 55%, #e24d8b); transition: width .6s cubic-bezier(.2, .7, .2, 1); }
+  .fill::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .45) 50%, transparent 70%); transform: translateX(-100%); animation: sheen 1.8s ease-in-out infinite; }
+  @keyframes sheen { to { transform: translateX(100%); } }
+  .facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--star-3); min-height: 1.5em; }
+  .facts b { color: var(--star); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tip { margin-top: 8px; font-size: 13px; color: var(--star-3); min-height: 1.5em; transition: opacity .4s; }
   .row { display: flex; justify-content: space-between; gap: 16px; margin-top: 9px; font-size: 12.5px; color: var(--star-3); }
   .count { font-variant-numeric: tabular-nums; color: var(--star-2); white-space: nowrap; }
   .error { color: var(--bad); }
-  @media (max-height: 560px) { .say, .row .fine { display: none; } .hud { bottom: 16px; } }
-  @media (prefers-reduced-motion: reduce) { .fill.busy { animation: none; width: 100%; opacity: .5; } .fill, .steps li { transition: none; } }
+  @media (max-height: 640px) { .say, .tip, .facts { display: none; } .hud { bottom: 16px; } .pct { font-size: 44px; } }
+  @media (prefers-reduced-motion: reduce) { .fill::after { animation: none; display: none; } .fill, .steps li, .tip { transition: none; } }
 </style>
 </head>
 <body>
@@ -59,11 +67,18 @@
 <div class="brand"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="5" height="5" rx="1" fill="currentColor" opacity=".18"/><rect x="7.5" y="1" width="5" height="5" rx="1" fill="currentColor" opacity=".18"/><rect x="14" y="1" width="5" height="5" rx="1" fill="var(--mark-hot, #e0582e)"/><rect x="1" y="7.5" width="5" height="5" rx="1" fill="currentColor" opacity=".18"/><rect x="7.5" y="7.5" width="5" height="5" rx="1" fill="var(--mark-hot, #e0582e)" opacity=".55"/><rect x="14" y="7.5" width="5" height="5" rx="1" fill="var(--mark-hot, #e0582e)"/><rect x="1" y="14" width="5" height="5" rx="1" fill="currentColor" opacity=".18"/><rect x="7.5" y="14" width="5" height="5" rx="1" fill="currentColor" opacity=".18"/><rect x="14" y="14" width="5" height="5" rx="1" fill="var(--mark-cool, #247a9e)" opacity=".7"/></svg>Driftogram</div>
 <button id="theme" type="button" title="Colour mode: follows your system on Auto">Auto</button>
 <main class="hud">
+  <div class="top">
+    <div class="pct" id="pct" aria-hidden="true">0<small>%</small></div>
+    <div class="headline">
+      <div class="phase" id="phase" aria-live="polite">Starting</div>
+      <div class="say" id="say">Your Claude Code history is read on this computer.</div>
+    </div>
+  </div>
+  <div class="track" id="bar" role="progressbar" aria-label="Progress of the whole run" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill" id="fill"></div></div>
+  <div class="row"><span class="count" id="left">The page opens by itself when it is ready.</span><span class="count" id="count"></span></div>
   <ol class="steps" id="steps" aria-label="Steps"><li>Read</li><li>Embed</li><li>Find topics</li><li>Build the page</li></ol>
-  <div class="phase" id="phase" aria-live="polite">Starting</div>
-  <div class="say" id="say">Your Claude Code history is read on this computer.</div>
-  <div class="track"><div class="fill busy" id="fill"></div></div>
-  <div class="row"><span class="fine">The page opens by itself when it is ready.</span><span class="count" id="count"></span></div>
+  <div class="facts" id="facts" aria-live="off"></div>
+  <div class="tip" id="tip"></div>
 </main>
 <script>
 "use strict";
@@ -79,28 +94,60 @@ const stageOf = (phase) => (/Building/.test(phase) ? 4 : /Naming/.test(phase) ? 
 const DOWNLOAD = "The model that compares your requests is downloaded once. Later runs need no connection.";
 const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 const about = (s) => (s < 50 ? "under a minute" : "about " + Math.round(s / 60) + " min");
-function timeText(s) { // always the time so far; what is left once a counted step is far enough along to tell
+function stepText(s) { // how far the step itself is, and the time so far
   const parts = [];
   if (s.total > 0) parts.push(s.done.toLocaleString() + " of " + s.total.toLocaleString());
   if (typeof s.elapsed === "number") parts.push(clock(s.elapsed) + " so far");
-  if (typeof s.left === "number") parts.push(about(s.left) + " left in this step");
   return parts.join(" · ");
 }
-const T = { stage: 0, frac: 0, samples: [], stopped: false };
+// What has been found so far. The numbers count up to what the command reports.
+const FACTS = [["turns", "turns"], ["sessions", "sessions"], ["actions", "things Claude did"]];
+const shownFacts = {};
+function showFacts(f) {
+  if (!f || !f.turns) return;
+  const box = el("facts");
+  if (!box.childElementCount) {
+    for (const [key, label] of FACTS) { const span = document.createElement("span"), b = document.createElement("b"); b.id = "fact-" + key; b.textContent = "0"; span.append(b, " " + label); box.append(span); }
+    const since = document.createElement("span"); since.id = "fact-since"; box.append(since);
+  }
+  for (const [key] of FACTS) {
+    const from = shownFacts[key] || 0, to = f[key] || 0;
+    shownFacts[key] = still ? to : from + Math.ceil((to - from) * 0.35);
+    el("fact-" + key).textContent = shownFacts[key].toLocaleString();
+  }
+  if (f.since) el("fact-since").textContent = "since " + new Date(f.since * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+// Something to read while it works: what the page that follows can do.
+const TIPS = ["When the page opens, type what you remember in the search box and press Enter to find that session.",
+  "Switch Measure to Tokens or Cost to see which subjects were expensive, not just frequent.",
+  "Click any tile, bar or flag on the page to list the turns behind it.",
+  "Copy recap puts a summary of your week on the clipboard, ready for a note or a stand-up.",
+  "Asked again and again lists what you keep retyping. Copy a skill request turns it into a skill.",
+  "Later runs are quick: only new sessions are read."];
+let tipAt = 0;
+function nextTip() {
+  const tip = el("tip"); tip.style.opacity = 0;
+  setTimeout(() => { tip.textContent = TIPS[tipAt++ % TIPS.length]; tip.style.opacity = 1; }, still ? 0 : 400);
+}
+nextTip(); setInterval(nextTip, 8000);
+const T = { stage: 0, frac: 0, overall: 0, samples: [], stopped: false };
 let failures = 0;
 function show(s) {
   T.stage = Math.max(T.stage, stageOf(s.phase)); T.frac = s.total > 0 ? s.done / s.total : 0;
   if (Array.isArray(s.samples) && s.samples.length > T.samples.length) T.samples = s.samples;
   el("phase").textContent = s.phase; el("say").textContent = /Downloading/.test(s.phase) ? DOWNLOAD : SAY[T.stage];
-  const fill = el("fill");
-  if (s.total > 0) { fill.className = "fill"; fill.style.width = Math.round(100 * s.done / s.total) + "%"; }
-  else { fill.className = "fill busy"; fill.style.width = ""; }
-  el("count").textContent = timeText(s);
+  // One figure for the whole run: the number, the bar, the tab's title and the picture all follow it.
+  T.overall = Math.max(T.overall, typeof s.overall === "number" ? s.overall : 0);
+  const percent = Math.round(100 * T.overall);
+  el("pct").firstChild.textContent = String(percent); el("fill").style.width = (100 * T.overall).toFixed(1) + "%";
+  el("bar").setAttribute("aria-valuenow", String(percent)); document.title = percent + "% · Driftogram is getting ready";
+  el("left").textContent = typeof s.left_all === "number" ? about(s.left_all) + " left" : "The page opens by itself when it is ready.";
+  el("count").textContent = stepText(s); showFacts(s.facts);
   const chip = Math.min(3, T.stage >= 3 ? T.stage - 1 : T.stage);
   [...el("steps").children].forEach((li, k) => { li.className = k < chip ? "done" : k === chip ? "now" : ""; });
 }
 function stop(message, detail) {
-  T.stopped = true; el("phase").textContent = message; el("phase").className = "phase error"; el("fill").className = "fill"; el("say").textContent = detail;
+  T.stopped = true; el("phase").textContent = message; el("phase").className = "phase error"; el("say").textContent = detail; el("left").textContent = ""; document.title = "Driftogram · stopped";
 }
 async function poll() {
   try {
@@ -150,19 +197,26 @@ const CLUSTERS = Array.from({ length: 8 }, (_, k) => { const a = k * 0.785 + 0.4
 function size() {
   const dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  CX = W / 2; CY = Math.max(150, (H - 230) / 2 + 20); R = Math.max(120, Math.min(W * 0.36, CY - 40, 330));
+  CX = W / 2; CY = Math.max(150, (H - 330) / 2 + 20); R = Math.max(120, Math.min(W * 0.36, CY - 40, 330));
 }
 const dots = [];
 function addDot(x, y) {
   if (dots.length >= 560) return;
-  dots.push({ x, y, vx: 0, vy: 0, c: Math.floor(rnd() * 8), a: rnd() * 6.283, ring: 0.35 + rnd() * 0.65, ex: gauss(), ey: gauss(), gx: gauss(), gy: gauss(), r: 2 + rnd() * 2.4, tint: 0, born: performance.now() });
+  dots.push({ x, y, vx: 0, vy: 0, c: Math.floor(rnd() * 8), a: rnd() * 6.283, ring: 0.35 + rnd() * 0.65, ex: gauss(), ey: gauss(), gx: gauss(), gy: gauss(), r: 2 + rnd() * 2.4, tint: 0, when: rnd(), born: performance.now() });
 }
+// The picture follows the whole run, not one step: a slow ring, then a cloud, then coloured
+// groups. Each dot goes over at its own moment (d.when), so something is sorted all the way through.
+const ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+const sorted = (d) => ease((T.overall - 0.16 - d.when * 0.68) / 0.1);
 function target(d, t) {
-  if (T.stage === 0) { const a = d.a + t * 0.00022 * (1.4 - d.ring); return [CX + Math.cos(a) * R * d.ring, CY + Math.sin(a) * R * d.ring * 0.62]; }
-  if (T.stage === 1) return [CX + d.ex * R * 1.05, CY + d.ey * R * 0.7];
+  const a = d.a + t * 0.00022 * (1.4 - d.ring);
+  const ring = [CX + Math.cos(a) * R * d.ring, CY + Math.sin(a) * R * d.ring * 0.62];
+  const cloud = [CX + d.ex * R * 1.05, CY + d.ey * R * 0.7];
   const c = CLUSTERS[d.c], squeeze = T.stage === 4 ? 0.86 : 1, spin = T.stage === 4 ? t * 0.00012 : 0;
   const x = c[0] * Math.cos(spin) - c[1] * Math.sin(spin), y = c[0] * Math.sin(spin) + c[1] * Math.cos(spin);
-  return [CX + (x * squeeze + d.gx * 0.13) * R * 1.15, CY + (y * squeeze + d.gy * 0.13) * R * 0.95];
+  const group = [CX + (x * squeeze + d.gx * 0.13) * R * 1.15, CY + (y * squeeze + d.gy * 0.13) * R * 0.95];
+  const u = ease((T.overall - 0.03 - d.when * 0.08) / 0.08), v = sorted(d);
+  return [(ring[0] + (cloud[0] - ring[0]) * u) * (1 - v) + group[0] * v, (ring[1] + (cloud[1] - ring[1]) * u) * (1 - v) + group[1] * v];
 }
 function graticule() {
   ctx.lineWidth = 1; ctx.strokeStyle = GRID; ctx.beginPath();
@@ -172,16 +226,15 @@ function graticule() {
 }
 function frame(t) {
   ctx.clearRect(0, 0, W, H); graticule();
-  const lit = T.stage === 1 ? T.frac : T.stage > 1 ? 1 : 0;
-  dots.forEach((d, k) => {
-    const [tx, ty] = target(d, t), pull = T.stage === 0 ? 0.012 : 0.02;
+  dots.forEach((d) => {
+    const [tx, ty] = target(d, t), pull = T.overall < 0.03 ? 0.012 : 0.02, v = sorted(d);
     d.vx = (d.vx + (tx - d.x) * pull) * 0.88; d.vy = (d.vy + (ty - d.y) * pull) * 0.88; d.x += d.vx; d.y += d.vy;
-    d.tint += ((T.stage >= 2 ? 1 : 0) - d.tint) * 0.05;
-    const on = k / dots.length < lit, col = PAL[d.c], age = Math.min(1, (t - d.born) / 500);
+    d.tint += (v - d.tint) * 0.05;
+    const col = PAL[d.c], age = Math.min(1, (t - d.born) / 500);
     const m = d.tint, rr = Math.round(GREY[0] + (col[0] - GREY[0]) * m), gg = Math.round(GREY[1] + (col[1] - GREY[1]) * m), bb = Math.round(GREY[2] + (col[2] - GREY[2]) * m);
-    ctx.globalAlpha = age * (T.stage === 1 && !on ? 0.4 : 0.92);
+    ctx.globalAlpha = age * (0.45 + 0.47 * m);
     ctx.fillStyle = "rgb(" + rr + "," + gg + "," + bb + ")";
-    ctx.beginPath(); ctx.arc(d.x, d.y, d.r * (T.stage === 1 && on ? 1.25 : 1), 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(d.x, d.y, d.r * (1 + 0.25 * m), 0, 6.2832); ctx.fill();
   });
   ctx.globalAlpha = 1;
   if (T.stage === 3) { // name tags being written beside each cluster
@@ -205,8 +258,8 @@ function fly() {
   if (text && flying < 12) {
     const s = document.createElement("span"); s.textContent = text; words.append(s); flying++;
     const w = s.offsetWidth, left = rnd() < 0.5, x0 = left ? -w - 20 : W + 20, y0 = 70 + rnd() * Math.max(60, H - 400);
-    const c = CLUSTERS[Math.floor(rnd() * 8)], sorted = T.stage >= 2;
-    const x1 = (sorted ? CX + c[0] * R * 1.15 : CX + gauss() * R * 0.5) - w / 2, y1 = (sorted ? CY + c[1] * R * 0.95 : CY + gauss() * R * 0.3) - 14;
+    const c = CLUSTERS[Math.floor(rnd() * 8)], placed = rnd() < (T.overall - 0.16) / 0.68;
+    const x1 = (placed ? CX + c[0] * R * 1.15 : CX + gauss() * R * 0.5) - w / 2, y1 = (placed ? CY + c[1] * R * 0.95 : CY + gauss() * R * 0.3) - 14;
     const xm = left ? W * 0.08 + rnd() * W * 0.14 : W * 0.92 - rnd() * W * 0.14 - w;
     const a = s.animate([
       { transform: "translate(" + x0 + "px," + y0 + "px) scale(1)", opacity: 0, backgroundPosition: "100% 0" },
@@ -221,8 +274,8 @@ function fly() {
 
 size(); addEventListener("resize", size);
 if (still) { // no motion: one finished picture
-  T.stage = 2; for (let k = 0; k < 360; k++) { addDot(CX, CY); const d = dots[k], [x, y] = target(d, 0); d.x = x; d.y = y; d.tint = 1; d.born = -1e4; }
-  const once = T.stopped; T.stopped = true; frame(0); T.stopped = once; T.stage = 0;
+  const was = T.overall; T.overall = 1; for (let k = 0; k < 360; k++) { addDot(CX, CY); const d = dots[k], [x, y] = target(d, 0); d.x = x; d.y = y; d.tint = 1; d.born = -1e4; }
+  const once = T.stopped; T.stopped = true; frame(0); T.stopped = once; T.overall = was;
 } else {
   for (let k = 0; k < 90; k++) { const a = rnd() * 6.283; addDot(CX + Math.cos(a) * R * 1.6, CY + Math.sin(a) * R); }
   requestAnimationFrame(frame); fly();

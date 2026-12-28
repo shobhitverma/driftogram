@@ -127,6 +127,7 @@ def test_progress_page_until_ready(history):
         state = json.loads(call(base, "/api/progress", token)[1])
         assert state.pop("samples") == []  # nothing has been read into this store yet
         assert state.pop("elapsed") >= 0 and "left" in state and state.pop("left") in (None, 0)
+        assert 0.1 < state.pop("overall") < 0.3 and state.pop("left_all") is None and state.pop("facts") == {}
         assert state == {"phase": "Embedding turns", "done": 128, "total": 512, "ready": False, "error": "",
                          "steps": ["Reading sessions"]}
         progress.fail("offline")
@@ -269,3 +270,39 @@ def test_the_page_opens_on_sessions_and_offers_search_by_meaning_and_a_skill_req
     assert 'nav: { asks: "sessions", actions: "sessions" }' in html  # the view the page opens on
     assert "Find by meaning" in html and "type what you remember, then Enter" in html
     assert "Copy a skill request" in html and "D.meta.skillPrompt" in html
+
+
+def test_progress_gives_one_figure_for_the_whole_run_and_time_left():
+    from driftogram.server import Progress
+
+    now = [1000.0]
+    progress = Progress(clock=lambda: now[0])
+    seen = [progress.snapshot()["overall"]]
+    for phase, done, total, seconds in (("Reading sessions", 5, 10, 2), ("Reading sessions", 10, 10, 2), ("Embedding turns", 50, 100, 5),
+                                        ("Embedding actions", 100, 1000, 10), ("Embedding actions", 500, 1000, 40),
+                                        ("Finding topics", 0, 0, 8), ("Finding action groups", 0, 0, 8), ("Building the page", 0, 0, 2)):
+        now[0] += seconds
+        progress.update(phase, done, total)
+        seen.append(progress.snapshot()["overall"])
+    assert seen == sorted(seen) and seen[0] == 0 and 0.9 < seen[-1] < 1  # it only ever goes forward, and ends near the top
+    assert 0.3 < seen[5] < 0.6  # half-way through the longest step
+    progress.update("Embedding actions", 500, 1000)  # a step reported again never takes the figure back
+    assert progress.snapshot()["overall"] >= seen[-1]
+    early = Progress(clock=lambda: now[0])
+    assert early.snapshot()["left_all"] is None  # nothing to go on yet
+    now[0] += 30
+    early.update("Embedding actions", 300, 1000)
+    left = early.snapshot()["left_all"]
+    assert left is not None and 20 < left < 120
+
+
+def test_the_waiting_page_is_told_what_has_been_found(history):
+    from driftogram import pipeline
+    from driftogram.server import App, Progress
+
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    store.close()
+    facts = App(Store, None, "keywords", "haiku", Progress()).facts()
+    assert facts["turns"] == 45 and facts["sessions"] == 1 and facts["actions"] == 90 and facts["since"] > 0
+    assert App(Store, "/work/demo", "keywords", "haiku", Progress()).facts() == {}  # limited to a project: say nothing wider

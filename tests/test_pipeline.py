@@ -206,3 +206,21 @@ def test_topics_found_by_an_earlier_version_are_found_again_once(history):
     assert pipeline.refresh(store, quiet=True, allow_fit=False).fitted == []  # the background refresh never fits
     assert sorted(pipeline.refresh(store, quiet=True).fitted) == ["actions", "asks"]
     assert pipeline.refresh(store, quiet=True).fitted == []
+
+
+def test_texts_are_embedded_shortest_first_so_batches_hold_alike_lengths(transcript, monkeypatch):
+    """A batch is padded to its longest text, so mixed lengths waste most of the work."""
+    t = transcript()
+    for words in (40, 3, 25, 8, 60, 12):
+        t.turn("please look at this part of the importer " + "again " * words)
+    t.write()
+    seen = []
+
+    def embed(texts, model_name=None, progress=None, batch=None):
+        seen.append([len(x) for x in texts])
+        return np.tile(np.eye(384, dtype=np.float32)[0], (len(texts), 1))
+    monkeypatch.setattr("driftogram.pipeline.embed_texts", embed)
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    assert seen and all(lengths == sorted(lengths) for lengths in seen)
+    assert store.count("embedding") >= 6

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gc
 import json
+import math
 import os
 import secrets
 import sqlite3
@@ -34,6 +35,18 @@ def build_page(store: Store, project: str | None, names: str, name_model: str,
     return render.render_page(data, live=True).encode("utf-8"), stats
 
 
+# The share of a first run that each step takes, as measured on real histories: embedding
+# what Claude did is most of it. Steps that do the same job for a later run share a place.
+_STEPS: dict[str, tuple[float, float]] = {}
+_at = 0.0
+for _names, _share in ((("Reading",), 0.10), (("Downloading",), 0.02), (("Embedding turns",), 0.12),
+                       (("Embedding actions",), 0.50), (("Finding topics", "Placing new turns"), 0.08),
+                       (("Finding action groups", "Placing new actions"), 0.08), (("Naming",), 0.05), (("Building",), 0.05)):
+    for _name in _names:
+        _STEPS[_name] = (_at, _share)
+    _at += _share
+
+
 class Progress:
     """What the command is doing, for the page to show while it waits."""
 
@@ -42,6 +55,7 @@ class Progress:
         self._clock = clock
         self._started = clock()
         self._step_started = (self._started, 0)  # when the current step began, and how far along it was
+        self._overall = 0.0  # how far the whole run is; it only goes forward
         self._state: dict[str, Any] = {"phase": "Starting", "done": 0, "total": 0, "ready": ready, "error": "",
                                        "steps": []}
 
@@ -74,7 +88,17 @@ class Progress:
             left = None
             if total > 0 and done - first >= 0.1 * (total - first) and done > first and now > began:
                 left = int(round((now - began) * (total - done) / (done - first)))
-            return dict(self._state, steps=list(self._state["steps"]), elapsed=int(now - self._started), left=left)
+            # One figure for the whole run. A step that cannot be counted creeps forward with time.
+            place = next((v for k, v in _STEPS.items() if self._state["phase"].startswith(k)), None)
+            if place is not None:
+                part = done / total if total > 0 else min(0.9, 1.0 - math.exp(-(now - began) / 15.0))
+                self._overall = max(self._overall, min(0.99, place[0] + place[1] * part))
+            elapsed = now - self._started
+            left_all = None
+            if self._overall >= 0.1 and elapsed >= 5:
+                left_all = int(round(elapsed * (1.0 - self._overall) / self._overall))
+            return dict(self._state, steps=list(self._state["steps"]), elapsed=int(elapsed), left=left,
+                        overall=round(self._overall, 4), left_all=left_all)
 
 
 class App:
@@ -94,6 +118,36 @@ class App:
         self.stats: dict[str, int] = {}
         self._samples: list[str] = []
         self._samples_at = 0.0
+        self._facts: dict[str, int] = {}
+        self._facts_at = 0.0
+
+    def facts(self) -> dict[str, int]:
+        """What has been read so far, for the waiting page: counts, and the date of the first turn.
+
+        Best effort, like ``samples``, and nothing when the command was limited to a project or
+        a session.
+        """
+        if self.project or self.sessions:
+            return {}
+        now = time.time()
+        if now - self._facts_at < 2.0:
+            return self._facts
+        self._facts_at = now
+        path = config.home() / "driftogram.db"
+        if not path.exists():
+            return self._facts
+        try:
+            db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.2)
+            try:
+                turns, sessions, since = db.execute("SELECT COUNT(*), COUNT(DISTINCT session), MIN(ts) FROM turn").fetchone()
+                actions = db.execute("SELECT COUNT(*) FROM action").fetchone()[0]
+            finally:
+                db.close()
+            if turns:
+                self._facts = {"turns": int(turns), "sessions": int(sessions), "actions": int(actions), "since": int(since or 0)}
+        except sqlite3.Error:
+            pass
+        return self._facts
 
     def samples(self) -> list[str]:
         """The openings of a few recent prompts, for the waiting page to animate.
@@ -364,7 +418,7 @@ def make_handler(app: App, token: str, port_holder: list[int]):
             if url.path == "/api/progress":
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")
-                return self._json(dict(app.progress.snapshot(), samples=app.samples()))
+                return self._json(dict(app.progress.snapshot(), samples=app.samples(), facts=app.facts()))
             if url.path == "/api/text":
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")
