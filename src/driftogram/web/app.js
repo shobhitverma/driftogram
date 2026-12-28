@@ -56,6 +56,8 @@ function prep(p, name) {
   p.textCache = new Map();
   const spent = Array.from(p.tokens || []).filter((t) => t > 0).sort((a, b) => a - b);
   p.medTokens = spent.length ? spent[spent.length >> 1] : 1;
+  const paid = Array.from(p.cost || []).filter((c) => c > 0).sort((a, b) => a - b);
+  p.medCost = paid.length ? paid[paid.length >> 1] : 1;
   p.idIndex = null;
   return p;
 }
@@ -151,11 +153,15 @@ const S = { page: "asks", colourBy: "group", measure: "turns", f: { asks: newFil
   nav: { asks: "sessions", actions: "sessions" }, custom: {}, open: {}, theme: savedTheme(), order: "recent", sessionsShown: 60 };
 const F = () => S.f[S.page], PG = () => P[S.page];
 // What one item counts for: 1, or its tokens when the page is measuring tokens (turns only).
+// Cost is an estimate: what each turn used, priced at the list prices that came with this page.
 const byTokens = () => S.measure === "tokens" && S.page === "asks";
-const W = (p, i) => (byTokens() ? p.tokens[i] : 1);
+const byCost = () => S.measure === "cost" && S.page === "asks";
+const weighted = () => byTokens() || byCost();
+const W = (p, i) => (byCost() ? p.cost[i] : byTokens() ? p.tokens[i] : 1);
+const money = (n) => (n >= 1000 ? "$" + Math.round(n).toLocaleString() : n >= 0.005 ? "$" + n.toFixed(2) : n > 0 ? "under $0.01" : "$0");
 const sfmt = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : fmt(n));
-const amount = (n) => (byTokens() ? sfmt(n) : fmt(n));
-const UNIT = () => (byTokens() ? "tokens" : WORDS[S.page][1]);
+const amount = (n) => (byCost() ? money(n) : byTokens() ? sfmt(n) : fmt(n));
+const UNIT = () => (byCost() ? "estimated cost" : byTokens() ? "tokens" : WORDS[S.page][1]);
 
 // ---------------------------------------------------------------- views and panels
 // A view is a set of panels shown together in the middle column. The rail on the left picks the
@@ -294,7 +300,7 @@ function loadHash() {
   try {
     const st = JSON.parse(decodeURIComponent(location.hash.slice(1)));
     const un = (o) => Object.assign(newFilter(), { topics: o.t || [], split: o.sp ?? null, subs: o.s || [], range: o.r || null, text: o.q || "", box: o.b || null, facets: o.fc || {}, items: o.it || null });
-    S.page = st.p === "actions" ? "actions" : "asks"; S.colourBy = st.c === "tool" ? "tool" : "group"; S.measure = st.m === "tokens" ? "tokens" : "turns";
+    S.page = st.p === "actions" ? "actions" : "asks"; S.colourBy = st.c === "tool" ? "tool" : "group"; S.measure = st.m === "tokens" || st.m === "cost" ? st.m : "turns";
     S.f.asks = un(st.a || {}); S.f.actions = un(st.x || {});
     if (["auto", "light", "dark"].includes(st.th)) S.theme = st.th;
     const viewIds = VIEWS.map((v) => v.id), panelIds = PANELS.map((d) => d.id);
@@ -428,7 +434,7 @@ function drawMap() {
       if (x < -10 || y < -10 || x > mapW + 10 || y > mapH + 10) continue;
       let r = r0;
       if (p.short && p.short[i]) r *= 0.65;
-      if (byTokens()) r = r0 * Math.max(0.45, Math.min(3.4, Math.sqrt((p.tokens[i] || 0) / p.medTokens)));
+      if (weighted()) r = r0 * Math.max(0.45, Math.min(3.4, Math.sqrt((W(p, i) || 0) / (byCost() ? p.medCost : p.medTokens))));
       else if (p.flags[i] & big) r *= 1.8;
       const topic = p.topicById.get(p.topic[i]);
       const unusual = p.hasTopics && (p.flags[i] & odd), hollow = topic && topic.provisional;
@@ -599,9 +605,9 @@ function treeNodes(p, f) {
   const byTool = p.name === "actions" && S.colourBy === "tool";
   const key = byTool ? "tool" : p.hasTopics ? "topic" : "project", m = mask(S.page, key);
   // One pass per level gives each tile its size and the figures shown on hover and when it is opened.
-  const st = new Map(), blank = () => ({ n: 0, tok: 0, flagged: 0, failed: 0, sessions: new Set(), last: 0, models: new Map() }), all = blank();
+  const st = new Map(), blank = () => ({ n: 0, tok: 0, cost: 0, flagged: 0, failed: 0, sessions: new Set(), last: 0, models: new Map() }), all = blank();
   const modelOf = (i) => p.modelNames[p.model[i]] || "";
-  const add = (s, i) => { const mo = modelOf(i); if (mo) s.models.set(mo, (s.models.get(mo) || 0) + (p.name === "asks" ? p.tokens[i] || 1 : 1)); s.n++; s.tok += (p.tokens && p.tokens[i]) || 0; if (p.flags[i]) s.flagged++; if (p.name === "asks" ? p.nFailed[i] > 0 : !p.ok[i]) s.failed++; if (p.session[i] >= 0) s.sessions.add(p.session[i]); if (p.ts[i] > s.last) s.last = p.ts[i]; };
+  const add = (s, i) => { const mo = modelOf(i); if (mo) s.models.set(mo, (s.models.get(mo) || 0) + (p.name === "asks" ? p.tokens[i] || 1 : 1)); s.n++; s.tok += (p.tokens && p.tokens[i]) || 0; s.cost += (p.cost && p.cost[i]) || 0; if (p.flags[i]) s.flagged++; if (p.name === "asks" ? p.nFailed[i] > 0 : !p.ok[i]) s.failed++; if (p.session[i] >= 0) s.sessions.add(p.session[i]); if (p.ts[i] > s.last) s.last = p.ts[i]; };
   for (let i = 0; i < p.n; i++) if (m[i]) add(all, i);
   const tally = (of, tag) => { const c = new Map(); for (let i = 0; i < p.n; i++) if (m[i]) { const k = of(i); if (k === null) continue; c.set(k, (c.get(k) || 0) + W(p, i)); const id = tag + k; add(st.get(id) || st.set(id, blank()).get(id), i); } return c; };
   const done = (T) => { for (const d of T.nodes) { d.s = st.get(T.tag + d.id); for (const kid of d.kids || []) kid.s = st.get("s" + kid.id); } T.all = all; return T; };
@@ -642,6 +648,7 @@ function tileStats(p, s, all) {
   if (all.tok > 0) {
     const each = s.tok / s.n, usual = all.tok / all.n, ratio = usual > 0 ? each / usual : 1;
     rows.push(["Tokens", sfmt(s.tok), pct(s.tok / all.tok) + " of the tokens"]);
+    if (all.cost > 0) rows.push(["Estimated cost", money(s.cost), pct(s.cost / all.cost) + " of the cost, at list prices"]);
     rows.push(["Tokens per " + WORDS[p.name][0], sfmt(each), ratio >= 1.15 || ratio <= 0.85 ? ratio.toFixed(1) + "× the average" : "about average"]);
   }
   if (s.models.size) {
@@ -786,7 +793,7 @@ function drawYear() {
   // the summary keeps counts per topic and per model, but not for the two together.
   const modelSel = (f.facets.model || []).length && !f.topics.length && !(f.facets.tool || []).length ? new Set(f.facets.model.map((v) => p.modelNames[v])) : null;
   const field = modelSel ? (p.name === "asks" ? "models" : "modelActions") : p.name === "asks" ? "topics" : byTool ? "tools" : "groups";
-  const unit = p.name === "asks" ? (byTokens() ? "tokens" : "turns") : "actions", partField = byTokens() ? (modelSel ? "modelTokens" : "topicTokens") : field;
+  const unit = p.name === "asks" ? (weighted() ? "tokens" : "turns") : "actions", partField = weighted() ? (modelSel ? "modelTokens" : "topicTokens") : field;
   // Colour follows the name: a topic that still exists keeps its colour, anything else is grey.
   const known = new Map();
   if (modelSel) p.modelNames.filter(Boolean).forEach((name, i) => { if (i < C.slots.length) known.set(name, C.slots[i]); });
@@ -838,7 +845,7 @@ function drawYear() {
     ctx.fillText("full detail from " + dayText(isoDay(H.detailFrom)), cutX + (right ? 5 : -5), 1);
   }
   const what = modelSel ? "model" : p.name === "asks" ? "topic" : byTool ? "tool" : "action group";
-  $("year-sub").textContent = UNIT() + " per week by " + what + ", since " + dayText(isoDay(H.first), true) +
+  $("year-sub").textContent = (byCost() ? "tokens (cost is not kept this far back)" : UNIT()) + " per week by " + what + ", since " + dayText(isoDay(H.first), true) +
     (projSel || nameSel ? " · filtered by " + [projSel ? "project" : "", nameSel ? what : ""].filter(Boolean).join(" and ") : "");
   $("year-note").textContent = "Driftogram keeps every turn " + (H.keepDays ? "for " + H.keepDays + " days" : "forever") + ", then only daily counts" +
     (H.historyDays ? " for " + H.historyDays + " days" : "") + ", on this computer. " +
@@ -861,7 +868,7 @@ yr.addEventListener("pointerleave", hideTip);
 function drawHeat() {
   const p = PG(), f = F(), box = $("heat");
   const b = bins(p), m = mask(S.page, "topic"), first = Math.max(0, b.n - 60), cols = b.n - first;
-  $("heat-sub").textContent = "share of each " + (b.width > 1 ? "week" : "day") + (byTokens() ? "'s tokens" : "") + " by " + (p.name === "asks" ? "topic" : "action group");
+  $("heat-sub").textContent = "share of each " + (b.width > 1 ? "week" : "day") + (byCost() ? "'s cost" : byTokens() ? "'s tokens" : "") + " by " + (p.name === "asks" ? "topic" : "action group");
   const tot = new Float64Array(b.n), cnt = new Map(p.tops.map((t) => [t.id, new Float64Array(b.n)]));
   const now = D.meta.now, cut = now - D.meta.nowDays * DAY, recent = new Map(), before = new Map(); let nRecent = 0, nBefore = 0;
   for (let i = 0; i < p.n; i++) {
@@ -908,7 +915,7 @@ function drawLegend() {
   const m = mask(S.page, "topic"), counts = new Map(), subCounts = new Map();
   let legendTotal = 0;
   for (let i = 0; i < p.n; i++) if (m[i]) { const wt = W(p, i); legendTotal += wt; counts.set(p.topic[i], (counts.get(p.topic[i]) || 0) + wt); if (p.sub[i] >= 0) subCounts.set(p.sub[i], (subCounts.get(p.sub[i]) || 0) + wt); }
-  const lcount = (c) => (byTokens() ? sfmt(c) + " · " + pct(c / Math.max(1, legendTotal)) : fmt(c));
+  const lcount = (c) => (weighted() ? amount(c) + " · " + pct(c / Math.max(1, legendTotal)) : fmt(c));
   const rows = [];
   for (const t of p.tops) {
     const selected = f.topics.includes(t.id), subs = p.subsOf.get(t.id) || [];
@@ -980,7 +987,7 @@ function facetRows(d, g) {
 const shownOf = (d, g) => (g.total > g.rows.length ? (d.recent ? "latest " : "top ") + g.rows.length + " of " + g.total : "");
 function drawBreakdown() {
   const cards = [];
-  for (const d of FACETS[S.page]) { const g = facetData(d); if (g) cards.push(h("section", { class: "panel hist" }, h("h2", {}, d.title, h("span", { class: "sub" }, [byTokens() ? "tokens" : "", shownOf(d, g)].filter(Boolean).join(" · "))), facetRows(d, g))); }
+  for (const d of FACETS[S.page]) { const g = facetData(d); if (g) cards.push(h("section", { class: "panel hist" }, h("h2", {}, d.title, h("span", { class: "sub" }, [weighted() ? UNIT() : "", shownOf(d, g)].filter(Boolean).join(" · "))), facetRows(d, g))); }
   $("hists").replaceChildren(...cards);
 }
 function drawFacets() {
@@ -1082,13 +1089,13 @@ function effortCards(p) {
 // the level people think at ("which session was it?"), so it is the view the page opens on.
 // The list is counted over the current selection without the session filter itself, so choosing
 // a session marks its row and leaves the others in place.
-const ORDERS = [["recent", "Most recent"], ["tokens", "Most tokens"], ["size", "Most turns"]];
+const ORDERS = [["recent", "Most recent"], ["tokens", "Most tokens"], ["cost", "Highest cost"], ["size", "Most turns"]];
 function sessionRows(p) {
   const f = F(), m = mask(S.page, "session"), by = new Map(), ranked = f.ranked && f.items;
   const add = (i, rank) => {
     const s = p.session[i]; if (s < 0 || !m[i]) return;
-    let g = by.get(s); if (!g) by.set(s, g = { s, n: 0, tokens: 0, first: Infinity, last: 0, topics: new Map(), failed: 0, squeezed: 0, flagged: 0, best: i, rank });
-    g.n++; g.tokens += p.tokens ? p.tokens[i] : 0; g.first = Math.min(g.first, p.ts[i]); g.last = Math.max(g.last, p.ts[i]);
+    let g = by.get(s); if (!g) by.set(s, g = { s, n: 0, tokens: 0, cost: 0, first: Infinity, last: 0, topics: new Map(), failed: 0, squeezed: 0, flagged: 0, best: i, rank });
+    g.n++; g.tokens += p.tokens ? p.tokens[i] : 0; g.cost += p.cost ? p.cost[i] : 0; g.first = Math.min(g.first, p.ts[i]); g.last = Math.max(g.last, p.ts[i]);
     if (p.topic[i] >= 0) g.topics.set(p.topic[i], (g.topics.get(p.topic[i]) || 0) + 1);
     if (p.name === "asks") { g.failed += p.nFailed[i]; if (p.flags[i] & p.bits.long_session) g.squeezed++; } else if (!p.ok[i]) g.failed++;
     if (p.flags[i]) g.flagged++;
@@ -1097,6 +1104,7 @@ function sessionRows(p) {
   const rows = [...by.values()];
   if (ranked) rows.sort((a, b) => a.rank - b.rank);
   else if (S.order === "tokens") rows.sort((a, b) => b.tokens - a.tokens || b.last - a.last);
+  else if (S.order === "cost") rows.sort((a, b) => b.cost - a.cost || b.last - a.last);
   else if (S.order === "size") rows.sort((a, b) => b.n - a.n || b.last - a.last);
   else rows.sort((a, b) => b.last - a.last);
   return rows;
@@ -1106,7 +1114,7 @@ function drawSessions() {
   if (p.sessionCount === undefined) p.sessionCount = new Set(p.session.filter((s) => s >= 0)).size; // the sessions this page holds
   const total = p.sessionCount;
   $("sessions-title").textContent = ranked ? fmt(rows.length) + (rows.length === 1 ? " session" : " sessions") + ", best match first" : (rows.length < total ? fmt(rows.length) + " of " : "") + fmt(total) + (total === 1 ? " session" : " sessions");
-  $("sessions-sort").replaceChildren(...(ranked ? [] : ORDERS.filter(([id]) => id !== "tokens" || (p.tokens && p.tokens.some((t) => t > 0)))
+  $("sessions-sort").replaceChildren(...(ranked ? [] : ORDERS.filter(([id]) => (id !== "tokens" || (p.tokens && p.tokens.some((t) => t > 0))) && (id !== "cost" || (p.cost && p.cost.some((c) => c > 0))))
     .map(([id, label]) => h("button", { class: "small", "aria-pressed": String(S.order === id), onclick: () => { S.order = id; drawSessions(); } }, label))));
   if (!rows.length) { $("sessions").replaceChildren(h("div", { class: "empty" }, "No session matches. Clear a filter, or search for what you remember in your own words.")); return; }
   const page = rows.slice(0, S.sessionsShown), need = ranked ? page.map((g) => g.best).filter((i) => !textOf(p, i)) : [];
@@ -1117,7 +1125,7 @@ function drawSessions() {
     const days = dayOf(g.last) - dayOf(g.first);
     sub.push(dateLabel(g.last, true) + (days > 0 ? " · over " + (days + 1) + " days" : ""));
     sub.push(fmt(g.n) + " " + WORDS[S.page][g.n === 1 ? 0 : 1] + (meta.turns > g.n && p.name === "asks" ? " of " + fmt(meta.turns) : ""));
-    if (g.tokens) sub.push(sfmt(g.tokens) + " tokens");
+    if (g.tokens) sub.push(sfmt(g.tokens) + " tokens" + (g.cost >= 0.005 ? " · about " + money(g.cost) : ""));
     const about = [...g.topics].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([t]) => (p.topicById.get(t) || {}).name).filter(Boolean);
     if (about.length) sub.push(about.join(", "));
     if (g.squeezed) sub.push(h("span", { class: "warn" }, "compacted " + g.squeezed + (g.squeezed === 1 ? " time" : " times")));
@@ -1277,6 +1285,8 @@ function render() {
   for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", String(b.dataset.page === S.page));
   $("colour-by").hidden = S.page !== "actions";
   $("measure").hidden = S.page !== "asks" || !P.asks.tokens.some((t) => t > 0);
+  $("measure-cost").hidden = !(P.asks.cost || []).some((c) => c > 0);
+  if (S.measure === "cost" && $("measure-cost").hidden) S.measure = "tokens";
   for (const b of document.querySelectorAll(".measure button")) b.setAttribute("aria-pressed", String(b.dataset.measure === S.measure));
   $("meaning").hidden = !LIVE || S.page !== "asks";
   $("recap-btn").hidden = !D.recap;
@@ -1332,6 +1342,8 @@ $("theme").addEventListener("click", () => { S.theme = { auto: "light", light: "
 addEventListener("scroll", hideTip, { passive: true });
 
 $("foot").textContent = "Driftogram " + D.meta.version + " · generated " + dateLabel(D.meta.generated, true) + " · everything on this page comes from files on this computer" +
+  ((P.asks.cost || []).some((c) => c > 0) ? " · cost is an estimate at list prices of " + D.meta.prices.fetched +
+    (D.meta.prices.unpriced.length ? ", leaving out " + D.meta.prices.unpriced.slice(0, 3).join(", ") + (D.meta.prices.unpriced.length > 3 ? " and others" : "") + " (no price)" : "") : "") +
   (LIVE ? "" : " · standalone copy: naming and saving views are off");
 loadHash(); applyTheme(); toolColour(0); $("search").value = F().text; render(); standingNotice();
 // The typefaces are inside the page but still load a moment after the first draw; the canvases need a second one.
