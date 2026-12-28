@@ -159,13 +159,13 @@ def test_forget_all_empties_automatic_prompts(history):
     assert store.count("auto_turn") == 0 and store.count("auto_rule") == 0
 
 
-def test_upgrade_to_schema_8_reads_every_file_again(history):
+def test_upgrade_from_schema_7_reads_every_file_again(history):
     store = _stored(history)
     store.mark_file(history.path)
     store.set("schema_version", "7")
     store.close()
     again = Store()
-    assert again.count("source_file") == 0 and again.get("schema_version") == "8"
+    assert again.count("source_file") == 0 and again.get("schema_version") == "9"
     assert again.count("turn") == 45
 
 
@@ -177,3 +177,24 @@ def test_forgetting_and_ageing_out_reach_automatic_prompts_too(history):
     assert [r["id"] for r in store.rows("SELECT id FROM auto_turn")] == [rows[1]["id"]]
     store.forget(project="/work/demo")
     assert store.count("auto_turn") == 0 and store.count("turn_facts") == 0
+
+
+def test_upgrade_drops_prompts_taken_back_before_a_reply_and_reads_again(transcript):
+    from driftogram import pipeline
+    t = transcript()
+    t.turn("rename the orders table without downtime")
+    t.turn("add an index for the slow lookup")
+    t.write()
+    store = Store()
+    pipeline.refresh(store)
+    first, second = [r["id"] for r in store.db.execute("SELECT id FROM turn ORDER BY ts")]
+    row = "INSERT INTO turn (id, ts, project, session, prompt, reply_excerpt, tokens, kind) SELECT ?, ts + ?, project, session, ?, '', 0, 'normal' FROM turn WHERE id=?"
+    store.db.execute(row, ("taken-back", 0.5, "rename the orders tabel", first))  # between the two turns
+    store.db.execute(row, ("never-answered", 5.0, "the last thing asked", second))  # last of its session
+    store.set("schema_version", "8")
+    store.db.commit()
+    store.close()
+    store = Store()
+    ids = {r["id"] for r in store.db.execute("SELECT id FROM turn")}
+    assert "taken-back" not in ids and {"never-answered", first, second} <= ids
+    assert store.get("schema_version") == "9" and store.count("source_file") == 0

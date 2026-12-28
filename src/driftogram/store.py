@@ -17,7 +17,7 @@ import numpy as np
 from . import config
 from .reader import Action, Turn
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -143,8 +143,20 @@ class Store:
         # whose file Claude Code has deleted stays without one.
         # 8 adds auto_turn and auto_rule: prompts a program wrote are kept apart from turns.
         # Reading every session again finds the ones the transcript itself marks.
-        if 0 < version < 8:
+        # 9 has no new tables. The reader changed: a prompt behind editor context, or one that
+        # opens with the user's own tag, is now kept, and a prompt taken back before any reply
+        # is not a turn. Reading again finds the first two; the third is removed here.
+        if 0 < version < 9:
             self.db.execute("DELETE FROM source_file")  # read every session again
+            gone = [r["id"] for r in self.db.execute(
+                "SELECT a.id FROM turn a WHERE COALESCE(a.tokens, 0) = 0 AND COALESCE(a.reply_excerpt, '') = ''"
+                " AND a.model IS NULL AND NOT EXISTS (SELECT 1 FROM action x WHERE x.turn_id = a.id)"
+                " AND EXISTS (SELECT 1 FROM turn b WHERE b.session = a.session AND b.ts > a.ts)")]
+            for i in range(0, len(gone), 500):
+                chunk = gone[i : i + 500]
+                self._delete_detail(f"id IN ({','.join('?' * len(chunk))})", chunk)
+            if gone:
+                self.set("refit_asks", "1")  # the topics were found with these turns in them
         # 4 adds history_day, the long-term summary. It is created above and filled on the next run.
         if version != SCHEMA_VERSION:
             self.set("schema_version", str(SCHEMA_VERSION))

@@ -19,6 +19,18 @@ from .config import AUTO_OPENINGS, LIMITS, NAMING_MARKER, TRIGGER_WORD
 from .redact import redact
 
 _TAG = re.compile(r"^\s*<([\w-]+)")
+# What Claude Code and its editor extensions put in front of a typed prompt. It is taken off
+# and the prompt behind it is kept.
+_CONTEXT = re.compile(
+    r"^\s*<(ide_selection|ide_opened_file|ide_diagnostics|launch-selected-element|system-reminder)\b[^>]*>.*?</\1>\s*",
+    re.DOTALL)
+# Entries Claude Code writes in the user's place. Any other leading tag is the user's own
+# writing: prompts that open with <role> or <task> are common.
+_WRAPPING = frozenset({
+    "command-name", "command-message", "command-args", "command-contents", "local-command-stdout",
+    "local-command-stderr", "local-command-caveat", "bash-input", "bash-stdout", "bash-stderr",
+    "task-notification", "user-prompt-submit-hook", "new-diagnostics",
+})
 _COMMAND_NAME = re.compile(r"<command-name>\s*/?([^<\s]+)\s*</command-name>")
 _BASH_INPUT = re.compile(r"<bash-input>(.*?)</bash-input>", re.DOTALL)
 #: Values of ``origin.kind`` and ``turnOrigin`` that mean a program sent the entry.
@@ -64,6 +76,7 @@ class Turn:
     truncated: bool = False
     compacted: bool = False
     complete: bool = False
+    answered: bool = False  # Claude wrote something back, even an error
     actions: list[Action] = field(default_factory=list)
     model_tokens: dict[str, int] = field(default_factory=dict)  # tokens by the model that answered
 
@@ -172,6 +185,9 @@ class _Session:
         self.skipped: list[str] = []  # ids of entries that hold text nobody typed
 
     def start_turn(self, entry: dict, prompt: str) -> None:
+        last = self.turns[-1] if self.turns else None
+        if last is not None and not last.answered and not last.actions:
+            self.turns.pop()  # sent and taken back before any reply: the next prompt replaces it
         clipped = prompt[: LIMITS.prompt_chars]
         self.current = Turn(
             id=str(entry.get("uuid") or ""),
@@ -243,6 +259,11 @@ def _handle_user(s: _Session, entry: dict) -> None:
             return
 
     text = _text_of(content).strip()
+    while True:
+        front = _CONTEXT.match(text)
+        if not front:
+            break
+        text = text[front.end():]
     if _not_typed(entry, text):
         if text and entry.get("uuid"):
             s.skipped.append(str(entry["uuid"]))
@@ -261,7 +282,8 @@ def _handle_user(s: _Session, entry: dict) -> None:
             m = _BASH_INPUT.search(text)
             if m:
                 s.add_action(Action(str(entry.get("uuid")), None, ts, "shell", "!", target=m.group(1).strip()))
-        return  # every other tag is system-generated wrapping, not a typed prompt
+        if name in _WRAPPING:
+            return
 
     if text.startswith(NAMING_MARKER) or text.lower() == TRIGGER_WORD:
         s.current = None
@@ -277,6 +299,8 @@ def _handle_assistant(s: _Session, entry: dict) -> None:
     message = entry.get("message") or {}
     turn = s.current
     ts = _parse_ts(entry.get("timestamp"))
+    if turn is not None:
+        turn.answered = True
 
     usage = message.get("usage")
     message_id = str(message.get("id") or entry.get("uuid") or "")

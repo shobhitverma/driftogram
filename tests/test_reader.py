@@ -184,3 +184,38 @@ def test_an_origin_this_version_does_not_know_is_a_typed_prompt(transcript):
     t.turn("a prompt spoken about the dns records")
     t.lines[0].update(origin={"kind": "voice"}, turnOrigin="voice", promptSource="dictated")
     assert len(read_file(t.write())[0]) == 1
+
+
+def test_editor_context_in_front_of_a_prompt_does_not_hide_it(transcript):
+    t = transcript()
+    t.prompt([{"type": "text", "text": "<ide_selection>The user selected lines 1 to 17 of a.txt:\nfoo</ide_selection>"},
+              {"type": "text", "text": "make a script that joins the three texts"}])
+    t.reply("Done.")
+    t.prompt([{"type": "text", "text": "<ide_opened_file>The user opened b.py in the IDE.</ide_opened_file>"},
+              {"type": "text", "text": "now one that fetches the plays"}])
+    t.reply("Done.")
+    t.prompt('<launch-selected-element> <element tag="button" id="save"/> </launch-selected-element> keep this button at the bottom')
+    t.reply("Done.")
+    t.prompt([{"type": "text", "text": "<ide_opened_file>The user opened c.py in the IDE.</ide_opened_file>"}])
+    turns, _ = read_file(t.write())
+    assert [x.prompt for x in turns] == ["make a script that joins the three texts", "now one that fetches the plays",
+                                         "keep this button at the bottom"]
+
+
+def test_a_prompt_that_starts_with_the_users_own_tag_is_a_prompt(transcript):
+    t = transcript()
+    t.prompt("<role>You are an expert game developer.</role>\n<task>Build the level editor.</task>", promptSource="typed")
+    t.reply("Done.")
+    t.prompt("<system-reminder>Something the harness added.</system-reminder>")
+    turns, _ = read_file(t.write())
+    assert len(turns) == 1 and turns[0].prompt.startswith("<role>You are an expert")
+
+
+def test_a_prompt_dropped_before_any_reply_is_not_a_turn(transcript):
+    t = transcript()
+    t.prompt("its laggy and jittery, make it smoth")
+    t.prompt("its laggy and jittery, make it smooth")
+    t.reply("Smoothed it.")
+    t.prompt("the last prompt, never answered")
+    turns, _ = read_file(t.write())
+    assert [x.prompt for x in turns] == ["its laggy and jittery, make it smooth", "the last prompt, never answered"]
