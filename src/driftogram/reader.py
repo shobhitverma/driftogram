@@ -32,6 +32,7 @@ _WRAPPING = frozenset({
     "task-notification", "user-prompt-submit-hook", "new-diagnostics",
 })
 _COMMAND_NAME = re.compile(r"<command-name>\s*/?([^<\s]+)\s*</command-name>")
+_COMMAND_ARGS = re.compile(r"<command-args>(.*?)</command-args>", re.DOTALL)
 _BASH_INPUT = re.compile(r"<bash-input>(.*?)</bash-input>", re.DOTALL)
 #: Values of ``origin.kind`` and ``turnOrigin`` that mean a program sent the entry.
 _PROGRAM_ORIGINS = {"task-notification", "task_notification"}
@@ -54,6 +55,8 @@ class Action:
     project: str = ""
     session: str = ""
     model: str = ""  # a subagent's own model; empty means the model of the turn
+    agent_id: str = ""  # a subagent run: the id its own records carry
+    last_usage: list[int] | None = None  # a subagent run: the usage of its last request
 
     @property
     def text(self) -> str:
@@ -79,6 +82,15 @@ class Turn:
     answered: bool = False  # Claude wrote something back, even an error
     actions: list[Action] = field(default_factory=list)
     model_tokens: dict[str, int] = field(default_factory=dict)  # tokens by the model that answered
+    # What was used, by model: input, output, cache written for 5 minutes, cache written for
+    # an hour, cache read. "" is a reply with no model recorded.
+    usage: dict[str, list[int]] = field(default_factory=dict)
+    sub_usage: dict[str, list[int]] = field(default_factory=dict)  # the same, for its subagents
+
+    @property
+    def subagent_tokens(self) -> int:
+        """What this turn's subagents used, counted like ``tokens``: cache reads left out."""
+        return sum(sum(row[:4]) for row in self.sub_usage.values())
 
     @property
     def model(self) -> str:
@@ -180,9 +192,15 @@ class _Session:
         self.current: Turn | None = None
         self.skipping = False  # inside one of Driftogram's own exchanges
         self.pending: dict[str, Action] = {}  # tool_use id -> action awaiting its result
-        self.seen_messages: set[str] = set()
+        # message id -> the turn, model and usage it was last counted with
+        self.messages: dict[str, tuple[Turn, str, list[int]]] = {}
         self.titles: dict[str, tuple[str, str]] = {}  # session id -> (title, source)
         self.skipped: list[str] = []  # ids of entries that hold text nobody typed
+        # A slash command just given and what was typed with it. It becomes a turn if Claude
+        # answers it; a command that only changes a setting gets no answer.
+        self.command: tuple[dict, str] | None = None
+        # Subagent records: agent id -> message id -> (model, usage, the turn at that moment, when)
+        self.side: dict[str, dict[str, tuple[str, list[int], Turn | None, float]]] = {}
 
     def start_turn(self, entry: dict, prompt: str) -> None:
         last = self.turns[-1] if self.turns else None
@@ -251,10 +269,18 @@ def _handle_user(s: _Session, entry: dict) -> None:
             if action.kind == "subagent":
                 extra = entry.get("toolUseResult")
                 if isinstance(extra, dict):
-                    action.tokens = int(extra.get("totalTokens") or 0)
                     resolved = extra.get("resolvedModel")
                     if isinstance(resolved, str) and resolved and not resolved.startswith("<"):
                         action.model = resolved[:80]
+                    action.agent_id = str(extra.get("agentId") or "")
+                    # What the result reports is the subagent's last request only. It stands in
+                    # until the subagent's own records are found (see _settle_subagents).
+                    last = extra.get("usage")
+                    if isinstance(last, dict):
+                        action.last_usage = _usage_parts(last)
+                        action.tokens = sum(action.last_usage[:4])
+                    else:
+                        action.tokens = int(extra.get("totalTokens") or 0)
         if results:
             return
 
@@ -264,6 +290,10 @@ def _handle_user(s: _Session, entry: dict) -> None:
         if not front:
             break
         text = text[front.end():]
+    # A command's printed result and its own instructions (a meta entry) follow it and do not
+    # end it: /goal prints "Goal set" and then Claude starts working.
+    if not entry.get("isMeta") and not text.startswith(("<local-command-stdout>", "<local-command-stderr>")):
+        s.command = None
     if _not_typed(entry, text):
         if text and entry.get("uuid"):
             s.skipped.append(str(entry["uuid"]))
@@ -278,6 +308,8 @@ def _handle_user(s: _Session, entry: dict) -> None:
             m = _COMMAND_NAME.search(text)
             if m:
                 s.add_action(Action(str(entry.get("uuid")), None, ts, "command", "/" + m.group(1)))
+                args = _COMMAND_ARGS.search(text)
+                s.command = (entry, ("/" + m.group(1) + " " + (args.group(1).strip() if args else "")).strip())
         elif name == "bash-input":
             m = _BASH_INPUT.search(text)
             if m:
@@ -293,10 +325,88 @@ def _handle_user(s: _Session, entry: dict) -> None:
     s.start_turn(entry, text)
 
 
+def _usage_parts(usage: dict) -> list[int]:
+    """Input, output, cache written for 5 minutes, cache written for an hour, cache read."""
+    number = lambda value: int(value) if isinstance(value, (int, float)) else 0  # noqa: E731
+    written = number(usage.get("cache_creation_input_tokens"))
+    split = usage.get("cache_creation")
+    hour = number(split.get("ephemeral_1h_input_tokens")) if isinstance(split, dict) else 0
+    short = number(split.get("ephemeral_5m_input_tokens")) if isinstance(split, dict) else 0
+    written = max(written, hour + short)
+    hour = min(hour, written)
+    return [number(usage.get("input_tokens")), number(usage.get("output_tokens")), written - hour, hour,
+            number(usage.get("cache_read_input_tokens"))]
+
+
+def _count(turn: Turn, model: str, parts: list[int], sign: int) -> None:
+    spent = parts[0] + parts[1] + parts[2] + parts[3]
+    turn.tokens += sign * spent
+    turn.tokens_cached += sign * parts[4]
+    if model:
+        left = turn.model_tokens.get(model, 0) + sign * max(spent, 1)
+        if left > 0:
+            turn.model_tokens[model] = left
+        else:
+            turn.model_tokens.pop(model, None)
+    row = turn.usage.setdefault(model, [0, 0, 0, 0, 0])
+    for i, value in enumerate(parts):
+        row[i] += sign * value
+    if not any(row):
+        del turn.usage[model]
+
+
+def _handle_side(s: _Session, entry: dict, agent: str = "") -> None:
+    """A subagent's reply: keep its usage until the run it belongs to is known."""
+    message = entry.get("message") or {}
+    usage = message.get("usage")
+    if not isinstance(usage, dict):
+        return
+    name = message.get("model")
+    name = name[:80] if isinstance(name, str) and name and not name.startswith("<") else ""
+    key = str(message.get("id") or entry.get("uuid") or "")
+    s.side.setdefault(str(entry.get("agentId") or agent), {})[key] = (
+        name, _usage_parts(usage), s.current, _parse_ts(entry.get("timestamp")))
+
+
+def _settle_subagents(s: _Session) -> None:
+    """Give each subagent's usage to its run and to the turn that started it."""
+    runs = {a.agent_id: (a, t) for t in s.turns for a in t.actions if a.kind == "subagent" and a.agent_id}
+    for agent, messages in s.side.items():
+        action, turn = runs.pop(agent, (None, None))
+        first = min((when for _, _, _, when in messages.values() if when), default=0.0)
+        if turn is None:  # no run names it: the turn it was written under, or the one then current
+            turn = next((t for _, _, t, _ in messages.values() if t is not None), None)
+            if turn is None:
+                turn = next((t for t in reversed(s.turns) if t.ts and t.ts <= first), None)
+        if turn is None or turn not in s.turns:
+            continue
+        spent = 0
+        for model, parts, _, _ in messages.values():
+            row = turn.sub_usage.setdefault(model, [0, 0, 0, 0, 0])
+            for i, value in enumerate(parts):
+                row[i] += value
+            spent += sum(parts[:4])
+        if action is not None:
+            action.tokens = spent
+    for action, turn in runs.values():  # runs whose records are gone: what the result reported
+        if action.last_usage is not None:
+            row = turn.sub_usage.setdefault(action.model, [0, 0, 0, 0, 0])
+            for i, value in enumerate(action.last_usage):
+                row[i] += value
+
+
 def _handle_assistant(s: _Session, entry: dict) -> None:
-    if entry.get("isSidechain") or s.skipping:
+    if entry.get("isSidechain"):
+        if not s.skipping:
+            _handle_side(s, entry)
+        return
+    if s.skipping:
         return
     message = entry.get("message") or {}
+    if s.command is not None:
+        asked, prompt = s.command
+        s.command = None
+        s.start_turn(asked, prompt)
     turn = s.current
     ts = _parse_ts(entry.get("timestamp"))
     if turn is not None:
@@ -304,15 +414,17 @@ def _handle_assistant(s: _Session, entry: dict) -> None:
 
     usage = message.get("usage")
     message_id = str(message.get("id") or entry.get("uuid") or "")
-    if turn is not None and isinstance(usage, dict) and message_id not in s.seen_messages:
-        s.seen_messages.add(message_id)
-        spent = int(usage.get("input_tokens") or 0) + int(usage.get("output_tokens") or 0)
-        spent += int(usage.get("cache_creation_input_tokens") or 0)
-        turn.tokens += spent
-        turn.tokens_cached += int(usage.get("cache_read_input_tokens") or 0)
+    if turn is not None and isinstance(usage, dict):
         name = message.get("model")
-        if isinstance(name, str) and name and not name.startswith("<"):  # "<synthetic>" is not a model
-            turn.model_tokens[name[:80]] = turn.model_tokens.get(name[:80], 0) + max(spent, 1)
+        name = name[:80] if isinstance(name, str) and name and not name.startswith("<") else ""  # "<synthetic>" is not a model
+        # One reply is written as several records, and the early ones can hold a placeholder
+        # count. The last record of a message is the one that counts.
+        counted = s.messages.get(message_id)
+        if counted is not None:
+            _count(counted[0], counted[1], counted[2], -1)
+        parts = _usage_parts(usage)
+        _count(turn, name, parts, 1)
+        s.messages[message_id] = (turn, name, parts)
 
     content = message.get("content")
     if not isinstance(content, list):
@@ -401,6 +513,25 @@ def read_session(
                     _handle_title(s, entry)
             except (TypeError, ValueError, AttributeError, KeyError):
                 continue  # an entry in a shape this version does not know
+
+    # Newer Claude Code versions keep each subagent's records in a file of its own.
+    nested = path.with_suffix("") / "subagents"
+    if nested.is_dir():
+        for side in sorted(nested.glob("agent-*.jsonl")):
+            try:
+                with side.open("r", encoding="utf-8", errors="replace") as lines:
+                    for line in lines:
+                        try:
+                            entry = json.loads(line)
+                        except ValueError:
+                            continue
+                        if isinstance(entry, dict) and entry.get("type") == "assistant":
+                            current, s.current = s.current, None  # these are attributed by run or by time
+                            _handle_side(s, entry, side.stem.removeprefix("agent-"))
+                            s.current = current
+            except OSError:
+                continue
+    _settle_subagents(s)
 
     turns = s.turns
     if turns:

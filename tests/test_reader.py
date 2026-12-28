@@ -219,3 +219,112 @@ def test_a_prompt_dropped_before_any_reply_is_not_a_turn(transcript):
     t.prompt("the last prompt, never answered")
     turns, _ = read_file(t.write())
     assert [x.prompt for x in turns] == ["its laggy and jittery, make it smooth", "the last prompt, never answered"]
+
+
+def _answer(t, message_id, out, model="claude-opus-5-5", **usage):
+    t.add({"type": "assistant", "message": {
+        "id": message_id, "role": "assistant", "model": model, "stop_reason": "end_turn",
+        "usage": {"input_tokens": 10, "output_tokens": out, **usage},
+        "content": [{"type": "text", "text": "Done."}]}})
+
+
+def test_the_last_usage_record_of_a_message_wins(transcript):
+    t = transcript()
+    t.prompt("write the migration for the orders table")
+    _answer(t, "msg-a", 1)  # a placeholder written while the reply was still arriving
+    _answer(t, "msg-a", 4)
+    _answer(t, "msg-a", 900)
+    turns, _ = read_file(t.write())
+    assert turns[0].tokens == 910 and turns[0].model == "claude-opus-5-5"
+
+
+def test_usage_is_kept_by_model_and_kind(transcript):
+    t = transcript()
+    t.prompt("explain the retry logic and fix it")
+    _answer(t, "msg-a", 200, cache_creation_input_tokens=3000, cache_read_input_tokens=50000,
+            cache_creation={"ephemeral_5m_input_tokens": 1000, "ephemeral_1h_input_tokens": 2000})
+    _answer(t, "msg-b", 30, model="claude-haiku-5-5", cache_read_input_tokens=700)
+    _answer(t, "msg-c", 5, model="<synthetic>")
+    turn = read_file(t.write())[0][0]
+    assert turn.usage == {"claude-opus-5-5": [10, 200, 1000, 2000, 50000], "claude-haiku-5-5": [10, 30, 0, 0, 700],
+                          "": [10, 5, 0, 0, 0]}
+    assert turn.tokens == 3210 + 40 + 15 and turn.tokens_cached == 50700
+
+
+def test_a_slash_command_that_claude_answers_is_a_turn(transcript):
+    t = transcript()
+    t.prompt("<command-name>/model</command-name><command-args></command-args>")
+    t.prompt("<local-command-stdout>Set model to opus</local-command-stdout>")
+    t.prompt("<command-message>goal</command-message>\n<command-name>/goal</command-name>\n<command-args>get the importer passing its tests</command-args>")
+    t.prompt("<local-command-stdout>Goal set: get the importer passing its tests</local-command-stdout>")
+    t.prompt("The goal skill's own instructions, written by Claude Code.", isMeta=True)
+    t.tool("Bash", {"command": "pytest", "description": "Run the tests"})
+    t.reply("All green.")
+    t.prompt("<command-name>/exit</command-name>")
+    turns, loose = read_file(t.write())
+    assert [x.prompt for x in turns] == ["/goal get the importer passing its tests"]
+    assert turns[0].tokens > 0 and turns[0].reply == "All green."
+    assert [a.tool for a in turns[0].actions] == ["Bash", "/exit"]  # given while the turn was the current one
+    assert sorted(a.tool for a in loose) == ["/goal", "/model"]
+
+
+def test_a_local_command_does_not_take_the_reply_that_follows_a_notice(transcript):
+    t = transcript()
+    t.turn("start the long export job")
+    t.prompt("<command-name>/model</command-name>")
+    t.prompt("<local-command-stdout>Set model to opus</local-command-stdout>")
+    t.prompt("<task-notification>export finished</task-notification>", promptSource="system")
+    t.reply("The export finished.")
+    turns, _ = read_file(t.write())
+    assert [x.prompt for x in turns] == ["start the long export job"] and turns[0].reply == "The export finished."
+
+
+def _side(message_id, out, agent="abc", model="claude-haiku-5-5", **usage):
+    return {"type": "assistant", "isSidechain": True, "agentId": agent, "uuid": message_id + str(out), "message": {
+        "id": message_id, "role": "assistant", "model": model,
+        "usage": {"input_tokens": 5, "output_tokens": out, **usage}, "content": [{"type": "text", "text": "..."}]}}
+
+
+def test_a_subagents_own_transcript_gives_what_it_used(transcript):
+    import json
+    t = transcript()
+    t.prompt("compare the two video codecs")
+    t.tool("Agent", {"description": "Compare codecs", "subagent_type": "Explore", "prompt": "..."},
+           extra={"agentId": "abc", "totalTokens": 90000, "resolvedModel": "claude-haiku-5-5",
+                  "usage": {"input_tokens": 5, "output_tokens": 40, "cache_read_input_tokens": 89955}})
+    t.reply("Here is the comparison.")
+    path = t.write()
+    side = path.with_suffix("") / "subagents"
+    side.mkdir(parents=True)
+    lines = [_side("s1", 1), _side("s1", 300, cache_creation_input_tokens=2000), _side("s2", 100, cache_read_input_tokens=7000)]
+    (side / "agent-abc.jsonl").write_text("".join(json.dumps({**x, "timestamp": "2026-01-01T00:00:00Z", "sessionId": path.stem}) + "\n" for x in lines))
+    turn = read_file(path)[0][0]
+    agent = next(a for a in turn.actions if a.kind == "subagent")
+    assert agent.tokens == 5 + 300 + 2000 + 5 + 100  # all it used, not the size of its last request
+    assert turn.sub_usage == {"claude-haiku-5-5": [10, 400, 2000, 0, 7000]}
+    assert turn.subagent_tokens == 2410 and turn.tokens == 220  # the turn's own tokens are unchanged
+
+
+def test_subagent_records_inside_the_session_file_are_counted(transcript):
+    t = transcript()
+    t.prompt("audit the importer for race conditions")
+    t.add(_side("s1", 500, agent="zzz"))
+    t.add(_side("s1", 800, agent="zzz"))
+    t.tool("Agent", {"description": "Audit", "subagent_type": "general-purpose", "prompt": "..."}, extra={"agentId": "zzz", "totalTokens": 50})
+    t.add(_side("s9", 70, agent="unknown-agent"))
+    t.reply("No races found.")
+    turn = read_file(t.write())[0][0]
+    assert next(a for a in turn.actions if a.kind == "subagent").tokens == 805
+    assert turn.sub_usage == {"claude-haiku-5-5": [10, 870, 0, 0, 0]} and turn.subagent_tokens == 880
+
+
+def test_without_a_transcript_a_subagent_counts_what_its_result_reports(transcript):
+    t = transcript()
+    t.prompt("summarise the changelog")
+    t.tool("Agent", {"description": "Summarise", "subagent_type": "Explore", "prompt": "..."},
+           extra={"agentId": "gone", "totalTokens": 90000, "resolvedModel": "claude-haiku-5-5",
+                  "usage": {"input_tokens": 5, "output_tokens": 40, "cache_read_input_tokens": 89955}})
+    t.reply("Summarised.")
+    turn = read_file(t.write())[0][0]
+    assert next(a for a in turn.actions if a.kind == "subagent").tokens == 45  # cache reads are not new tokens
+    assert turn.sub_usage == {"claude-haiku-5-5": [5, 40, 0, 0, 89955]} and turn.subagent_tokens == 45
