@@ -67,6 +67,7 @@ The limits that keep the result sensible:
 | Turns needed before there are topics at all | 30 |
 | Smallest topic | 8 turns, and 2% of your history |
 | A topic holding more than this share is divided again | 50% |
+| A handful of odd turns | Never a topic of their own, and never a reason to leave a large topic whole: they join the nearest topic |
 | Smallest sub-topic | 5% of its topic |
 | Topics with their own colour | 8 |
 

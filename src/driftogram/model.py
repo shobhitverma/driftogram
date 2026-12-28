@@ -329,14 +329,29 @@ class _Tree:
                 out.append(top)
         return out
 
+    def divide(self, node: int, floor: float) -> tuple[int, int] | None:
+        """The two parts ``node`` divides into, each at least ``floor`` heavy, or None.
+
+        A small odd group is often the last thing to join a branch, which makes it one side of
+        the branch's top division. Such a side is stepped past: the division is looked for
+        further down the heavy side, and the light pieces passed on the way belong to no part
+        (see ``_adopt``). Without this, twenty stray items keep a branch of a thousand whole.
+        """
+        while node in self.kids:
+            a, b = self.kids[node]
+            if min(self.weight[a], self.weight[b]) >= floor:
+                return a, b
+            node = a if self.weight[a] >= self.weight[b] else b
+        return None
+
     def can_split(self, node: int, floor: float) -> bool:
-        return node in self.kids and min(self.weight[k] for k in self.kids[node]) >= floor
+        return self.divide(node, floor) is not None
 
     def splits(self, node: int, limit: int, floor: float) -> list[list[int]]:
         """Every way of dividing ``node`` into 1, 2, 3 ... up to ``limit`` branches, in that order.
 
-        The loosest branch is divided first. A branch is left whole when dividing it would
-        break off a part lighter than ``floor``, so a few stray items never become a topic.
+        The loosest branch is divided first. No part is lighter than ``floor``, so a few
+        stray items never become a topic; a branch with no such division is left whole.
         """
         parts = [node]
         out = [parts[:]]
@@ -346,7 +361,7 @@ class _Tree:
                 break
             loosest = max(ready, key=lambda p: (self.height[p], -p))
             parts.remove(loosest)
-            parts.extend(self.kids[loosest])
+            parts.extend(self.divide(loosest, floor) or ())
             out.append(sorted(parts, key=lambda p: (-self.weight[p], p)))
         return out
 
@@ -360,6 +375,22 @@ class _Tree:
         for k, part in enumerate(parts):
             out[self.leaves(part)] = k
         return out
+
+
+def _adopt(sums: np.ndarray, weights: np.ndarray, branch: np.ndarray, within: np.ndarray | None = None) -> np.ndarray:
+    """Give every leaf that is under no branch (-1) to the branch whose centre it is closest to.
+
+    ``within`` limits this to some leaves; the others are left as they are.
+    """
+    loose = branch == -1 if within is None else (branch == -1) & within
+    ids = np.unique(branch[branch >= 0])
+    if not loose.any() or not len(ids):
+        return branch
+    centres = np.vstack([_unit(sums[branch == c].sum(axis=0)) for c in ids])
+    means = sums[loose] / np.maximum(weights[loose], 1e-12)[:, None]
+    out = branch.copy()
+    out[loose] = ids[np.argmax(means @ centres.T, axis=1)]
+    return out
 
 
 def _separation(sums: np.ndarray, weights: np.ndarray, branch: np.ndarray) -> float:
@@ -415,7 +446,7 @@ def fit(
     floor = max(float(limits.min_topic_items), limits.tiny_share * float(w.sum()))
     ways = [parts for parts in tree.splits(tree.root, limits.max_topics, floor) if len(parts) > 1]
     if ways:
-        parts = max(ways, key=lambda parts: (_separation(sums, leaf_w, tree.mark(parts)), -len(parts)))
+        parts = max(ways, key=lambda parts: (_separation(sums, leaf_w, _adopt(sums, leaf_w, tree.mark(parts))), -len(parts)))
     else:  # nothing divides evenly: take the tree's own top branches
         parts = tree.split(tree.root, 3, 0.0)
     # One topic holding most of the history says nothing: divide it further.
@@ -424,8 +455,9 @@ def fit(
         if tree.weight[biggest] <= limits.dominant_share * float(w.sum()) or not tree.can_split(biggest, floor):
             break
         parts.remove(biggest)
-        parts.extend(tree.kids[biggest])
-    raw = tree.mark(parts)[leaf]
+        parts.extend(tree.divide(biggest, floor) or ())
+    top = _adopt(sums, leaf_w, tree.mark(parts))
+    raw = top[leaf]
     labels = _renumber(raw, w)
     node_of = {int(labels[np.flatnonzero(raw == k)[0]]): part for k, part in enumerate(parts)}
 
@@ -453,7 +485,8 @@ def fit(
         if len(kids) < 2:
             continue
         sub_labels = np.full(n, UNPLACED, dtype=int)
-        sub_labels[mask] = tree.mark(kids)[leaf[mask]] + next_id
+        under = _adopt(sums, leaf_w, tree.mark(kids), within=top == top[tree.leaves(node)[0]])
+        sub_labels[mask] = under[leaf[mask]] + next_id
         sub_kw = class_keywords(texts, sub_labels, w, keep_paths=keep_paths)
         sub_cents = _centroids(X, sub_labels, w)
         for sid in sorted(sub_cents):

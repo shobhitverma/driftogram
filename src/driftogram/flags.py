@@ -129,9 +129,33 @@ def ask_flags(
     for i in (int(v) for v in np.flatnonzero(n_failed >= limits.rough_turn_failures)):
         bits[i] |= ASK_BITS["rough"]
         flags.append(Flag("rough", "asks", f"Rough turn ({int(n_failed[i])} failed actions)", float(ts[i]), item=int(i)))
+    # Long session: one flag for the session, however many times it was compacted.
+    long: dict[str, list[int]] = defaultdict(list)
     for i in (int(v) for v in np.flatnonzero(compacted > 0)):
         bits[i] |= ASK_BITS["long_session"]
-        flags.append(Flag("long_session", "asks", "Long session (compacted)", float(ts[i]), item=int(i)))
+        long[session[i]].append(i)
+    for idxs in long.values():
+        idxs.sort(key=lambda i: float(ts[i]))
+        times = f" {len(idxs)} times" if len(idxs) > 1 else ""
+        flags.append(Flag("long_session", "asks", f"Long session (compacted{times})", float(ts[idxs[-1]]), item=idxs[-1], items=idxs))
+
+    # Where the tokens went: when a few sessions hold half of them, that is the thing to know.
+    names = sorted(set(session), key=str)
+    if have_tokens.sum() >= limits.cost_min_items and len(names) >= limits.costly_min_sessions:
+        spent: dict[str, float] = defaultdict(float)
+        for i in range(n):
+            spent[session[i]] += float(tokens[i])
+        total, running, top = float(tokens.sum()), 0.0, []
+        for name in sorted(names, key=lambda s: (-spent[s], str(s))):
+            top.append(name)
+            running += spent[name]
+            if running >= total / 2:
+                break
+        if total > 0 and len(top) <= min(limits.costly_sessions_max, limits.costly_sessions_share * len(names)):
+            chosen = set(top)
+            idxs = [i for i in range(n) if session[i] in chosen]
+            what = "1 session" if len(top) == 1 else f"{len(top)} of {len(names)} sessions"
+            flags.append(Flag("costly_sessions", "asks", f"Half of all tokens went to {what}", now, items=idxs))
 
     # Asked again and again: the same ask in several sessions (grouped when it was embedded).
     if repeat is not None:
@@ -151,6 +175,34 @@ def ask_flags(
         found.sort(key=lambda f: -len(f.items or []))
         flags += found[: limits.repeat_listed]
     return bits, flags, topic_flags
+
+
+# Flags about single items, and what many of them are called together.
+_MANY = {"unusual": "unusual turns", "expensive": "expensive turns", "rough": "rough turns",
+         "long_session": "long sessions (compacted)", "unusual_action": "unusual actions",
+         "repeated": "repeated actions", "heavy": "heavy outputs"}
+
+
+def grouped(flags: list[Flag], limits: Limits = LIMITS) -> list[Flag]:
+    """The flags as they are listed: many flags of one kind become one row that holds them all.
+
+    Six hundred rows that each say "Heavy output" hide everything else. Items keep their own
+    marks, so the row still leads to every one of them.
+    """
+    by_type: dict[str, list[Flag]] = defaultdict(list)
+    for f in flags:
+        by_type[f.type].append(f)
+    out: list[Flag] = []
+    for kind, found in by_type.items():
+        if kind not in _MANY or len(found) <= limits.flag_group_over:
+            out += found
+            continue
+        items: list[int] = []
+        for f in found:
+            items += f.items if f.items else [f.item] if f.item is not None else []
+        out.append(Flag(kind, found[0].page, f"{len(found):,} {_MANY[kind]}", max(f.ts for f in found),
+                        items=list(dict.fromkeys(items))))
+    return out
 
 
 def _close_run(run: list[int], bits: np.ndarray, flags: list[Flag], ts: np.ndarray, limits: Limits) -> None:

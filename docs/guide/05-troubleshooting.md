@@ -27,6 +27,15 @@ three most distinctive words.
 **Two things I think of as different are one topic.** Select it and press **Split**. If it
 does not split usefully, `driftogram --refit` recomputes topics from your current history.
 
+**Action groups are named after folders.** Groups of actions are described by the words of
+their paths. Your home folder, your user name and each project folder's own name are left
+out, because nearly every path has them.
+
+**One topic holds most of my history.** An earlier version could leave a large topic whole
+when a few odd turns sat beside it. After an upgrade, the next run of `driftogram` finds
+topics and action groups again by itself; names you gave are kept where a topic is still
+mostly the same turns.
+
 **Topics changed after a run.** A refit happened, either because you asked or because your
 history doubled. `driftogram --undo-refit` goes back.
 

@@ -188,3 +188,47 @@ def test_the_map_is_laid_out_on_a_sample_and_the_rest_sit_beside_it():
     assert len({tuple(row) for row in np.round(fit.xy, 4).tolist()}) > 60  # dots are spread, not stacked
     again = model.fit(X, texts, limits=Limits(map_sample=40))
     assert np.allclose(fit.xy, again.xy) and (fit.labels == again.labels).all()
+
+
+def lopsided(seed=1):
+    """A history shaped like a heavy user's: one kind of prompt set well apart (18%), twelve kinds
+    of real work that overlap (80%), and one small odd group among the work (20 items, about 1%).
+    The odd group is the last thing to join the work, so it is one side of the work's top division."""
+    rng = np.random.default_rng(seed)
+
+    def group(centre, n, spread):
+        v = centre + rng.normal(0, spread, (n, 64))
+        return v / np.linalg.norm(v, axis=1, keepdims=True)
+
+    apart = np.zeros(64)
+    apart[0] = 1.0
+    parts = [group(apart, 300, 0.03)]
+    for k in range(12):
+        centre = np.zeros(64)
+        centre[1], centre[2 + k] = 0.97, (1 - 0.97**2) ** 0.5
+        parts.append(group(centre, 112, 0.2))
+    odd = np.zeros(64)
+    odd[1], odd[20] = 0.3, 0.95
+    parts.append(group(odd, 20, 0.03))
+    X = np.vstack(parts).astype(np.float32)
+    return X, [f"prompt {i}" for i in range(len(X))]
+
+
+def test_a_few_odd_items_do_not_stop_a_dominant_topic_being_divided():
+    X, texts = lopsided()
+    fit = model.fit(X, texts, seed=7)
+    sizes = [t.size for t in fit.topics if t.parent == -1]
+    assert max(sizes) <= 0.5 * len(X), sizes  # no topic holds most of the history
+    assert sum(sizes) == len(X) and (fit.labels != model.UNPLACED).all()  # and nothing is dropped
+    assert min(sizes) >= 0.02 * len(X), sizes  # the odd items join a topic; they do not make one
+    apart = fit.labels[:300]
+    assert (apart == apart[0]).all() and (fit.labels[300:] != apart[0]).all()  # what was apart stays whole
+
+
+def test_a_dominant_topic_gets_sub_topics_despite_odd_items():
+    X, texts = lopsided()
+    fit = model.fit(X, texts, seed=7, limits=Limits(max_topics=2))
+    big = max((t for t in fit.topics if t.parent == -1), key=lambda t: t.size)
+    subs = [t for t in fit.topics if t.parent == big.id]
+    assert len(subs) >= 2 and sum(t.size for t in subs) == big.size
+    assert set(fit.subs[fit.labels == big.id].tolist()) == {t.id for t in subs}

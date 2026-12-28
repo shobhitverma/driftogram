@@ -79,6 +79,11 @@ class Limits:
     failure_cluster_ratio: float = 2.0
     failure_cluster_min: int = 10
 
+    flag_group_over: int = 3  # more flags of one kind than this are listed as one row
+    costly_min_sessions: int = 20  # "half the tokens went to a few sessions" needs this many sessions...
+    costly_sessions_max: int = 5  # ...and "a few" is at most this many,
+    costly_sessions_share: float = 0.1  # and at most this share of all sessions
+
     repeat_similarity: float = 0.9  # prompts this alike count as the same ask
     repeat_min: int = 3  # an ask is "repeated" when it comes back this many times...
     repeat_sessions: int = 3  # ...in this many different sessions

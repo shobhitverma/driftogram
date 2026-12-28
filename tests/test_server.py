@@ -126,6 +126,7 @@ def test_progress_page_until_ready(history):
         progress.update("Embedding turns", 128, 512)
         state = json.loads(call(base, "/api/progress", token)[1])
         assert state.pop("samples") == []  # nothing has been read into this store yet
+        assert state.pop("elapsed") >= 0 and "left" in state and state.pop("left") in (None, 0)
         assert state == {"phase": "Embedding turns", "done": 128, "total": 512, "ready": False, "error": "",
                          "steps": ["Reading sessions"]}
         progress.fail("offline")
@@ -235,3 +236,28 @@ def test_colour_mode_is_kept_for_the_waiting_page_and_the_next_run(history):
 def test_the_repeat_panel_says_what_to_do_about_prompts_a_program_sent():
     html = render.render_page({"meta": {}, "asks": {}, "actions": {}, "views": []}, live=False)
     assert "Not typed by you?" in html and 'driftogram ignore \\"how it starts\\"' in html
+
+
+def test_progress_says_how_long_it_has_been_and_how_long_is_left():
+    from driftogram.server import Progress
+
+    clock = [1000.0]
+    progress = Progress(clock=lambda: clock[0])
+    progress.update("Reading sessions", 1, 50)
+    clock[0] += 30
+    progress.update("Embedding turns", 0, 2000)
+    state = progress.snapshot()
+    assert state["elapsed"] == 30 and state["left"] is None  # too early in this step to say
+    clock[0] += 20
+    progress.update("Embedding turns", 500, 2000)
+    state = progress.snapshot()
+    assert state["elapsed"] == 50 and state["left"] == 60  # a quarter took 20 s, so three more take 60
+    progress.update("Finding topics", 0, 0)
+    assert progress.snapshot()["left"] is None  # a step that is not counted has no estimate
+
+
+def test_the_waiting_page_shows_time_and_the_model_download():
+    from importlib.resources import files
+
+    page = (files("driftogram") / "web" / "progress.html").read_text(encoding="utf-8")
+    assert "so far" in page and "left" in page and "Downloading" in page

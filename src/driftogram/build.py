@@ -42,12 +42,12 @@ def command_word(command: str) -> str:
 
 
 # Flags about a whole topic come first in the list, single unusual items last.
-_FLAG_ORDER = {"repeat": 1, "new_topic": 0, "surge": 0, "failure_cluster": 0, "quiet": 1, "expensive_topic": 1, "circles": 2,
+_FLAG_ORDER = {"costly_sessions": -1, "repeat": 1, "new_topic": 0, "surge": 0, "failure_cluster": 0, "quiet": 1, "expensive_topic": 1, "circles": 2,
                "rough": 2, "repeated": 3, "heavy": 3, "expensive": 3, "long_session": 4, "unusual": 5, "unusual_action": 5}
 
 
 def _ordered(found: list) -> list[dict]:
-    return [f.as_dict() for f in sorted(found, key=lambda f: (_FLAG_ORDER.get(f.type, 9), -f.ts))]
+    return [f.as_dict() for f in sorted(flagrules.grouped(found), key=lambda f: (_FLAG_ORDER.get(f.type, 9), -f.ts))]
 
 
 def _topics(store: Store, model_id: int | None) -> dict[int, dict]:

@@ -37,15 +37,20 @@ def build_page(store: Store, project: str | None, names: str, name_model: str,
 class Progress:
     """What the command is doing, for the page to show while it waits."""
 
-    def __init__(self, ready: bool = False) -> None:
+    def __init__(self, ready: bool = False, clock: Callable[[], float] = time.time) -> None:
         self._lock = threading.Lock()
+        self._clock = clock
+        self._started = clock()
+        self._step_started = (self._started, 0)  # when the current step began, and how far along it was
         self._state: dict[str, Any] = {"phase": "Starting", "done": 0, "total": 0, "ready": ready, "error": "",
                                        "steps": []}
 
     def update(self, phase: str, done: int = 0, total: int = 0) -> None:
         with self._lock:
-            if phase != self._state["phase"] and self._state["phase"] != "Starting":
-                self._state["steps"].append(self._state["phase"])
+            if phase != self._state["phase"]:
+                if self._state["phase"] != "Starting":
+                    self._state["steps"].append(self._state["phase"])
+                self._step_started = (self._clock(), int(done))
             self._state.update(phase=phase, done=int(done), total=int(total))
 
     def finish(self) -> None:
@@ -62,8 +67,14 @@ class Progress:
             return bool(self._state["ready"])
 
     def snapshot(self) -> dict[str, Any]:
+        """The state, with the seconds so far and, for a counted step, an estimate of what is left."""
         with self._lock:
-            return dict(self._state, steps=list(self._state["steps"]))
+            now, (began, first) = self._clock(), self._step_started
+            done, total = self._state["done"], self._state["total"]
+            left = None
+            if total > 0 and done - first >= 0.1 * (total - first) and done > first and now > began:
+                left = int(round((now - began) * (total - done) / (done - first)))
+            return dict(self._state, steps=list(self._state["steps"]), elapsed=int(now - self._started), left=left)
 
 
 class App:

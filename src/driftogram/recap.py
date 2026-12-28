@@ -140,7 +140,12 @@ def markdown(data: dict[str, Any], prompts: list[str] | None = None, days: int =
     for f in a["flagList"]:
         if f["type"] in ("surge", "quiet", "new_topic", "expensive_topic"):
             notes.append(f"{_clip(f['label'])}.")
-    counts = Counter(f["type"] for f in a["flagList"] if f.get("item") in in_period)
+    counts: Counter[str] = Counter()
+    for f in a["flagList"]:  # a row is one item, or many of a kind listed together
+        if f["type"] == "circles":
+            counts["circles"] += f.get("item") in in_period
+        elif f["type"] in ("rough", "expensive"):
+            counts[f["type"]] += len(in_period & set(f.get("items") or [f.get("item")]))
     for kind, text in (("rough", "rough turn{s} (3 or more failed actions)"), ("expensive", "unusually expensive turn{s}"),
                        ("circles", "run{s} of near-identical prompts in a row")):
         if counts[kind]:

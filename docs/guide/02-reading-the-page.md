@@ -138,6 +138,11 @@ Almost everything on the page is a filter, and they combine.
 | An item under *Interesting* | The turns or topic it refers to |
 | Text in the search box | Turns whose text contains it |
 
+**Whatever you click, the turns behind it are listed.** While anything is selected, a list
+headed "N turns in this selection" shows under the other panels in every view, each turn with
+its session, topic, tokens and a button that copies the command to resume that session.
+Clear the selection and the list goes away again.
+
 ![The Overview filtered to one model. The chip reads model: opus-5-5, and the tree has reshaped to the topics that model worked on.](img/filter-by-model.webp "One filter, set from the Breakdown view: the turns answered by one model. The tree, the per-day chart and the Interesting list all follow it.")
 
 Each active filter appears as a chip at the top of the Filters column, whichever chart you
@@ -183,10 +188,14 @@ used up my allowance", which a per-day or per-session cost tool cannot.
 
 ## Where effort went
 
-The **Effort** view has two cards on *Prompts* and one on *Actions* that add up work that may
+The **Effort** view has three cards on *Prompts* and one on *Actions* that add up work that may
 have been avoidable. They count over your current selection, and clicking a row shows its
 items in the list below.
 
+- **Sessions that cost the most** (*Prompts*): the six sessions with the most tokens, each with
+  its share, how many times it was compacted and how many heavy outputs it had. A long session
+  carries everything said so far into every turn, so a few of them can hold most of the cost.
+  Click one to see its turns.
 - **Where effort went** (*Prompts*): the share of tokens in rough turns, runs of near-identical
   prompts, asks repeated across sessions, the most expensive turns, and sessions long enough
   to be compacted. A turn can be in more than one row.
@@ -227,6 +236,11 @@ Every flag is a plain rule on counts, distances or token numbers; no language mo
 involved. **A flag appears only when there is enough history for it to mean something**, so
 a new user sees few of them.
 
+**Many flags of one kind are one row.** When more than three single turns or actions carry
+the same flag, the list shows one row for all of them, such as "84 expensive turns" or
+"599 heavy outputs". Click it to see every one. Each item still carries its own mark, so
+the *Flagged* filter works as before.
+
 | Flag | It means | Needs |
 |---|---|---|
 | Unusual turn | It fits no topic, or sits far from its topic's centre | Topics |
@@ -237,7 +251,8 @@ a new user sees few of them.
 | Expensive topic | A topic whose typical turn uses at least twice the tokens of your typical turn, with at least 10 turns | 100 turns |
 | Going in circles | Five or more near-identical prompts in a row in one session | — |
 | Rough turn | Three or more failed actions in one turn | — |
-| Long session | The session grew long enough for Claude Code to compact it | — |
+| Half of all tokens went to N sessions | The fewest sessions that together hold half of your tokens are 5 or fewer, and no more than a tenth of your sessions | 20 sessions, 100 turns with tokens |
+| Long session | The session grew long enough for Claude Code to compact it. One flag per session, saying how many times | — |
 | Asked again and again | Prompts that mean the same, typed three or more times in three or more sessions | — |
 | Repeated action | The same action three or more times in one turn | — |
 | Heavy output | An action whose output is above the 95th percentile and above 20,000 characters | 200 actions |

@@ -75,16 +75,27 @@ const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // The picture follows the real steps: 0 reading, 1 embedding, 2 finding topics, 3 naming, 4 building.
 const SAY = ["Each thing you asked for is read from Claude Code's own files.", "Every request becomes a point. Similar requests land close together.",
   "Turns that are alike are joined into a tree of topics.", "Claude is naming the topics from their keywords and three short examples each.", "Drawing your page."];
-const stageOf = (phase) => (/Building/.test(phase) ? 4 : /Naming/.test(phase) ? 3 : /Finding|Placing/.test(phase) ? 2 : /Embedding/.test(phase) ? 1 : 0);
+const stageOf = (phase) => (/Building/.test(phase) ? 4 : /Naming/.test(phase) ? 3 : /Finding|Placing/.test(phase) ? 2 : /Embedding|Downloading/.test(phase) ? 1 : 0);
+const DOWNLOAD = "The model that compares your requests is downloaded once. Later runs need no connection.";
+const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+const about = (s) => (s < 50 ? "under a minute" : "about " + Math.round(s / 60) + " min");
+function timeText(s) { // always the time so far; what is left once a counted step is far enough along to tell
+  const parts = [];
+  if (s.total > 0) parts.push(s.done.toLocaleString() + " of " + s.total.toLocaleString());
+  if (typeof s.elapsed === "number") parts.push(clock(s.elapsed) + " so far");
+  if (typeof s.left === "number") parts.push(about(s.left) + " left in this step");
+  return parts.join(" · ");
+}
 const T = { stage: 0, frac: 0, samples: [], stopped: false };
 let failures = 0;
 function show(s) {
   T.stage = Math.max(T.stage, stageOf(s.phase)); T.frac = s.total > 0 ? s.done / s.total : 0;
   if (Array.isArray(s.samples) && s.samples.length > T.samples.length) T.samples = s.samples;
-  el("phase").textContent = s.phase; el("say").textContent = SAY[T.stage];
+  el("phase").textContent = s.phase; el("say").textContent = /Downloading/.test(s.phase) ? DOWNLOAD : SAY[T.stage];
   const fill = el("fill");
-  if (s.total > 0) { fill.className = "fill"; fill.style.width = Math.round(100 * s.done / s.total) + "%"; el("count").textContent = s.done.toLocaleString() + " of " + s.total.toLocaleString(); }
-  else { fill.className = "fill busy"; fill.style.width = ""; el("count").textContent = ""; }
+  if (s.total > 0) { fill.className = "fill"; fill.style.width = Math.round(100 * s.done / s.total) + "%"; }
+  else { fill.className = "fill busy"; fill.style.width = ""; }
+  el("count").textContent = timeText(s);
   const chip = Math.min(3, T.stage >= 3 ? T.stage - 1 : T.stage);
   [...el("steps").children].forEach((li, k) => { li.className = k < chip ? "done" : k === chip ? "now" : ""; });
 }

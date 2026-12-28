@@ -1,3 +1,4 @@
+import json
 
 import numpy as np
 
@@ -157,3 +158,51 @@ def test_same_folder_name_in_two_places():
     assert build.project_labels(["/a/app", "/b/app", "/c/site"]) == ["a/app", "b/app", "site"]
     assert build.command_word("FOO=1 BAR=2 /usr/bin/git status") == "git"
     assert build.command_word("cd /tmp && npm test") == "npm"
+
+
+def test_action_groups_are_not_named_after_the_project_folder_or_home(isolated):
+    t = Transcript(isolated)
+    for k in range(45):
+        theme = ("video", "dns", "tests")[k % 3]
+        t.turn(f"work on the {theme} part, step {k}", tools=[("Read", {"file_path": f"/work/demo/{theme}/part{k}.py"})])
+    t.write()
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    assert "/work/demo" in pipeline.path_roots(store)
+    active = store.active_model("actions")
+    words = {w for r in store.rows("SELECT keywords FROM topic WHERE model_id=?", (active["id"],))
+             for term in json.loads(r["keywords"]) for w in term.split()}
+    assert words & {"video", "dns", "tests"} and not words & {"work", "demo"}
+
+
+def test_only_the_front_of_a_path_is_taken_off():
+    roots = ["/home/sam/work/api", "/home/sam"]
+    text = "Read · the api client · /home/sam/work/api/src/pages/home/login.test.ts"
+    assert pipeline.without_roots(text, roots) == "Read · the api client · src/pages/home/login.test.ts"
+    assert pipeline.without_roots("Bash · ls /home/sam/notes", roots) == "Bash · ls notes"
+
+
+def test_a_first_run_says_when_the_model_is_being_downloaded(history):
+    said = []
+    store = Store()
+    pipeline.refresh(store, quiet=True, report=lambda phase, done, total: said.append(phase))
+    assert "Downloading the embedding model" in said
+    assert said.index("Downloading the embedding model") < said.index("Embedding turns")
+    (store.dir / "models" / "some-model").mkdir(parents=True)
+    said.clear()
+    t = Transcript(store.dir.parent, session="s2")
+    t.turn("one more prompt about the dns records")
+    t.write()
+    pipeline.refresh(store, quiet=True, report=lambda phase, done, total: said.append(phase))
+    assert "Embedding turns" in said and "Downloading the embedding model" not in said
+
+
+def test_topics_found_by_an_earlier_version_are_found_again_once(history):
+    store = Store()
+    assert sorted(pipeline.refresh(store, quiet=True).fitted) == ["actions", "asks"]
+    assert pipeline.refresh(store, quiet=True).fitted == []
+    store.db.execute("DELETE FROM meta WHERE key LIKE 'fit_version%'")  # as a store written by an earlier version
+    store.db.commit()
+    assert pipeline.refresh(store, quiet=True, allow_fit=False).fitted == []  # the background refresh never fits
+    assert sorted(pipeline.refresh(store, quiet=True).fitted) == ["actions", "asks"]
+    assert pipeline.refresh(store, quiet=True).fitted == []

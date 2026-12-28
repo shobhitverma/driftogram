@@ -16,6 +16,9 @@ from .reader import read_session, transcript_files
 from .store import Store, jdump
 
 KINDS = ("asks", "actions")
+#: Raised when the way topics are found changes, so stores fitted before are fitted again once.
+#: 2: a few odd items no longer keep a large topic whole; path words every action shares are dropped.
+FIT_VERSION = "2"
 EMBEDDED_ACTION_KINDS = ("tool", "subagent", "shell")
 
 
@@ -75,6 +78,8 @@ def embed_missing(store: Store, quiet: bool, deadline: float | None = None, repo
     jobs.append(("Embedding actions", actions))
     for label, texts in jobs:
         missing = store.missing_embeddings(list(texts), embed_model)
+        if missing and report and not _model_on_disk():
+            report("Downloading the embedding model", 0, 0)  # the first batch waits for it; say so
         # Saved in batches, so an interrupted first run continues where it stopped.
         progress: Callable[[int, int], None] | None = None if quiet else terminal_progress(label)
         for start in range(0, len(missing), 256):
@@ -89,6 +94,11 @@ def embed_missing(store: Store, quiet: bool, deadline: float | None = None, repo
                 report(label, min(start + 256, len(missing)), len(missing))
 
 
+def _model_on_disk() -> bool:
+    folder = config.home() / "models"
+    return folder.is_dir() and any(folder.iterdir())
+
+
 def _action_text(row) -> str:
     parts = [row["tool"], row["description"], (row["target"] or "")[:200]]
     return " · ".join(p for p in parts if p)
@@ -96,7 +106,11 @@ def _action_text(row) -> str:
 
 # --------------------------------------------------------------------------- items
 def items_for(store: Store, kind: str) -> tuple[list[str], list[str], np.ndarray]:
-    """The ids, texts and weights of what gets a dot of its own in a model of this kind."""
+    """The ids, texts and weights of what gets a dot of its own in a model of this kind.
+
+    The texts are what topics are described from; the vectors were made earlier and are not
+    affected by them.
+    """
     if kind == "asks":
         rows = store.rows("SELECT id, prompt, reply_excerpt FROM turn WHERE kind='normal' ORDER BY ts, id")
         ids = [r["id"] for r in rows]
@@ -106,7 +120,33 @@ def items_for(store: Store, kind: str) -> tuple[list[str], list[str], np.ndarray
     rows = store.rows(
         f"SELECT text_hash, tool, description, target, COUNT(*) AS n, MIN(ts) AS first FROM action"
         f" WHERE kind IN ({marks}) GROUP BY text_hash ORDER BY first, text_hash", EMBEDDED_ACTION_KINDS)
-    return [r["text_hash"] for r in rows], [_action_text(r) for r in rows], np.array([r["n"] for r in rows], dtype=float)
+    roots = path_roots(store)
+    return ([r["text_hash"] for r in rows], [without_roots(_action_text(r), roots) for r in rows],
+            np.array([r["n"] for r in rows], dtype=float))
+
+
+def path_roots(store: Store) -> list[str]:
+    """The folders that begin nearly every path: each project's own folder, and the home folder.
+
+    Longest first, so a project inside the home folder is taken off whole.
+    """
+    from pathlib import Path
+
+    roots = {str(Path.home())}
+    roots |= {r["project"] for r in store.rows("SELECT DISTINCT project FROM action WHERE project IS NOT NULL")}
+    return sorted((r.rstrip("/") for r in roots if len(r.rstrip("/")) > 1), key=lambda r: (-len(r), r))
+
+
+def without_roots(text: str, roots: list[str]) -> str:
+    """The text of an action with those folders taken off the front of its paths.
+
+    Action groups are described by the words of their paths. "users", the user's name and the
+    project folder's name begin almost every path, so as keywords they say nothing; the same
+    words anywhere else in the text, or further down a path, are kept.
+    """
+    for root in roots:
+        text = text.replace(root + "/", "").replace(root, "")
+    return text
 
 
 def load_topics(store: Store, model_id: int) -> list[model.TopicInfo]:
@@ -458,12 +498,14 @@ def refresh(store: Store, quiet: bool = False, allow_fit: bool = True, force_ref
                 changed_model = active is not None and active["embed_model"] != (store.get("embed_model", config.EMBED_MODEL) or config.EMBED_MODEL)
                 # Turns that had a place were set aside as automatic: the topics need finding again.
                 emptied = kind == "asks" and active is not None and store.get("refit_asks") == "1"
-                if allow_fit and (force_refit or first or grown or changed_model or emptied):
+                outdated = active is not None and (store.get(f"fit_version_{kind}") or "1") != FIT_VERSION
+                if allow_fit and (force_refit or first or grown or changed_model or emptied or outdated):
                     if kind == "asks":
                         store.set("refit_asks", "")
                     if report:
                         report("Finding topics" if kind == "asks" else "Finding action groups", 0, 0)
                     summary.new_topics[kind] = fit_model(store, kind)
+                    store.set(f"fit_version_{kind}", FIT_VERSION)  # only once the fit has finished
                     summary.fitted.append(kind)
                 else:
                     if report:

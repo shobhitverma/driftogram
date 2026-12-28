@@ -262,6 +262,7 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
 .hist .hbar { height: 8px; background: var(--s1); border-radius: 0 4px 4px 0; min-width: 2px; }
 .hist .hval { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hist .warn { color: var(--critical); }
+.hist .why { font-size: 11.5px; color: var(--text-2); padding: 0 4px 5px; }
 .hist .hint { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
 .item .sub .small { font-size: 11px; padding: 0 6px; }
 .top > .small { padding: 5px 10px; }

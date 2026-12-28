@@ -196,7 +196,9 @@ function whyNot(id) {
   if (id === "heat") return PG().hasTopics ? "Not shown while colouring by tool" : "Needs topics";
   return "";
 }
-const showing = (id) => chosenPanels().includes(id) && available(id);
+// While something is selected, the list of what is selected shows in every view: a click on a
+// topic, a bar or a flag always leads to the turns behind it.
+const showing = (id) => (chosenPanels().includes(id) || (id === "list" && isActive(F()))) && available(id);
 
 function layoutBoard() {
   const board = $("board"), on = PANELS.filter((d) => showing(d.id)), rows = [];
@@ -223,8 +225,8 @@ function drawChooser() {
   const on = chosenPanels();
   const reset = S.custom[customKey()] ? [h("button", { class: "link", title: "Back to this view's own panels", onclick: () => { delete S.custom[customKey()]; changed(); } }, "Reset")] : [];
   $("pchooser").replaceChildren(h("span", { class: "lbl" }, "Panels"),
-    ...PANELS.map((d) => { const ok = available(d.id), is = ok && on.includes(d.id);
-      return h("button", { "aria-pressed": String(is), disabled: !ok, title: ok ? (is ? "Remove from this view" : "Add to this view") : whyNot(d.id),
+    ...PANELS.map((d) => { const ok = available(d.id), held = d.id === "list" && isActive(F()) && !on.includes(d.id), is = ok && (on.includes(d.id) || held);
+      return h("button", { "aria-pressed": String(is), disabled: !ok || held, title: held ? "Shown while something is selected" : ok ? (is ? "Remove from this view" : "Add to this view") : whyNot(d.id),
         onclick: () => { const list = chosenPanels().slice(); toggle(list, d.id); S.custom[customKey()] = list; changed(); } }, d.title); }),
     ...reset);
 }
@@ -1022,6 +1024,25 @@ function effortCards(p) {
       rows.push(row(label, share, (allTokens ? sfmt(tokens) + " · " : fmt(idxs.length) + " · ") + pct(share), title + ". " + fmt(idxs.length) + " turns.",
         () => (bit ? setFacet("flag", bit) : pickItems(idxs, "compacted sessions"))));
     }
+    // Sessions that cost the most: where the tokens went, with what usually explains it.
+    const spent = new Map(), squeezed = new Map(), heavy = new Map(), A = P.actions;
+    for (let i = 0; i < p.n; i++) if (M[i] && p.session[i] >= 0) {
+      spent.set(p.session[i], (spent.get(p.session[i]) || 0) + p.tokens[i]);
+      if (p.flags[i] & p.bits.long_session) squeezed.set(p.session[i], (squeezed.get(p.session[i]) || 0) + 1);
+    }
+    for (let j = 0; j < A.n; j++) if (A.flags[j] & A.bits.heavy) heavy.set(A.session[j], (heavy.get(A.session[j]) || 0) + 1);
+    const costly = [...spent].filter(([, t]) => t > 0).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (allTokens && spent.size > 1 && costly.length) {
+      const plural = (n, one, many) => fmt(n) + " " + (n === 1 ? one : many);
+      cards.push(h("section", { class: "panel hist" }, h("h2", {}, "Sessions that cost the most", h("span", { class: "sub" }, "share of tokens")),
+        costly.map(([s, t]) => { const why = [];
+          if (squeezed.get(s)) why.push("compacted " + plural(squeezed.get(s), "time", "times"));
+          if (heavy.get(s)) why.push(plural(heavy.get(s), "heavy output", "heavy outputs"));
+          const line = row(sessionName(s), t / costly[0][1], sfmt(t) + " · " + pct(t / allTokens),
+            sessionName(s) + ": " + fmt(t) + " tokens. " + (why.length ? why.join(", ") + ". " : "") + "Click to see its turns.", () => setFacet("session", s));
+          return why.length ? [line, h("div", { class: "why" }, why.join(" · "))] : line; }),
+        h("p", { class: "hint" }, "A long session carries everything said so far into every turn, and large tool outputs stay in it. Starting a new session for new work costs less.")));
+    }
     if (rows.length) cards.push(h("section", { class: "panel hist" }, h("h2", {}, "Where effort went", h("span", { class: "sub" }, allTokens ? "share of tokens" : "share of turns")), rows,
       h("p", { class: "hint" }, "A turn can be in more than one row. Click a row to see its turns.")));
     const again = p.flagList.filter((fl) => fl.type === "repeat").map((fl) => ({ fl, idxs: fl.items.filter((i) => M[i]) })).filter((g) => g.idxs.length > 1).sort((a, b) => b.idxs.length - a.idxs.length).slice(0, 6);
@@ -1069,7 +1090,7 @@ function keywordsFor(p, idxs) {
 let currentKeywords = [];
 function drawSummary(idxs) {
   const p = PG(), f = F(), box = $("summary"), active = isActive(f);
-  $("list-title").textContent = active ? "Selection" : "All " + WORDS[S.page][1];
+  $("list-title").textContent = active ? fmt(idxs.length) + " " + WORDS[S.page][idxs.length === 1 ? 0 : 1] + " in this selection" : "All " + WORDS[S.page][1];
   const lines = [h("div", { class: "line count" }, h("b", {}, fmt(idxs.length)), " of " + fmt(p.n) + " " + WORDS[S.page][1] + (active ? " match." : "."))];
   currentKeywords = [];
   if (active && idxs.length) {

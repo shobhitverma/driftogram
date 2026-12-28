@@ -110,3 +110,51 @@ def test_empty_inputs():
     assert run([], [])[1] == []
     empty = np.zeros(0)
     assert flags.action_flags(empty, empty.astype(int), empty.astype(bool), empty, empty.astype(int), [], [], {}, False, empty.astype(bool))[1] == []
+
+
+def test_a_long_session_is_one_flag_however_often_it_was_compacted():
+    ts = [NOW - DAY - i for i in range(6)]
+    out = run(ts, [0] * 6, compacted=[1, 1, 1, 0, 1, 0], session=["a", "a", "a", "a", "b", "c"])
+    found = [f for f in out[1] if f.type == "long_session"]
+    assert sorted(f.label for f in found) == ["Long session (compacted 3 times)", "Long session (compacted)"]
+    assert sorted(len(f.items) for f in found) == [1, 3]
+    assert out[0].tolist() == [16, 16, 16, 0, 16, 0]  # every compacted turn keeps its mark
+
+
+def test_half_the_tokens_in_a_few_sessions_is_said_once():
+    n = 200
+    ts = [NOW - DAY - i for i in range(n)]
+    session = [f"s{i % 40}" for i in range(n)]
+    tokens = [900_000 if s in ("s0", "s1") else 10_000 for s in session]
+    out = run(ts, [0] * n, tokens=tokens, session=session)
+    found = [f for f in out[1] if f.type == "costly_sessions"]
+    assert [f.label for f in found] == ["Half of all tokens went to 2 of 40 sessions"]
+    assert {session[i] for i in found[0].items} == {"s0", "s1"} and len(found[0].items) == 10
+    even = run(ts, [0] * n, tokens=[10_000] * n, session=session)
+    assert "costly_sessions" not in types(even)
+    few = run(ts, [0] * n, tokens=tokens, session=[f"s{i % 10}" for i in range(n)])
+    assert "costly_sessions" not in types(few)  # with ten sessions, two of them is not "a few"
+
+
+def test_many_flags_of_one_kind_become_one_row():
+    make = lambda kind, i, label: flags.Flag(kind, "asks", label, NOW - i, item=i)  # noqa: E731
+    found = [make("expensive", i, f"Expensive turn ({(i + 1) * 1000:,} tokens)") for i in range(7)]
+    found += [make("rough", i, "Rough turn (3 failed actions)") for i in (8, 9)]
+    found += [flags.Flag("long_session", "asks", "Long session (compacted 2 times)", NOW - k, item=20 + 2 * k, items=[20 + 2 * k, 21 + 2 * k])
+              for k in range(5)]
+    found.append(flags.Flag("surge", "asks", "Surge: alpha (9 this week)", NOW, topic=0))
+    out = flags.grouped(found)
+    by = {}
+    for f in out:
+        by.setdefault(f.type, []).append(f)
+    assert [f.label for f in by["expensive"]] == ["7 expensive turns"] and by["expensive"][0].items == list(range(7))
+    assert by["expensive"][0].ts == NOW  # the most recent of them
+    assert len(by["rough"]) == 2 and len(by["surge"]) == 1  # three or fewer stay as they are
+    assert [f.label for f in by["long_session"]] == ["5 long sessions (compacted)"] and len(by["long_session"][0].items) == 10
+    assert flags.grouped(found, Limits(flag_group_over=10))[0].label.startswith("Expensive turn")
+
+
+def test_grouped_action_flags_say_what_they_are():
+    found = [flags.Flag("heavy", "actions", f"Heavy output ({30_000 + i:,} characters)", NOW - i, item=i) for i in range(5)]
+    found += [flags.Flag("unusual_action", "actions", "Unusual action", NOW - i, item=i) for i in range(4)]
+    assert sorted(f.label for f in flags.grouped(found)) == ["4 unusual actions", "5 heavy outputs"]
