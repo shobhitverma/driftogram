@@ -15,6 +15,7 @@ import datetime as dt
 import time
 from collections import defaultdict
 
+from . import prices
 from .config import LIMITS
 from .store import Store
 
@@ -58,11 +59,11 @@ def update(store: Store) -> int:
         "SELECT MIN(ts) FROM (SELECT MIN(ts) AS ts FROM turn UNION ALL SELECT MIN(ts) FROM action)").fetchone()[0]
     if first is None:
         return 0
-    counts: dict[tuple[str, str, str, str], list[int]] = defaultdict(lambda: [0, 0, 0, 0])  # turns, actions, failed, tokens
+    counts: dict[tuple[str, str, str, str], list[float]] = defaultdict(lambda: [0, 0, 0, 0, 0.0])  # turns, actions, failed, tokens, cost
 
     model_id, names = _names(store, "asks")
     turns = store.rows(
-        "SELECT t.ts, t.project, t.session, t.kind, t.tokens, t.model, f.subagent_tokens, a.topic_id"
+        "SELECT t.id, t.ts, t.project, t.session, t.kind, t.tokens, t.model, f.subagent_tokens, a.topic_id"
         " FROM turn t LEFT JOIN turn_facts f ON f.turn_id = t.id"
         " LEFT JOIN assignment a ON a.item_id = t.id AND a.model_id = ? ORDER BY t.ts", (model_id,))
     # A short reply ("yes", "continue") has no place of its own: it counts under the topic of the
@@ -81,9 +82,17 @@ def update(store: Store) -> int:
                 topic[i] = last[s]
             else:
                 waiting.setdefault(s, []).append(i)
+    # The estimate in dollars is worked out here, with the prices of the day it is summarised.
+    # Days that still have their turns are priced again on every run; older days keep theirs.
+    price_table = prices.table()
+    used: dict[str, list[tuple[str, list[int]]]] = defaultdict(list)
+    for u in store.rows("SELECT turn_id, model, input, output, cache_write, cache_write_1h, cache_read FROM turn_usage"):
+        used[u["turn_id"]].append((u["model"] or "", [u["input"] or 0, u["output"] or 0, u["cache_write"] or 0,
+                                                       u["cache_write_1h"] or 0, u["cache_read"] or 0]))
     for i, r in enumerate(turns):
         day, project = _day(r["ts"]), r["project"] or ""
         tokens = (r["tokens"] or 0) + (r["subagent_tokens"] or 0)
+        cost = prices.cost(used.get(r["id"], ()), price_table)[0]
         placed = topic[i]
         name = names.get(placed, "") if placed is not None else ""
         keys = [(day, project, TOTAL, ""), (day, project, TOPIC, name)]
@@ -92,6 +101,7 @@ def update(store: Store) -> int:
         for key in keys:
             counts[key][0] += 1
             counts[key][3] += tokens
+            counts[key][4] += cost
 
     group_model, _ = _names(store, "actions")
     actions = store.rows(
@@ -117,7 +127,7 @@ def update(store: Store) -> int:
 
     store.db.execute("DELETE FROM history_day WHERE day >= ?", (_day(first),))
     store.db.executemany(
-        "INSERT OR REPLACE INTO history_day (day, project, dim, key, turns, actions, failed, tokens) VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT OR REPLACE INTO history_day (day, project, dim, key, turns, actions, failed, tokens, cost) VALUES (?,?,?,?,?,?,?,?,?)",
         [(*key, *value) for key, value in counts.items()])
     store.db.commit()
     return len({key[0] for key in counts})
@@ -149,16 +159,16 @@ def _monday(day: str) -> str:
 
 
 def _empty() -> dict:
-    return {"turns": 0, "actions": 0, "failed": 0, "tokens": 0, "topics": {}, "topicTokens": {}, "tools": {}, "groups": {},
-            "models": {}, "modelTokens": {}, "modelActions": {}}
+    return {"turns": 0, "actions": 0, "failed": 0, "tokens": 0, "cost": 0.0, "topics": {}, "topicTokens": {}, "topicCost": {},
+            "tools": {}, "groups": {}, "models": {}, "modelTokens": {}, "modelCost": {}, "modelActions": {}}
 
 
 def _add(into: dict, r) -> None:
     if r["dim"] == TOTAL:
-        for field in ("turns", "actions", "failed", "tokens"):
+        for field in ("turns", "actions", "failed", "tokens", "cost"):
             into[field] += r[field] or 0
     elif r["dim"] == MODEL:
-        for field, column in (("models", "turns"), ("modelTokens", "tokens"), ("modelActions", "actions")):
+        for field, column in (("models", "turns"), ("modelTokens", "tokens"), ("modelCost", "cost"), ("modelActions", "actions")):
             if r[column]:
                 into[field][r["key"]] = into[field].get(r["key"], 0) + r[column]
     else:
@@ -166,6 +176,8 @@ def _add(into: dict, r) -> None:
         into[field][r["key"]] = into[field].get(r["key"], 0) + (amount or 0)
         if r["dim"] == TOPIC:
             into["topicTokens"][r["key"]] = into["topicTokens"].get(r["key"], 0) + (r["tokens"] or 0)
+            if r["cost"]:
+                into["topicCost"][r["key"]] = into["topicCost"].get(r["key"], 0) + r["cost"]
 
 
 def weekly(store: Store, project: str | None = None, labels: dict[str, str] | None = None) -> dict | None:
@@ -179,7 +191,7 @@ def weekly(store: Store, project: str | None = None, labels: dict[str, str] | No
     if project:
         where, args = " WHERE (project = ? OR project LIKE ?)", [project, project.rstrip("/") + "/%"]
     rows = store.rows(
-        f"SELECT day, project, dim, key, turns, actions, failed, tokens FROM history_day{where} ORDER BY day", tuple(args))
+        f"SELECT day, project, dim, key, turns, actions, failed, tokens, cost FROM history_day{where} ORDER BY day", tuple(args))
     if not rows:
         return None
     labels = labels or {}

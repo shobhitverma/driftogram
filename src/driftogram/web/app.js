@@ -793,7 +793,8 @@ function drawYear() {
   // the summary keeps counts per topic and per model, but not for the two together.
   const modelSel = (f.facets.model || []).length && !f.topics.length && !(f.facets.tool || []).length ? new Set(f.facets.model.map((v) => p.modelNames[v])) : null;
   const field = modelSel ? (p.name === "asks" ? "models" : "modelActions") : p.name === "asks" ? "topics" : byTool ? "tools" : "groups";
-  const unit = p.name === "asks" ? (weighted() ? "tokens" : "turns") : "actions", partField = weighted() ? (modelSel ? "modelTokens" : "topicTokens") : field;
+  const unit = p.name === "asks" ? (byCost() ? "cost" : byTokens() ? "tokens" : "turns") : "actions";
+  const partField = byCost() ? (modelSel ? "modelCost" : "topicCost") : byTokens() ? (modelSel ? "modelTokens" : "topicTokens") : field;
   // Colour follows the name: a topic that still exists keeps its colour, anything else is grey.
   const known = new Map();
   if (modelSel) p.modelNames.filter(Boolean).forEach((name, i) => { if (i < C.slots.length) known.set(name, C.slots[i]); });
@@ -845,12 +846,13 @@ function drawYear() {
     ctx.fillText("full detail from " + dayText(isoDay(H.detailFrom)), cutX + (right ? 5 : -5), 1);
   }
   const what = modelSel ? "model" : p.name === "asks" ? "topic" : byTool ? "tool" : "action group";
-  $("year-sub").textContent = (byCost() ? "tokens (cost is not kept this far back)" : UNIT()) + " per week by " + what + ", since " + dayText(isoDay(H.first), true) +
+  $("year-sub").textContent = UNIT() + " per week by " + what + ", since " + dayText(isoDay(H.first), true) +
     (projSel || nameSel ? " · filtered by " + [projSel ? "project" : "", nameSel ? what : ""].filter(Boolean).join(" and ") : "");
   $("year-note").textContent = "Driftogram keeps every turn " + (H.keepDays ? "for " + H.keepDays + " days" : "forever") + ", then only daily counts" +
     (H.historyDays ? " for " + H.historyDays + " days" : "") + ", on this computer. " +
     (beyond ? "Only the project and " + what + " filters reach back this far; your other filters need the full detail and are not applied here." : "The project and " + what + " filters apply to this chart.") +
-    (order.length ? " Grey is a " + what + " that no longer has a colour." : "");
+    (order.length ? " Grey is a " + what + " that no longer has a colour." : "") +
+    (byCost() && H.weeks.some((wk) => wk.tokens > 0 && !(wk.cost > 0)) ? " Weeks summarised before Driftogram kept cost show none." : "");
   YR = { weeks, padL, bw, n, w0, field, unit, filtered: !!(projSel || nameSel), byModel: !!modelSel };
 }
 yr.addEventListener("pointermove", (e) => {
@@ -858,8 +860,8 @@ yr.addEventListener("pointermove", (e) => {
   const k = Math.floor((e.offsetX - YR.padL) / YR.bw), v = k >= 0 && k < YR.n ? YR.weeks[k] : null;
   if (!v || !v.total) { hideTip(); return; }
   const rows = [...v.parts.entries()].filter((r) => r[1] > 0).sort((a, c) => c[1] - a[1]).slice(0, 5).map(([name, c]) => h("div", { class: "t2" }, (YR.byModel ? modelName(name) : name || (YR.field === "topics" ? "No topic" : "Not grouped")) + ": " + amount(c)));
-  const wk = v.wk, line = YR.filtered ? amount(v.total) + " " + YR.unit + " in this selection"
-    : fmt(wk.turns) + " turns · " + fmt(wk.actions) + " actions (" + fmt(wk.failed) + " failed) · " + fmt(wk.tokens) + " tokens";
+  const wk = v.wk, line = YR.filtered ? amount(v.total) + " " + (YR.unit === "cost" ? "estimated cost" : YR.unit) + " in this selection"
+    : fmt(wk.turns) + " turns · " + fmt(wk.actions) + " actions (" + fmt(wk.failed) + " failed) · " + fmt(wk.tokens) + " tokens" + (wk.cost >= 0.005 ? " · about " + money(wk.cost) : "");
   showTip(e.clientX, e.clientY, h("div", {}, "Week of " + dayText(YR.w0 + k * 7, true)), h("div", { class: "t2" }, line), rows);
 });
 yr.addEventListener("pointerleave", hideTip);

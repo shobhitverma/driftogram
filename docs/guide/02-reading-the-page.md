@@ -301,8 +301,9 @@ because they would swamp everything else.
 read) is priced for the model that used it, at Anthropic's list prices, so cache reads count
 for little each and output for a lot. It is the better measure for "what did this cost me",
 and it is not a bill: a subscription is not charged per token. A model the price table does
-not know is left out and named at the foot of the page. The longer view keeps tokens only,
-so it shows tokens under either measure. See `driftogram prices` in
+not know is left out and named at the foot of the page. The longer view shows cost too: a
+day's cost is worked out when the day is summarised and kept with its counts, so weeks
+summarised before Driftogram kept cost show none. See `driftogram prices` in
 [Commands and settings](03-commands-and-settings.md).
 
 ## Saving a view

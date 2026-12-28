@@ -154,3 +154,34 @@ def test_older_store_gains_the_summary_on_its_next_run(history):
     assert store.get("schema_version") == str(9) and store.count("history_day") == 0
     pipeline.refresh(store, quiet=True)
     assert summary(store)[("total", "")] == (45, 90)
+
+
+def test_the_summary_keeps_cost_and_it_outlives_the_detail(transcript, isolated):
+    from driftogram import prices
+    t = transcript()
+    t.prompt("write the migration for the orders table")
+    t.add({"type": "assistant", "message": {"id": "m1", "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                                            "usage": {"input_tokens": 100000, "output_tokens": 50000, "cache_read_input_tokens": 1000000},
+                                            "content": [{"type": "text", "text": "Written."}]}})
+    t.write()
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    per = prices.rate("claude-opus-5-5")
+    expected = 100000 * per[0] + 50000 * per[1] + 1000000 * per[4]
+    week = summaries.weekly(store)["weeks"][-1]
+    assert abs(week["cost"] - expected) < 1e-6 and abs(week["modelCost"]["claude-opus-5-5"] - expected) < 1e-6
+    assert abs(sum(week["topicCost"].values()) - expected) < 1e-6
+    store.db.execute("DELETE FROM turn")
+    store.db.execute("DELETE FROM turn_usage")  # the detail is gone; the day's cost stays
+    assert abs(summaries.weekly(store)["weeks"][-1]["cost"] - expected) < 1e-6
+
+
+def test_an_older_summary_gains_the_cost_column(history):
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    store.db.execute("ALTER TABLE history_day DROP COLUMN cost")
+    store.set("schema_version", "8")
+    store.db.commit()
+    store.close()
+    store = Store()
+    assert "cost" in {r["name"] for r in store.db.execute("PRAGMA table_info(history_day)")}

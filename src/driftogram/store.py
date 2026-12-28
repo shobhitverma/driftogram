@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS turn_usage (
   cache_write_1h INTEGER, cache_read INTEGER, PRIMARY KEY (turn_id, model, source));
 CREATE TABLE IF NOT EXISTS history_day (
   day TEXT, project TEXT, dim TEXT, key TEXT, turns INTEGER DEFAULT 0, actions INTEGER DEFAULT 0,
-  failed INTEGER DEFAULT 0, tokens INTEGER DEFAULT 0, PRIMARY KEY (day, project, dim, key));
+  failed INTEGER DEFAULT 0, tokens INTEGER DEFAULT 0, cost REAL DEFAULT 0, PRIMARY KEY (day, project, dim, key));
 CREATE TABLE IF NOT EXISTS auto_turn (
   id TEXT PRIMARY KEY, ts REAL, project TEXT, session TEXT, prompt TEXT, reply_excerpt TEXT,
   tokens INTEGER, tokens_cached INTEGER, duration_ms INTEGER, kind TEXT, truncated INTEGER,
@@ -142,6 +142,8 @@ class Store:
             for name, kind in (("sim_prev", "REAL"), ("repeat_id", "INTEGER"), ("model", "TEXT")):
                 if name not in columns:
                     self.db.execute(f"ALTER TABLE turn ADD COLUMN {name} {kind}")
+            if "cost" not in {r["name"] for r in self.db.execute("PRAGMA table_info(history_day)")}:
+                self.db.execute("ALTER TABLE history_day ADD COLUMN cost REAL DEFAULT 0")  # an estimate in dollars
             if "model" not in {r["name"] for r in self.db.execute("PRAGMA table_info(action)")}:
                 self.db.execute("ALTER TABLE action ADD COLUMN model TEXT")
         # 3 adds the session table (titles). It is created above, so there is nothing to alter;
