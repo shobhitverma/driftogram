@@ -53,8 +53,10 @@ class Limits:
     dominant_share: float = 0.5  # a topic holding more than this is divided further
     min_split_items: int = 24  # a topic needs this many items to get sub-topics
     sub_share: float = 0.05  # a sub-topic is at least this share of its topic
+    many_parts_from: int = 400  # a topic this large may have up to eight sub-topics, not five
     max_colours: int = 8
     max_topics: int = 12  # the tree is divided into at most this many topics
+    finer_within: float = 0.02  # divisions that separate this nearly as well as the best: the finer one is used
     provisional_min: int = 8
     refit_growth: float = 2.0
     carry_over_overlap: float = 0.5

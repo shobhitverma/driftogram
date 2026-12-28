@@ -446,7 +446,17 @@ def fit(
     floor = max(float(limits.min_topic_items), limits.tiny_share * float(w.sum()))
     ways = [parts for parts in tree.splits(tree.root, limits.max_topics, floor) if len(parts) > 1]
     if ways:
-        parts = max(ways, key=lambda parts: (_separation(sums, leaf_w, _adopt(sums, leaf_w, tree.mark(parts))), -len(parts)))
+        scored = [(parts, _separation(sums, leaf_w, _adopt(sums, leaf_w, tree.mark(parts)))) for parts in ways]
+        # Real histories rarely fall into clean groups: the score is low for every division and
+        # often highest for two, one of them most of the history. So a division that leaves one
+        # topic dominant is passed over when another does not, and of the divisions that separate
+        # about as well as the best, the finer one is used, as far as there are colours for.
+        even = [(parts, score) for parts, score in scored
+                if max(tree.weight[q] for q in parts) <= limits.dominant_share * float(w.sum())] or scored
+        parts, best = max(even, key=lambda found: (found[1], -len(found[0])))
+        for finer, score in even:
+            if len(parts) < len(finer) <= limits.max_colours and score >= best - limits.finer_within:
+                parts = finer
     else:  # nothing divides evenly: take the tree's own top branches
         parts = tree.split(tree.root, 3, 0.0)
     # One topic holding most of the history says nothing: divide it further.
@@ -481,7 +491,8 @@ def fit(
         if mask.sum() < limits.min_split_items:
             continue
         node = node_of[c]
-        kids = tree.split(node, _clamp(mask.sum() / 12, 2, 5), max(3.0, limits.sub_share * tree.weight[node]))
+        kids = tree.split(node, _clamp(mask.sum() / 12, 2, 8 if mask.sum() >= limits.many_parts_from else 5),
+                          max(3.0, limits.sub_share * tree.weight[node]))
         if len(kids) < 2:
             continue
         sub_labels = np.full(n, UNPLACED, dtype=int)

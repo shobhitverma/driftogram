@@ -232,3 +232,20 @@ def test_a_dominant_topic_gets_sub_topics_despite_odd_items():
     subs = [t for t in fit.topics if t.parent == big.id]
     assert len(subs) >= 2 and sum(t.size for t in subs) == big.size
     assert set(fit.subs[fit.labels == big.id].tolist()) == {t.id for t in subs}
+
+
+def test_a_history_without_clean_groups_still_gets_a_useful_number_of_topics():
+    """Real histories score low for every division. Eight loose themes in two loose families:
+    the coarse divisions score a little higher, and the finer one is still the one to show."""
+    import dataclasses
+
+    rng = np.random.default_rng(7)
+    families = rng.normal(size=(2, 64))
+    themes = np.vstack([families[k // 4] * 0.5 + rng.normal(size=64) * 0.5 for k in range(8)])
+    X = np.vstack([themes[k] + rng.normal(size=(150, 64)) * 2.2 for k in range(8)])
+    X = (X / np.linalg.norm(X, axis=1, keepdims=True)).astype(np.float32)
+    texts = [f"theme{k} word{k}" for k in range(8) for _ in range(150)]
+    sizes = sorted((t.size for t in model.fit(X, texts).topics if t.parent == -1), reverse=True)
+    assert len(sizes) == 8 and sizes[0] <= 0.25 * len(X)
+    strict = dataclasses.replace(Limits(), finer_within=-1.0)  # the best score alone
+    assert len([t for t in model.fit(X, texts, limits=strict).topics if t.parent == -1]) < 6
