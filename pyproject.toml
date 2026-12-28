@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "driftogram"
-version = "0.1.0"
+version = "0.1.1"
 description = "A local picture of what you use Claude Code for: a tree of topics, with what changed flagged."
 readme = "README.md"
 license = "Apache-2.0"
