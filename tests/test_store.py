@@ -219,3 +219,15 @@ def test_usage_is_stored_by_model_and_a_fuller_reading_replaces_a_thinner_one(tr
     assert usage == [("claude-opus-5-5", "turn", 10, 600, 0, 0, 400)]
     store.forget(everything=True)
     assert store.count("turn_usage") == 0
+
+
+def test_a_new_reading_of_the_transcript_corrects_what_was_stored(transcript):
+    t = transcript()
+    t.turn("rename the orders table without downtime")
+    store = Store()
+    store.add_turns(read_file(t.write())[0])
+    store.db.execute("UPDATE turn SET tokens = tokens + 5000")  # counted too much by an earlier version
+    store.db.execute("DELETE FROM turn_usage")
+    store.add_turns(read_file(t.write())[0])
+    assert store.rows("SELECT tokens FROM turn")[0]["tokens"] == 200
+    assert store.rows("SELECT SUM(input + output) AS n FROM turn_usage")[0]["n"] == 200

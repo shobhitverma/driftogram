@@ -236,11 +236,11 @@ class Store:
             if not cur.rowcount:
                 if t.model:  # stored before models were kept: fill it in
                     self.db.execute("UPDATE turn SET model=? WHERE id=? AND model IS NULL", (t.model, t.id))
-                # The transcript now says more than was stored (read while the reply was still
-                # arriving, or by a version that counted less): take the fuller figures.
+                # The transcript is the record: a later reading replaces what was stored, whether
+                # the reply was still arriving then or an earlier version counted differently.
+                # A reading with nothing in it (a copy cut short) does not wipe one that had.
                 had = self.db.execute("SELECT tokens FROM turn WHERE id=?", (t.id,)).fetchone()
-                known = self.db.execute("SELECT 1 FROM turn_usage WHERE turn_id=? LIMIT 1", (t.id,)).fetchone()
-                if t.tokens > (had["tokens"] or 0) or (t.tokens == (had["tokens"] or 0) and not known):
+                if t.tokens or not (had["tokens"] or 0):
                     self.db.execute("UPDATE turn SET tokens=?, tokens_cached=? WHERE id=?", (t.tokens, t.tokens_cached, t.id))
                     self.db.execute("UPDATE turn_facts SET subagent_tokens=? WHERE turn_id=?", (_subagent_tokens(t), t.id))
                     self._set_usage(t)
