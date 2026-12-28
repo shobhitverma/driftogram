@@ -16,7 +16,7 @@ The page is light or dark with your system. The button at the right of the top b
 between **Auto**, **Light** and **Dark**. Driftogram remembers the choice: the next run opens
 in it, and so does the waiting page of a long first run, which has the same button.
 
-![The same Overview in dark mode, with the tree's tiles tinted on a night-blue page.](img/dark-mode.webp "Dark mode.")
+![The Sessions view in dark mode, with the tree's tiles tinted on a night-blue page.](img/dark-mode.webp "Dark mode.")
 
 A long panel, such as the list, scrolls inside itself. In a narrow window the three columns
 stack and the page scrolls instead. Your view and its panels are kept in the address, like
@@ -188,9 +188,11 @@ the topic tree under it.
 session's turns in the list below; click it again to let go. A click on a topic in the tree
 narrows the rows to the sessions that touched it, and the count then reads "2 turns of 23".
 
+![The Sessions panel ordered by most tokens. Each row has a strip of topic colours, the session's name, its dates, turns, tokens, topics and failed actions, and a Copy resume command button.](img/sessions-by-tokens.webp "The sessions of the example history, the most expensive first.")
+
 ## Finding a session again
 
-![The List view after a search by meaning for customers charged twice. Thirty turns about webhooks delivered twice are listed, each with Copy resume command and Find similar buttons.](img/search-by-meaning.webp "Search by meaning for \"customers charged twice\". None of these turns contains those words.")
+![The Sessions view after a search by meaning for customers charged twice. Twelve sessions are listed, best match first, each showing the turn about a webhook delivered twice that matched, above the tree and the thirty turns themselves.](img/search-by-meaning.webp "Search by meaning for \"customers charged twice\". None of these turns contains those words.")
 
 - **Typing in the search box** narrows the page at once to prompts that contain those words.
 - **Enter, or Find by meaning**, finds the work that means the same in other words: "people
@@ -199,6 +201,9 @@ narrows the rows to the sessions that touched it, and the count then reads "2 tu
   hold the closest turns, best match first, each showing the turn that matched, with the
   turns themselves listed below.
 - **Find similar**, on any turn in the list, shows the turns most like it in any session.
+- **Copy resume command**, on any turn or action in the list, copies
+  `cd <project> && claude --resume <session id>`. Paste it in a terminal to carry on there.
+- From a terminal: `driftogram find "what you remember"`.
 
 ### A skill from what you found
 
@@ -209,9 +214,8 @@ a line in `CLAUDE.md` if that fits better. Paste it into Claude Code in your pro
 Driftogram writes nothing itself and sends nothing anywhere: the request holds your own
 prompts, and it goes only where you paste it. `driftogram skill "what you keep asking"` prints
 the same request in a terminal.
-- **Copy resume command**, on any turn or action in the list, copies
-  `cd <project> && claude --resume <session id>`. Paste it in a terminal to carry on there.
-- From a terminal: `driftogram find "what you remember"`.
+
+![The Filters column after a search: 30 of 1,488 turns match, what they are made of, and a Copy a skill request button.](img/skill-request.webp "Copy a skill request appears in the Filters column whenever turns are selected.")
 
 ## Where effort went
 
@@ -231,7 +235,7 @@ items in the list below.
 - **Read again and again** (*Actions*): files read three or more times within one session.
   Each read spends context.
 
-![The Effort view: a card of where effort went by share of tokens, a card of asks repeated across sessions, and the list of turns below.](img/effort.webp "The Effort view on Prompts.")
+![The Effort view: cards for the sessions that cost the most, where effort went by share of tokens, and asks repeated across sessions, with the list of turns below.](img/effort.webp "The Effort view on Prompts.")
 
 They are observations. A long session or a repeated ask is often the right thing to do.
 

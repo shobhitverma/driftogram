@@ -53,7 +53,7 @@ You remember what it was about, not what you typed.
 3. On the session you wanted, press **Copy resume command** and paste it in a terminal. It is `cd <project> && claude --resume <session id>`.
 4. Not quite it? Press **Find similar** on the nearest one.
 
-![The List view after searching by meaning for customers charged twice: thirty turns about webhooks delivered twice.](img/search-by-meaning.webp "Searching for \"customers charged twice\" finds the work on webhooks delivered twice.")
+![The Sessions view after searching by meaning for customers charged twice: twelve sessions, each showing the turn about a webhook delivered twice that matched.](img/search-by-meaning.webp "Searching for \"customers charged twice\" finds the sessions with the work on webhooks delivered twice.")
 
 From a terminal, without opening the page:
 
@@ -126,7 +126,7 @@ Claude did for that kind of request.
 - **The driftogram shows it.** In the **Over time** view, the grid has a row per topic and a column per day. The column on the right compares the last 7 days with everything before: `▲ +30 pts` means that topic's share of your turns rose by 30 percentage points.
 - **The longer view goes back a year**, by week, once you have more than 90 days of history.
 
-![The Over time view: turns per day, the longer view by week, and the driftogram grid.](img/over-time.webp "In the example, Payments and webhooks is up 30 points on the week and Database migrations is down 17.")
+![The Over time view: turns per day, the longer view by week, and the driftogram grid.](img/over-time.webp "In the example, Payments and webhooks is up 32 points on the week and Database migrations is down 17.")
 
 ## What about one project, or one session?
 

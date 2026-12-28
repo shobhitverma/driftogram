@@ -3,7 +3,7 @@
 Driftogram is one command. It reads the sessions Claude Code has already saved on your
 computer and opens a page like this one in your browser.
 
-![The Driftogram page on an example history: views down the left, a tree of eight topics with a chart per day and a list of what is interesting in the middle, and filters on the right.](img/overview.webp "The page after a first run. Every picture in this guide uses the same example history of a small shop team, never from a real one.")
+![The Driftogram page on an example history: views down the left, a list of sessions above a tree of eight topics in the middle, and filters on the right.](img/sessions.webp "The page after a first run. Every picture in this guide uses the same example history of a small shop team, never from a real one.")
 
 ## What you need
 
