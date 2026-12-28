@@ -68,6 +68,8 @@ driftogram --tier TIER          how hard to work: auto (default), low, standard 
 driftogram --keep DAYS          how long to keep every turn in full (default: 90, or forever)
 driftogram --history DAYS       how long to keep daily counts after that (default: 365, or forever)
 driftogram find "what you remember"   the sessions closest in meaning, each with its resume command
+driftogram skill "what you keep asking"   a request for Claude Code to write a skill from those asks
+driftogram ignore "how they start"    leave out prompts a program sent (--list, --mine N)
 driftogram recap                a Markdown recap of the last 7 days (--days N, -o FILE)
 driftogram --json               topics, counts, flags and examples as JSON
 driftogram export -o page.html  a standalone copy of the page (add --no-text to leave prompts out)

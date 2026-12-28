@@ -26,8 +26,8 @@
     <button data-measure="turns" aria-pressed="true">Turns</button>
     <button data-measure="tokens" aria-pressed="false" title="Size everything by tokens spent instead of by number of turns">Tokens</button>
   </div>
-  <input id="search" type="search" placeholder="Search text" aria-label="Search text" autocomplete="off" spellcheck="false">
-  <button class="small" id="meaning" hidden title="Finds turns that mean the same, even in other words. Runs on this computer and takes a few seconds.">Search by meaning</button>
+  <input id="search" type="search" placeholder="Search your history" aria-label="Search your history" autocomplete="off" spellcheck="false">
+  <button class="small go" id="meaning" hidden title="Finds the sessions where you worked on this, even if you used other words. Runs on this computer and takes a few seconds. Enter does the same.">Find by meaning</button>
   <button class="small" id="recap-btn" hidden title="Copies a Markdown summary of the last 7 days: topics, sessions, tokens and what is worth a look">Copy recap</button>
   <button class="small" id="theme" title="Colour mode: follows your system on Auto">Auto</button>
   <div class="meta" id="meta"></div>
@@ -51,6 +51,10 @@
     </div>
     <div class="notice" id="notice" hidden></div>
     <div class="board" id="board">
+      <section class="panel" data-panel="sessions" aria-label="Sessions">
+        <div class="panel-head"><h2 id="sessions-title">Sessions</h2><div class="sort" id="sessions-sort" role="group" aria-label="Order of sessions"></div></div>
+        <div id="sessions" class="list scroll"></div>
+      </section>
       <section class="panel tree-panel" data-panel="tree" aria-label="Topic tree">
         <h2 id="tree-title">Topics</h2>
         <div id="tree-stats" class="tstats" hidden></div>

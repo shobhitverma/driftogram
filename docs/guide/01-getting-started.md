@@ -96,7 +96,7 @@ Once the page is open, these five steps show most of what it does.
 2. **Open the biggest topic.** Click it. Its sub-topics become the tiles, and the Filters column on the right now lists it. Click **All topics** to go back.
 3. **Switch Measure to Tokens.** The tiles resize to what each topic cost. A small tile that grows is work that was expensive for its size.
 4. **Look at Interesting.** The list under the tree is what the rules found: a surge, a topic gone quiet, asks you keep retyping. Click one to see its turns. See [What gets flagged](02-reading-the-page.md#what-gets-flagged).
-5. **Find something you remember.** Type what a past session was about, in your own words, and press **Search by meaning**. See [Finding a session again](02-reading-the-page.md#finding-a-session-again).
+5. **Find something you remember.** Type what a past session was about, in your own words, in the search box, and press Enter. See [Finding a session again](02-reading-the-page.md#finding-a-session-again).
 
 > **Tip.** Everything you click becomes a chip at the top of the Filters column. **Clear all** returns to the whole history, and the browser's back button undoes one step.
 

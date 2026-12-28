@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from . import __version__, history, recap
+from . import __version__, history, recap, skill
 from . import flags as flagrules
 from .config import LIMITS
 from .pipeline import EMBEDDED_ACTION_KINDS
@@ -228,6 +228,16 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
         "flagList": _ordered(ask_flags),
         "bits": flagrules.ASK_BITS,
     }
+    # What each session cost and what it was about, for the Sessions view and for --json.
+    spent: dict[str, int] = {}
+    about: dict[str, Counter[int]] = {}
+    for i, r in enumerate(rows):
+        spent[r["session"]] = spent.get(r["session"], 0) + int(tokens[i])
+        if topic[i] >= 0:
+            about.setdefault(r["session"], Counter())[int(topic[i])] += 1
+    for entry in all_sessions:
+        entry["tokens"] = spent.get(entry["id"], 0)
+        entry["topics"] = [topics[t]["name"] for t, _ in about.get(entry["id"], Counter()).most_common(3) if t in topics]
     if mode == "inline":
         asks["text"] = [r["prompt"][:limit] for r in rows]
         asks["reply"] = [(r["reply_excerpt"] or "")[:200] for r in rows]
@@ -313,6 +323,7 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
             # Full paths are for the "resume" command. They are left out with the text.
             "projectPaths": projects if mode != "none" else [],
             "sessions": all_sessions, "sessionFilter": len(only_sessions),
+            "skillPrompt": skill.TEMPLATE, "skillAsks": skill.MAX_ASKS, "skillChars": skill.ASK_CHARS,
             "tzOffsetMinutes": int(-time.timezone // 60) if not time.localtime(now).tm_isdst else int(-time.altzone // 60),
         },
         "asks": asks, "actions": actions, "views": views,

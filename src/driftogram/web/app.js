@@ -146,9 +146,9 @@ const FACETS = {
 };
 
 // ---------------------------------------------------------------- state
-const newFilter = () => ({ topics: [], split: null, subs: [], range: null, text: "", box: null, facets: {}, items: null, itemsLabel: null, ranked: false, linked: null });
+const newFilter = () => ({ topics: [], split: null, subs: [], range: null, text: "", box: null, facets: {}, items: null, itemsLabel: null, ranked: false, linked: null, query: "" });
 const S = { page: "asks", colourBy: "group", measure: "turns", f: { asks: newFilter(), actions: newFilter() }, view: { asks: { k: 1, x: 0, y: 0 }, actions: { k: 1, x: 0, y: 0 } }, shown: 150, hover: -1,
-  nav: { asks: "overview", actions: "overview" }, custom: {}, open: {}, theme: savedTheme() };
+  nav: { asks: "sessions", actions: "sessions" }, custom: {}, open: {}, theme: savedTheme(), order: "recent", sessionsShown: 60 };
 const F = () => S.f[S.page], PG = () => P[S.page];
 // What one item counts for: 1, or its tokens when the page is measuring tokens (turns only).
 const byTokens = () => S.measure === "tokens" && S.page === "asks";
@@ -163,6 +163,7 @@ const UNIT = () => (byTokens() ? "tokens" : WORDS[S.page][1]);
 // panels share the height of the window, and a long panel scrolls inside itself.
 // The order here is the order on the board. Two panels that are not "full" share a row.
 const PANELS = [
+  { id: "sessions", title: "Sessions", full: true, grow: 4 },
   { id: "tree", title: "Tree", full: true, grow: 3 },
   { id: "map", title: "Map", full: true, grow: 3 },
   { id: "day", title: "Per day", grow: 1.1 },
@@ -174,6 +175,7 @@ const PANELS = [
   { id: "list", title: "List", grow: 2 },
 ];
 const VIEWS = [
+  { id: "sessions", title: "Sessions", panels: ["sessions", "tree"] },
   { id: "overview", title: "Overview", panels: ["tree", "day", "flags"] },
   { id: "time", title: "Over time", panels: ["day", "year", "heat"] },
   { id: "effort", title: "Effort", panels: ["effort", "list"] },
@@ -296,7 +298,7 @@ function loadHash() {
     S.f.asks = un(st.a || {}); S.f.actions = un(st.x || {});
     if (["auto", "light", "dark"].includes(st.th)) S.theme = st.th;
     const viewIds = VIEWS.map((v) => v.id), panelIds = PANELS.map((d) => d.id);
-    for (const page of ["asks", "actions"]) S.nav[page] = st.v && viewIds.includes(st.v[page]) ? st.v[page] : "overview";
+    for (const page of ["asks", "actions"]) S.nav[page] = st.v && viewIds.includes(st.v[page]) ? st.v[page] : "sessions";
     S.custom = {};
     for (const [key, list] of Object.entries(st.pn || {})) if (/^(asks|actions):\w+$/.test(key) && Array.isArray(list)) S.custom[key] = list.filter((id) => panelIds.includes(id));
   } catch (e) { /* a hand-edited or stale address: start clean */ }
@@ -343,16 +345,16 @@ function resumeCommand(p, i) {
   const quoted = path && /[^\w\/.\-]/.test(path) ? "'" + path.replace(/'/g, "'\\''") + "'" : path;
   return (quoted ? "cd " + quoted + " && " : "") + "claude --resume " + s.id;
 }
-function showHits(hits, label, first) {
+function showHits(hits, label, first, query) {
   const p = P.asks;
   if (!p.idIndex) p.idIndex = new Map(p.id.map((id, i) => [id, i]));
   const idxs = hits.map((hit) => p.idIndex.get(hit[0])).filter((i) => i !== undefined);
   if (first !== undefined) idxs.unshift(first);
   if (!idxs.length) { note("Nothing close enough was found in the turns on this page."); return; }
-  const f = S.f.asks = newFilter(); f.items = idxs; f.itemsLabel = label; f.ranked = true; $("search").value = "";
-  S.page = "asks"; if (!showing("list")) S.nav.asks = "list";
+  const f = S.f.asks = newFilter(); f.items = idxs; f.itemsLabel = label; f.ranked = true; f.query = query || ""; $("search").value = "";
+  S.page = "asks"; if (!showing("sessions")) S.nav.asks = "sessions"; // the question is usually "which session was it?"
   focusOn(idxs); changed();
-  note("Showing the " + idxs.length + " closest turns. They are closest in meaning, not exact matches.");
+  note("Showing the sessions that hold the " + idxs.length + " closest turns, best match first. They are closest in meaning, not exact matches.");
 }
 async function findSimilar(i) {
   const p = P.asks, t = textOf(p, i);
@@ -362,12 +364,12 @@ async function findSimilar(i) {
 let searching = false;
 async function searchByMeaning() {
   const q = $("search").value.trim(), btn = $("meaning");
-  if (!q) { note("Type what you are looking for in the search box first, in your own words."); $("search").focus(); return; }
+  if (!q) { note("Type what you remember in the search box, in your own words. For example: where I fixed the webhook retries."); $("search").focus(); return; }
   if (searching) return;
   searching = true; btn.disabled = true; btn.textContent = "Searching…";
-  try { showHits((await api("/api/search", { q })).hits, "means: " + q.slice(0, 40)); }
+  try { showHits((await api("/api/search", { q })).hits, "means: " + q.slice(0, 40), undefined, q); }
   catch (e) { note("Search by meaning failed: " + (e.message || e)); }
-  searching = false; btn.disabled = false; btn.textContent = "Search by meaning";
+  searching = false; btn.disabled = false; btn.textContent = "Find by meaning";
 }
 
 // ---------------------------------------------------------------- tooltip
@@ -1075,6 +1077,79 @@ function effortCards(p) {
   return cards;
 }
 
+// ---------------------------------------------------------------- sessions
+// One row for each session: what it was, when, what it cost and what went wrong in it. This is
+// the level people think at ("which session was it?"), so it is the view the page opens on.
+// The list is counted over the current selection without the session filter itself, so choosing
+// a session marks its row and leaves the others in place.
+const ORDERS = [["recent", "Most recent"], ["tokens", "Most tokens"], ["size", "Most turns"]];
+function sessionRows(p) {
+  const f = F(), m = mask(S.page, "session"), by = new Map(), ranked = f.ranked && f.items;
+  const add = (i, rank) => {
+    const s = p.session[i]; if (s < 0 || !m[i]) return;
+    let g = by.get(s); if (!g) by.set(s, g = { s, n: 0, tokens: 0, first: Infinity, last: 0, topics: new Map(), failed: 0, squeezed: 0, flagged: 0, best: i, rank });
+    g.n++; g.tokens += p.tokens ? p.tokens[i] : 0; g.first = Math.min(g.first, p.ts[i]); g.last = Math.max(g.last, p.ts[i]);
+    if (p.topic[i] >= 0) g.topics.set(p.topic[i], (g.topics.get(p.topic[i]) || 0) + 1);
+    if (p.name === "asks") { g.failed += p.nFailed[i]; if (p.flags[i] & p.bits.long_session) g.squeezed++; } else if (!p.ok[i]) g.failed++;
+    if (p.flags[i]) g.flagged++;
+  };
+  if (ranked) f.items.forEach((i, rank) => add(i, rank)); else for (let i = 0; i < p.n; i++) add(i, 0);
+  const rows = [...by.values()];
+  if (ranked) rows.sort((a, b) => a.rank - b.rank);
+  else if (S.order === "tokens") rows.sort((a, b) => b.tokens - a.tokens || b.last - a.last);
+  else if (S.order === "size") rows.sort((a, b) => b.n - a.n || b.last - a.last);
+  else rows.sort((a, b) => b.last - a.last);
+  return rows;
+}
+function drawSessions() {
+  const p = PG(), f = F(), rows = sessionRows(p), chosen = new Set(f.facets.session || []), ranked = f.ranked && f.items;
+  if (p.sessionCount === undefined) p.sessionCount = new Set(p.session.filter((s) => s >= 0)).size; // the sessions this page holds
+  const total = p.sessionCount;
+  $("sessions-title").textContent = ranked ? fmt(rows.length) + (rows.length === 1 ? " session" : " sessions") + ", best match first" : (rows.length < total ? fmt(rows.length) + " of " : "") + fmt(total) + (total === 1 ? " session" : " sessions");
+  $("sessions-sort").replaceChildren(...(ranked ? [] : ORDERS.filter(([id]) => id !== "tokens" || (p.tokens && p.tokens.some((t) => t > 0)))
+    .map(([id, label]) => h("button", { class: "small", "aria-pressed": String(S.order === id), onclick: () => { S.order = id; drawSessions(); } }, label))));
+  if (!rows.length) { $("sessions").replaceChildren(h("div", { class: "empty" }, "No session matches. Clear a filter, or search for what you remember in your own words.")); return; }
+  const page = rows.slice(0, S.sessionsShown), need = ranked ? page.map((g) => g.best).filter((i) => !textOf(p, i)) : [];
+  if (need.length) fetchText(p, need, () => { drawSessions(); drawList(); });
+  const out = page.map((g) => {
+    const meta = D.meta.sessions[g.s] || {}, strip = h("span", { class: "strip", "aria-hidden": "true" }), sub = [];
+    for (const [t, c] of [...g.topics].sort((a, b) => b[1] - a[1]).slice(0, 6)) strip.append(h("i", { style: "flex:" + c + ";background:" + topicColour(p, t) }));
+    const days = dayOf(g.last) - dayOf(g.first);
+    sub.push(dateLabel(g.last, true) + (days > 0 ? " · over " + (days + 1) + " days" : ""));
+    sub.push(fmt(g.n) + " " + WORDS[S.page][g.n === 1 ? 0 : 1] + (meta.turns > g.n && p.name === "asks" ? " of " + fmt(meta.turns) : ""));
+    if (g.tokens) sub.push(sfmt(g.tokens) + " tokens");
+    const about = [...g.topics].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([t]) => (p.topicById.get(t) || {}).name).filter(Boolean);
+    if (about.length) sub.push(about.join(", "));
+    if (g.squeezed) sub.push(h("span", { class: "warn" }, "compacted " + g.squeezed + (g.squeezed === 1 ? " time" : " times")));
+    if (g.failed) sub.push(h("span", { class: "warn" }, fmt(g.failed) + " failed " + (g.failed === 1 ? "action" : "actions")));
+    const cmd = resumeCommand(p, g.best), hit = ranked ? textOf(p, g.best) : null;
+    if (cmd) sub.push(h("button", { class: "small", title: cmd, onkeydown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); copyText(cmd, "Copied. Paste it in a terminal to carry on that session."); } }, "Copy resume command"));
+    return h("div", { class: "item srow", role: "button", tabindex: "0", "aria-pressed": String(chosen.has(g.s)), title: "Click to see this session's " + WORDS[S.page][1],
+      onclick: () => setFacet("session", g.s), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFacet("session", g.s); } } },
+      strip, h("div", { class: "body" }, h("div", { class: "sname" }, meta.name || "session"),
+        hit && hit.text ? h("div", { class: "hit" }, hit.text) : null,
+        h("div", { class: "sub" }, sub.map((x) => (typeof x === "string" ? h("span", {}, x) : x)))));
+  });
+  if (rows.length > S.sessionsShown) out.push(h("div", { class: "more" }, "Showing " + S.sessionsShown + " of " + fmt(rows.length) + ". ", h("button", { class: "small", onclick: () => { S.sessionsShown += 200; drawSessions(); } }, "Show more")));
+  $("sessions").replaceChildren(...out);
+}
+
+// ---------------------------------------------------------------- a skill from what was asked
+// The wording comes from the command (D.meta.skillPrompt), so the page and `driftogram skill` say the same.
+function skillPrompt(p, idxs, about) {
+  const seen = new Set(), lines = [], max = D.meta.skillAsks || 12, chars = D.meta.skillChars || 400;
+  for (const i of idxs) {
+    const t = textOf(p, i), line = t && t.text ? t.text.split(/\s+/).filter(Boolean).join(" ") : "";
+    if (!line || seen.has(line.toLowerCase())) continue;
+    seen.add(line.toLowerCase()); lines.push(line.length > chars ? line.slice(0, chars) + "…" : line);
+    if (lines.length >= max) break;
+  }
+  const found = about && about.trim() ? ' I found them by searching my history for: "' + about.trim().split(/\s+/).join(" ") + '".' : "";
+  // One pass with a function: text of yours that holds "$&" or "{examples}" is put in as it is.
+  const fill = { count: String(lines.length), found, examples: lines.map((l, k) => (k + 1) + ". " + l).join("\n") };
+  return (D.meta.skillPrompt || "").replace(/\{(count|found|examples)\}/g, (_, key) => fill[key]);
+}
+
 // ---------------------------------------------------------------- summary and list
 const STOP = new Set("the a an and or of to in on for with is are was were be been it this that these those i you we they he she my your our at by from as not no do does did can could should would will just so if then than there here have has had what which who how why when where into out up down over under again more most some any all each also too very about after before use using used make made get got please want need like yes ok okay let lets its im dont".split(" "));
 const words = (s) => (s.toLowerCase().match(/[a-z][a-z\-]{2,}/g) || []).filter((w) => !STOP.has(w));
@@ -1105,6 +1180,8 @@ function drawSummary(idxs) {
       if (D.meta.naming === "claude" && idxs.length >= 5) acts.append(h("button", { class: "small", id: "name-btn", title: "Sends this selection's keywords and three examples to Claude (" + (D.meta.nameModel || "cheapest model") + ")", onclick: () => saveView("", idxs, true) }, "Name this selection with Claude"));
     }
     if (acts.childNodes.length) lines.push(acts);
+    if (p.name === "asks" && p.text) lines.push(h("div", { class: "acts" }, h("button", { class: "small", title: "Copies a request for Claude Code: write a skill from the asks in this selection, so you do not have to type them again. Paste it into Claude Code in your project.",
+      onclick: () => copyText(skillPrompt(p, idxs, f.text || f.query || ""), "Skill request copied. Paste it into Claude Code in your project, and it writes the skill.") }, "Copy a skill request")));
   }
   box.replaceChildren(...lines);
 }
@@ -1204,10 +1281,12 @@ function render() {
   $("meaning").hidden = !LIVE || S.page !== "asks";
   $("recap-btn").hidden = !D.recap;
   for (const b of document.querySelectorAll(".colour-by button")) b.setAttribute("aria-pressed", String(b.dataset.colour === S.colourBy));
-  $("search").disabled = !p.text; $("search").placeholder = p.text ? "Search text" : "Search needs text in the page";
+  const meaning = LIVE && S.page === "asks";
+  $("search").disabled = !p.text && !meaning; $("search").placeholder = meaning ? "Search your history: type what you remember, then Enter" : p.text ? "Search text" : "Search needs text in the page";
   $("timeline-title").textContent = UNIT()[0].toUpperCase() + UNIT().slice(1) + " per " + (bins(p).width > 1 ? "week" : "day");
   $("meta").textContent = fmt(P.asks.n) + " turns · " + fmt(P.actions.n) + " actions · " + (Math.round(D.meta.spanDays) <= 1 ? "1 day" : Math.round(D.meta.spanDays) + " days") + (D.meta.project ? " · " + D.meta.project : "") + (D.meta.sessionFilter ? " · " + D.meta.sessionFilter + (D.meta.sessionFilter > 1 ? " sessions" : " session") + " only" : "");
   layoutBoard(); drawNav(); drawChooser(); drawCrumbs(); drawLegend(); drawFacets();
+  if (showing("sessions")) drawSessions();
   if (showing("tree")) drawTree();
   if (showing("map")) drawMap();
   if (showing("flags")) drawFlags();
@@ -1218,16 +1297,16 @@ function render() {
   if (showing("breakdown")) drawBreakdown();
   drawList();
 }
-function changed() { S.shown = 150; renaming = null; saveHash(); render(); }
+function changed() { S.shown = 150; S.sessionsShown = 60; renaming = null; saveHash(); render(); }
 
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => { if (S.page === b.dataset.page) return; link(b.dataset.page); S.page = b.dataset.page; $("search").value = F().text; S.hover = -1; changed(); standingNotice(); });
 for (const b of document.querySelectorAll(".colour-by button")) b.addEventListener("click", () => { S.colourBy = b.dataset.colour; changed(); });
 for (const b of document.querySelectorAll(".measure button")) b.addEventListener("click", () => { S.measure = b.dataset.measure; changed(); });
 $("meaning").addEventListener("click", searchByMeaning);
-$("search").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey && LIVE && S.page === "asks") { e.preventDefault(); searchByMeaning(); } });
+$("search").addEventListener("keydown", (e) => { if (e.key === "Enter" && LIVE && S.page === "asks" && e.target.value.trim()) { e.preventDefault(); searchByMeaning(); } });
 $("recap-btn").addEventListener("click", () => copyText(D.recap, "Recap of the last 7 days copied as Markdown. Paste it into a note or a standup."));
 let searchTimer = null;
-$("search").addEventListener("input", (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { F().text = e.target.value; changed(); }, 120); });
+$("search").addEventListener("input", (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!PG().text) return; F().text = e.target.value; changed(); }, 120); });
 addEventListener("resize", () => requestAnimationFrame(() => { if (showing("tree")) drawTree(); if (showing("map")) drawMap(); if (showing("day")) drawTimeline(); if (showing("year")) drawYear(); }));
 $("clear-all").addEventListener("click", reset);
 addEventListener("hashchange", () => { if (writingHash) return; loadHash(); applyTheme(); $("search").value = F().text; render(); });

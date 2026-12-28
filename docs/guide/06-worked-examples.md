@@ -8,7 +8,7 @@ a small shop team, 1,495 turns over 91 days.
 |---|---|
 | [What used up my tokens?](#what-used-up-my-tokens) | The tree, with **Measure** on *Tokens* |
 | [Which model did the work?](#which-model-did-the-work) | *Breakdown*, then **Model** |
-| [Where was that session?](#where-was-that-session) | **Search by meaning**, or `driftogram find` |
+| [Where was that session?](#where-was-that-session) | The search box and Enter, or `driftogram find` |
 | [What did I work on this week?](#what-did-i-work-on-this-week) | **Copy recap**, or `driftogram recap` |
 | [What do I keep retyping?](#what-do-i-keep-retyping) | *Effort*, then **Asked again and again** |
 | [Where did Claude struggle?](#where-did-claude-struggle) | The *Actions* page |
@@ -49,8 +49,8 @@ When a turn used more than one model, it counts under the one that spent most of
 You remember what it was about, not what you typed.
 
 1. Type what you remember in the search box, in your own words.
-2. Press **Search by meaning** (or Shift+Enter). The closest turns are listed, best first.
-3. On the turn you wanted, press **Copy resume command** and paste it in a terminal. It is `cd <project> && claude --resume <session id>`.
+2. Press Enter (or **Find by meaning**). The sessions that hold the closest turns are listed, best match first, each with the turn that matched.
+3. On the session you wanted, press **Copy resume command** and paste it in a terminal. It is `cd <project> && claude --resume <session id>`.
 4. Not quite it? Press **Find similar** on the nearest one.
 
 ![The List view after searching by meaning for customers charged twice: thirty turns about webhooks delivered twice.](img/search-by-meaning.webp "Searching for \"customers charged twice\" finds the work on webhooks delivered twice.")
@@ -101,6 +101,7 @@ The recap goes on to list each session with its resume command, then what is wor
 1. Open the **Effort** view on *Prompts*.
 2. Read **Asked again and again**: asks that mean the same, typed three or more times in three or more sessions.
 3. Click a row to see every time you typed it.
+4. Press **Copy a skill request** in the Filters column and paste it into Claude Code in your project. Claude writes the skill from your own asks. From a terminal: `claude "$(driftogram skill "run the tests and fix what fails")"`.
 
 ![The Effort view with the Asked again and again card listing asks repeated across sessions.](img/effort.webp "Asks repeated across sessions, most repeated first.")
 

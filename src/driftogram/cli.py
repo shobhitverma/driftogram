@@ -6,6 +6,7 @@ import argparse
 import dataclasses
 import json
 import os
+import shlex
 import sys
 import time
 import webbrowser
@@ -26,8 +27,8 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="driftogram",
         description="A local picture of what you use Claude Code for: a tree of topics, with what changed flagged.")
-    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore"], help="optional sub-command")
-    p.add_argument("query", nargs="*", help="find: what to look for, in your own words. ignore: how the prompts to leave out start")
+    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill"], help="optional sub-command")
+    p.add_argument("query", nargs="*", help="find, skill: what to look for, in your own words. ignore: how the prompts to leave out start")
     p.add_argument("--version", action="version", version=f"driftogram {__version__}")
     p.add_argument("--no-open", action="store_true", help="print the address instead of opening a browser")
     p.add_argument("--json", action="store_true", help="print topics, counts, flags and examples as JSON")
@@ -174,6 +175,29 @@ def _find(store: Store, query: str, as_json: bool) -> int:
         print(f"            session: {hit['sessionName'] or hit['session'][:8]}" + (f" ({folder})" if folder else ""))
         print(f"            {hit['resume']}")
         print()
+    return 0
+
+
+def _skill(store: Store, query: str) -> int:
+    """Print a request for Claude Code: write a skill from the asks closest in meaning to the query."""
+    from . import search, skill
+
+    if not query.strip():
+        say('Say what you keep asking for: driftogram skill "run the tests and fix what fails"')
+        return 2
+    try:
+        hits = search.by_meaning(store, query, limit=40)
+    except ModelUnavailable as exc:
+        say(str(exc))
+        return 2
+    asks = skill.tidy([r["prompt"] for turn_id, _ in hits for r in store.rows("SELECT prompt FROM turn WHERE id=?", (turn_id,))])
+    if not asks:
+        say("Nothing found. Driftogram searches the turns it still keeps in full.")
+        return 1
+    print(skill.prompt(asks, about=query), end="")
+    say()
+    say(f"That is a request for Claude Code, built from the {len(asks)} asks closest to what you typed.")
+    say("Read it, then hand it over in your project: claude \"$(driftogram skill " + shlex.quote(" ".join(query.split())) + ")\"")
     return 0
 
 
@@ -374,6 +398,9 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "find":
             return _find(store, " ".join(args.query), args.json)
+
+        if args.command == "skill":
+            return _skill(store, " ".join(args.query))
 
         if args.command == "recap":
             from . import recap

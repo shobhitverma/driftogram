@@ -8,7 +8,7 @@ The page fills the window and does not scroll. Everything is one click away.
 
 | Column | What it holds |
 |---|---|
-| **Left: views** | Six ways to look at the same history. **Overview** (the topic tree, the per-day chart and what is interesting), **Over time** (per day, the longer view, the driftogram), **Effort**, **Breakdown** (bar charts), **List** and **Flags**. Views you saved are listed below them. |
+| **Left: views** | Seven ways to look at the same history. **Sessions**, where the page opens: one row for each session, above the topic tree. **Overview** (the topic tree, the per-day chart and what is interesting), **Over time** (per day, the longer view, the driftogram), **Effort**, **Breakdown** (bar charts), **List** and **Flags**. Views you saved are listed below them. |
 | **Middle: panels** | The reports of the view you chose. The **Panels** row above them adds a panel to the view or takes one out: click *List* on the Overview and the list appears beside the charts. **Reset** returns the view to its own panels. A panel that cannot be shown yet is greyed, and hovering it says why. |
 | **Right: filters** | What is filtered now, how many items match, the topics, and a short list for each thing you can filter by. Clicking a chart in the middle changes this column, and clicking here changes the charts. |
 
@@ -172,16 +172,43 @@ legend shows each topic's tokens and share, the per-day chart, the longer view a
 driftogram stack tokens, and a dot's size follows its tokens. Use it to answer "what subject
 used up my allowance", which a per-day or per-session cost tool cannot.
 
+## Sessions
+
+The page opens on the **Sessions** view: one row for each session, most recent first, with
+the topic tree under it.
+
+| On a row | It means |
+|---|---|
+| The coloured strip | The topics the session was about, in their share of its turns |
+| The name | The title Claude Code gave the session, your own name for it, or its first prompt |
+| The line under it | When it last ran, how many turns, tokens, its main topics, how many times it was compacted, and failed actions |
+| **Copy resume command** | `cd <project> && claude --resume <session id>`, ready to paste in a terminal |
+
+**Most recent**, **Most tokens** and **Most turns** change the order. Click a row to see that
+session's turns in the list below; click it again to let go. A click on a topic in the tree
+narrows the rows to the sessions that touched it, and the count then reads "2 turns of 23".
+
 ## Finding a session again
 
 ![The List view after a search by meaning for customers charged twice. Thirty turns about webhooks delivered twice are listed, each with Copy resume command and Find similar buttons.](img/search-by-meaning.webp "Search by meaning for \"customers charged twice\". None of these turns contains those words.")
 
-- **Search text** matches exact words in prompts.
-- **Search by meaning** (the button beside it, or Shift+Enter) finds turns that mean the same
-  in other words: "people bounced back after signing in" finds the login-redirect work. It
-  runs on this computer with the same model that placed the dots, takes a moment, and lists
-  the closest turns first, in the *List* view.
+- **Typing in the search box** narrows the page at once to prompts that contain those words.
+- **Enter, or Find by meaning**, finds the work that means the same in other words: "people
+  bounced back after signing in" finds the login-redirect work. It runs on this computer with
+  the same model that placed the dots and takes a moment. The answer is the sessions that
+  hold the closest turns, best match first, each showing the turn that matched, with the
+  turns themselves listed below.
 - **Find similar**, on any turn in the list, shows the turns most like it in any session.
+
+### A skill from what you found
+
+Whenever turns are selected (a search, a row of *Asked again and again*, a topic), the Filters
+column has **Copy a skill request**. It copies a request for Claude Code that lists up to
+twelve of the selected asks and tells Claude to write a skill from them, or a slash command or
+a line in `CLAUDE.md` if that fits better. Paste it into Claude Code in your project.
+Driftogram writes nothing itself and sends nothing anywhere: the request holds your own
+prompts, and it goes only where you paste it. `driftogram skill "what you keep asking"` prints
+the same request in a terminal.
 - **Copy resume command**, on any turn or action in the list, copies
   `cd <project> && claude --resume <session id>`. Paste it in a terminal to carry on there.
 - From a terminal: `driftogram find "what you remember"`.
