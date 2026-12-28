@@ -59,6 +59,7 @@ Both stay on your computer. Nothing is uploaded, and there is no account.
 | When | What is sent | To |
 |---|---|---|
 | First run only | A request to download the embedding model | Hugging Face |
+| Only when you run `driftogram prices --update` | A request to download a public price list. Nothing from your history is in it. | GitHub |
 | When topics are found or refitted, unless you ran with `--names keywords` | Each topic's keywords and three example turns, each cut to 200 characters and passed through the secret filter | Claude, through your Claude Code login |
 | When you click *Name this selection with Claude* | That selection's distinctive words and three example turns | Claude, the same way |
 

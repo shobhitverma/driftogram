@@ -47,7 +47,7 @@ share of what is selected. A topic with room to spare shows its sub-topics insid
 | Filter to one sub-topic | Click it, inside a topic or after opening one |
 | Go back | Click **All topics** above the tiles |
 | Select several topics | Shift-click each one |
-| Size by tokens instead of turns | Switch **Measure** to *Tokens* (*Prompts* only) |
+| Size by tokens or cost instead of turns | Switch **Measure** to *Tokens* or *Cost* (*Prompts* only) |
 
 ![The topic tree with the pointer on the Request ids tile inside API endpoints. A tooltip lists its turns, tokens, tokens per turn, model, sessions, failed actions, flagged turns and keywords.](img/tree-tile-figures.webp "Pointing at a tile shows its figures.")
 
@@ -164,7 +164,7 @@ one has a name.
 The list shows the ten most recent sessions. To reach an older one, use the search box, a
 date range, or `--session`.
 
-## Turns or tokens
+## Turns, tokens or cost
 
 The **Measure** switch at the top of *Prompts* changes what everything counts. On **Turns**,
 a topic's size is how many times you asked. On **Tokens**, it is what those turns cost: the
@@ -293,9 +293,17 @@ the *Flagged* filter works as before.
 These are observations, not alarms. By design about 5% of turns are "expensive" once you
 have 100 of them.
 
-**Tokens per turn** counts input, output and newly cached tokens, plus the tokens of any
-subagents. Tokens read back from the cache are left out, because they would swamp
-everything else.
+**Tokens** counts input, output and newly cached tokens, plus what the turn's subagents
+used, read from the subagents' own records. Tokens read back from the cache are left out,
+because they would swamp everything else.
+
+**Cost** is an estimate in dollars. Each kind of token (input, output, cache written, cache
+read) is priced for the model that used it, at Anthropic's list prices, so cache reads count
+for little each and output for a lot. It is the better measure for "what did this cost me",
+and it is not a bill: a subscription is not charged per token. A model the price table does
+not know is left out and named at the foot of the page. The longer view keeps tokens only,
+so it shows tokens under either measure. See `driftogram prices` in
+[Commands and settings](03-commands-and-settings.md).
 
 ## Saving a view
 

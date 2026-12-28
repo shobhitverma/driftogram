@@ -155,8 +155,9 @@ things that can leave your computer.
 | Group | The same as a topic, for actions: a kind of work |
 | Fit, refit | Finding the topics, and finding them again |
 | Unusual | Far from its topic's centre, or new and fitting no topic yet |
-| Measure | What sizes are counted in: turns or tokens |
+| Measure | What sizes are counted in: turns, tokens or estimated cost |
 | Tokens | Input, output and newly cached tokens of a turn, plus its subagents'. Tokens read back from the cache are left out. |
+| Cost | An estimate in dollars: every kind of token a turn used, cache reads included, at the list price of the model that used it |
 | View | One of the six arrangements of panels in the left column |
 | Panel | One report in the middle of the page: the tree, a chart, the list |
 | The driftogram | The grid of topics by day that the tool is named after |

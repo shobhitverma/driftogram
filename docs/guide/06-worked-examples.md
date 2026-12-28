@@ -22,6 +22,7 @@ a small shop team, 1,495 turns over 91 days.
 2. Read the tree. A tile's area is now what that topic cost.
 3. Point at a tile. **Tokens per turn** says how it compares with your average: `2.1× the average` is a topic where each ask is expensive.
 4. Click the tile to open it and see which sub-topic the tokens went to.
+5. Switch **Measure** to *Cost* for an estimate in dollars at list prices. It weighs output more and cache reads less than a plain token count, so the order of topics can change.
 
 ![The topic tree sized by tokens. Database migrations and Docs and write-ups are the two largest tiles.](img/tree-by-tokens.webp "The example history by tokens. By turns, Storefront UI is the largest topic; by tokens it is third.")
 

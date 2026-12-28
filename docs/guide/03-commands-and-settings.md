@@ -11,6 +11,7 @@
 | `driftogram --project PATH` | Show one project only (a folder you ran Claude Code in) |
 | `driftogram find "what you remember"` | Find a past session by meaning, not exact words. Prints the best turn from each of the closest sessions, with the command that resumes it (`cd … && claude --resume …`). Add `--json` for machine-readable output. |
 | `driftogram skill "what you keep asking"` | Print a request for Claude Code: write a skill from your asks closest in meaning to those words. Read it, then hand it over with `claude "$(driftogram skill "…")"`. Driftogram itself uses no language model for this. |
+| `driftogram prices` | Show the price table behind the Cost measure: its date, its source, and any model in your history it has no price for. `driftogram prices --update` fetches the current list and keeps it in Driftogram's folder; nothing about you is sent. Driftogram tells you when the table is more than 90 days old or a model is missing. |
 | `driftogram recap` | Print a Markdown recap of the last 7 days: topics with turns and tokens, sessions with resume commands, and what is worth a look. `--days 14` changes the span, `-o week.md` writes a file. No language model is used. |
 | `driftogram --session "name"` | Show one session only. Give part of its name, or the start of its id. If several sessions match a name, all of them are shown. If none match, the most recent sessions are listed with their ids. |
 
