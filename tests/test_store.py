@@ -198,3 +198,24 @@ def test_upgrade_drops_prompts_taken_back_before_a_reply_and_reads_again(transcr
     ids = {r["id"] for r in store.db.execute("SELECT id FROM turn")}
     assert "taken-back" not in ids and {"never-answered", first, second} <= ids
     assert store.get("schema_version") == "9" and store.count("source_file") == 0
+
+
+def test_usage_is_stored_by_model_and_a_fuller_reading_replaces_a_thinner_one(transcript):
+    t = transcript()
+    t.prompt("refactor the importer")
+    t.add({"type": "assistant", "message": {"id": "m1", "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                                            "usage": {"input_tokens": 10, "output_tokens": 1, "cache_read_input_tokens": 400},
+                                            "content": [{"type": "text", "text": "Done."}]}})
+    store = Store()
+    store.add_turns(read_file(t.write())[0])
+    assert store.rows("SELECT tokens FROM turn")[0]["tokens"] == 11
+    t.add({"type": "assistant", "message": {"id": "m1", "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                                            "usage": {"input_tokens": 10, "output_tokens": 600, "cache_read_input_tokens": 400},
+                                            "content": [{"type": "text", "text": "Done."}]}})
+    store.add_turns(read_file(t.write())[0])
+    row = store.rows("SELECT tokens, tokens_cached FROM turn")[0]
+    assert (row["tokens"], row["tokens_cached"]) == (610, 400)
+    usage = [tuple(r) for r in store.rows("SELECT model, source, input, output, cache_write, cache_write_1h, cache_read FROM turn_usage")]
+    assert usage == [("claude-opus-5-5", "turn", 10, 600, 0, 0, 400)]
+    store.forget(everything=True)
+    assert store.count("turn_usage") == 0

@@ -54,6 +54,9 @@ CREATE TABLE IF NOT EXISTS saved_view (
   id INTEGER PRIMARY KEY AUTOINCREMENT, page TEXT, name TEXT, filters TEXT, keywords TEXT,
   created_at REAL, name_source TEXT);
 CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY, title TEXT, title_source TEXT);
+CREATE TABLE IF NOT EXISTS turn_usage (
+  turn_id TEXT, model TEXT, source TEXT, input INTEGER, output INTEGER, cache_write INTEGER,
+  cache_write_1h INTEGER, cache_read INTEGER, PRIMARY KEY (turn_id, model, source));
 CREATE TABLE IF NOT EXISTS history_day (
   day TEXT, project TEXT, dim TEXT, key TEXT, turns INTEGER DEFAULT 0, actions INTEGER DEFAULT 0,
   failed INTEGER DEFAULT 0, tokens INTEGER DEFAULT 0, PRIMARY KEY (day, project, dim, key));
@@ -102,6 +105,11 @@ def _lock_is_stale(lock: Path) -> bool:
     except (PermissionError, OSError):
         return False  # it exists but belongs to someone else, or the platform cannot tell
     return False
+
+
+def _subagent_tokens(t: Turn) -> int:
+    """What the turn's subagents used. A run with no usage recorded counts what its result gave."""
+    return t.subagent_tokens or sum(a.tokens for a in t.actions if a.kind == "subagent")
 
 
 class Store:
@@ -224,8 +232,16 @@ class Store:
                  t.duration_ms, t.kind, int(t.truncated), t.model or None),
             )
             if not cur.rowcount:
-                if t.model:  # stored before models were kept: fill it in, change nothing else
+                if t.model:  # stored before models were kept: fill it in
                     self.db.execute("UPDATE turn SET model=? WHERE id=? AND model IS NULL", (t.model, t.id))
+                # The transcript now says more than was stored (read while the reply was still
+                # arriving, or by a version that counted less): take the fuller figures.
+                had = self.db.execute("SELECT tokens FROM turn WHERE id=?", (t.id,)).fetchone()
+                known = self.db.execute("SELECT 1 FROM turn_usage WHERE turn_id=? LIMIT 1", (t.id,)).fetchone()
+                if t.tokens > (had["tokens"] or 0) or (t.tokens == (had["tokens"] or 0) and not known):
+                    self.db.execute("UPDATE turn SET tokens=?, tokens_cached=? WHERE id=?", (t.tokens, t.tokens_cached, t.id))
+                    self.db.execute("UPDATE turn_facts SET subagent_tokens=? WHERE turn_id=?", (_subagent_tokens(t), t.id))
+                    self._set_usage(t)
                 for a in t.actions:
                     if a.model:
                         self.db.execute("UPDATE action SET model=? WHERE id=? AND model IS NULL", (a.model, a.id))
@@ -238,11 +254,18 @@ class Store:
                 "INSERT OR REPLACE INTO turn_facts VALUES (?,?,?,?,?,?,?,?)",
                 (t.id, json.dumps(tools), len([a for a in t.actions if a.kind != "compaction"]),
                  sum(1 for a in t.actions if not a.ok), len(files), len(subagents),
-                 sum(a.tokens for a in subagents), int(t.compacted)),
+                 _subagent_tokens(t), int(t.compacted)),
             )
+            self._set_usage(t)
             self.add_actions(t.actions)
         self.db.commit()
         return added
+
+    def _set_usage(self, t: Turn) -> None:
+        self.db.execute("DELETE FROM turn_usage WHERE turn_id=?", (t.id,))
+        for source, usage in (("turn", t.usage), ("subagent", t.sub_usage)):
+            for name, row in usage.items():
+                self.db.execute("INSERT OR REPLACE INTO turn_usage VALUES (?,?,?,?,?,?,?,?)", (t.id, name, source, *row))
 
     def set_titles(self, titles: dict[str, tuple[str, str]]) -> None:
         """Record session titles. A title the user chose is never replaced by a generated one."""
@@ -352,7 +375,7 @@ class Store:
         """Delete stored history. Returns the number of turns removed."""
         if everything:
             n = self.count("turn")
-            for table in ("turn", "turn_facts", "action", "embedding", "topic_model", "topic",
+            for table in ("turn", "turn_facts", "turn_usage", "action", "embedding", "topic_model", "topic",
                           "assignment", "topic_day", "saved_view", "source_file", "session", "history_day",
                           "auto_turn", "auto_rule"):
                 self.db.execute(f"DELETE FROM {table}")
@@ -401,9 +424,12 @@ class Store:
             chunk = ids[i : i + 500]
             marks = ",".join("?" * len(chunk))
             self.db.execute(f"DELETE FROM turn_facts WHERE turn_id IN ({marks})", chunk)
+            self.db.execute(f"DELETE FROM turn_usage WHERE turn_id IN ({marks})", chunk)
             self.db.execute(f"DELETE FROM embedding WHERE key IN ({marks})", chunk)
             self.db.execute(f"DELETE FROM assignment WHERE item_id IN ({marks})", chunk)
         self.db.execute("DELETE FROM turn_facts WHERE turn_id NOT IN (SELECT id FROM turn)"
+                        " AND turn_id NOT IN (SELECT id FROM auto_turn)")
+        self.db.execute("DELETE FROM turn_usage WHERE turn_id NOT IN (SELECT id FROM turn)"
                         " AND turn_id NOT IN (SELECT id FROM auto_turn)")
         self.db.execute("DELETE FROM embedding WHERE length(key)=40 AND key NOT IN (SELECT text_hash FROM action)")
         self.db.execute("DELETE FROM assignment WHERE item_id NOT IN (SELECT id FROM turn) AND item_id NOT IN (SELECT text_hash FROM action)")
