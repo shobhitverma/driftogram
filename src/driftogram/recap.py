@@ -63,6 +63,9 @@ def markdown(data: dict[str, Any], prompts: list[str] | None = None, days: int =
         line += f", {len(acts):,} actions ({failed / len(acts):.0%} failed)"
     if tokens(cur):
         line += f", {short(tokens(cur))} tokens"
+    spent = sum((a.get("cost") or [0] * a["n"])[i] for i in cur)
+    if spent >= 0.005:
+        line += f" (about ${spent:,.2f} at list prices)"
     out.append(line + ".")
     if old:
         out.append(f"The {days} days before: {len(old):,} turns" + (f", {short(tokens(old))} tokens" if tokens(old) else "") + ".")

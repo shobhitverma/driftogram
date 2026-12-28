@@ -27,7 +27,7 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="driftogram",
         description="A local picture of what you use Claude Code for: a tree of topics, with what changed flagged.")
-    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill"], help="optional sub-command")
+    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices"], help="optional sub-command")
     p.add_argument("query", nargs="*", help="find, skill: what to look for, in your own words. ignore: how the prompts to leave out start")
     p.add_argument("--version", action="version", version=f"driftogram {__version__}")
     p.add_argument("--no-open", action="store_true", help="print the address instead of opening a browser")
@@ -50,6 +50,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--before", metavar="DATE", help="forget: everything before this date (YYYY-MM-DD)")
     p.add_argument("--all", action="store_true", help="forget: everything")
     p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    p.add_argument("--update", action="store_true",
+                   help="prices: fetch the current price list (the only thing this command sends is the request for it)")
     p.add_argument("--list", action="store_true", help="ignore: show the automatic prompts that are left out, and why")
     p.add_argument("--mine", type=int, metavar="NUMBER", help="ignore: you typed these; put them back (number from --list)")
     return p
@@ -130,7 +132,7 @@ def _first_run_notes(store: Store) -> None:
 
 def _json_summary(data: dict) -> dict:
     out: dict = {"meta": {k: data["meta"][k] for k in ("version", "generated", "spanDays", "naming")},
-                 "sessions": data["meta"]["sessions"]}
+                 "sessions": data["meta"]["sessions"], "prices": data["meta"]["prices"]}
     for page in ("asks", "actions"):
         p = data[page]
         topics = []
@@ -175,6 +177,53 @@ def _find(store: Store, query: str, as_json: bool) -> int:
         print(f"            session: {hit['sessionName'] or hit['session'][:8]}" + (f" ({folder})" if folder else ""))
         print(f"            {hit['resume']}")
         print()
+    return 0
+
+
+def _unpriced(store: Store) -> list[str]:
+    """Models in the stored history that the price table does not know."""
+    from . import prices
+
+    table = prices.table()
+    seen = [r["model"] for r in store.rows("SELECT DISTINCT model FROM turn_usage WHERE model != ''")]
+    return sorted(m for m in seen if prices.rate(m, table) is None)
+
+
+def _price_note(store: Store) -> None:
+    """One line when the estimate may be off: an old table, or models it does not know."""
+    from . import prices
+
+    age = prices.age_days(prices.table())
+    missing = _unpriced(store)
+    if missing:
+        say(f"No price for {', '.join(missing[:3])}{' and others' if len(missing) > 3 else ''}; "
+            "the cost estimate leaves these out. Newer prices: driftogram prices --update")
+    elif age is not None and age > prices.STALE_DAYS:
+        say(f"The price table is {age} days old. Newer prices: driftogram prices --update")
+
+
+def _prices(store: Store, update: bool) -> int:
+    from . import prices
+
+    if update:
+        try:
+            count = prices.update()
+        except (OSError, ValueError) as error:
+            print(f"Could not fetch the price list ({error}). The table in use is unchanged.")
+            return 1
+        print(f"Saved prices for {count} model{'s' if count != 1 else ''} to {prices.saved_path()}.")
+    table = prices.table()
+    age = prices.age_days(table)
+    print(f"Prices for {len(table['per_token'])} models, dated {table.get('fetched')}"
+        + (f" ({age} days ago)" if age else "") + ".")
+    print(f"Source: {table.get('source')}")
+    print("They are Anthropic's list prices per token. The cost shown is an estimate at those prices,")
+    print("not a bill: a subscription is not charged per token.")
+    missing = _unpriced(store)
+    if missing:
+        print(f"Models in your history without a price: {', '.join(missing)}. Their tokens are left out of the estimate.")
+    if not update:
+        print("Fetch the current list with: driftogram prices --update")
     return 0
 
 
@@ -300,6 +349,8 @@ def main(argv: list[str] | None = None) -> int:
             return _forget(store, args)
         if args.command == "ignore":
             return _ignore(store, args)
+        if args.command == "prices":
+            return _prices(store, args.update)
         for flag, value in (("keep", args.keep), ("history", args.history)):
             if value:
                 if value != "forever" and not value.isdigit():
@@ -430,6 +481,7 @@ def main(argv: list[str] | None = None) -> int:
         say(f"{stats['topics']} topics." if stats["topics"] else
             f"Topics need {LIMITS.min_turns_for_topics} turns; you have {stats['turns']}. The page shows what there is.")
         say(f"{stats['flags']} items flagged as interesting.")
+        _price_note(store)
         session.progress.finish()
         return _wait(session)
     finally:

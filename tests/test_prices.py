@@ -43,3 +43,59 @@ def test_a_newer_table_in_the_home_folder_wins_and_update_writes_one(isolated, m
     count = prices.update(today="2098-06-01")
     assert count == 1 and prices.table()["per_token"] == {"claude-new-1": [1e-06, 5e-06, 1.25e-06, 2e-06, 1e-07]}
     assert prices.table()["fetched"] == "2098-06-01"
+
+
+def test_the_page_data_carries_an_estimated_cost_per_turn(transcript):
+    from driftogram import build, pipeline
+    from driftogram.store import Store
+    t = transcript()
+    t.prompt("write the migration for the orders table")
+    t.add({"type": "assistant", "message": {"id": "m1", "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                                            "usage": {"input_tokens": 1000, "output_tokens": 500, "cache_read_input_tokens": 100000},
+                                            "content": [{"type": "text", "text": "Written."}]}})
+    t.prompt("now ask the local model to review it")
+    t.add({"type": "assistant", "message": {"id": "m2", "model": "qwen-coder", "stop_reason": "end_turn",
+                                            "usage": {"input_tokens": 10, "output_tokens": 10},
+                                            "content": [{"type": "text", "text": "Reviewed."}]}})
+    t.write()
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    data = build.build(store)
+    per = prices.rate("claude-opus-5-5")
+    assert data["asks"]["cost"] == [round(1000 * per[0] + 500 * per[1] + 100000 * per[4], 4), 0]
+    assert data["meta"]["prices"]["fetched"] == prices.table()["fetched"]
+    assert data["meta"]["prices"]["unpriced"] == ["qwen-coder"] and data["meta"]["prices"]["unpricedTurns"] == 1
+    assert data["meta"]["sessions"][0]["cost"] == data["asks"]["cost"][0]
+
+
+def test_prices_command_shows_the_table_and_updates_it(isolated, monkeypatch, capsys):
+    from driftogram import cli
+    assert cli.main(["prices"]) == 0
+    out = capsys.readouterr().out
+    assert prices.table()["fetched"] in out and "driftogram prices --update" in out
+    published = {"claude-new-1": {"litellm_provider": "anthropic", "mode": "chat", "input_cost_per_token": 1e-06, "output_cost_per_token": 5e-06}}
+    monkeypatch.setattr(prices, "_download", lambda url: json.dumps(published).encode())
+    assert cli.main(["prices", "--update"]) == 0
+    assert "1 model" in capsys.readouterr().out and prices.saved_path().exists()
+
+    def offline(url):
+        raise OSError("no network")
+    monkeypatch.setattr(prices, "_download", offline)
+    assert cli.main(["prices", "--update"]) == 1
+    assert "could not" in capsys.readouterr().out.lower()
+
+
+def test_recap_gives_the_estimate(transcript):
+    from driftogram import build, pipeline, recap
+    from driftogram.store import Store
+    t = transcript()
+    t.prompt("write the migration for the orders table")
+    t.add({"type": "assistant", "message": {"id": "m1", "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                                            "usage": {"input_tokens": 100000, "output_tokens": 50000},
+                                            "content": [{"type": "text", "text": "Written."}]}})
+    t.write()
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    text = recap.markdown(build.build(store, text="inline"))
+    per = prices.rate("claude-opus-5-5")
+    assert f"about ${100000 * per[0] + 50000 * per[1]:.2f} at list prices" in text

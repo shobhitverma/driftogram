@@ -13,6 +13,7 @@ import numpy as np
 
 from . import __version__, history, recap, skill
 from . import flags as flagrules
+from . import prices as pricing
 from .config import LIMITS
 from .pipeline import EMBEDDED_ACTION_KINDS
 from .store import Store
@@ -185,6 +186,20 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
 
     ts = np.array([r["ts"] for r in rows], dtype=float)
     tokens = np.array([(r["tokens"] or 0) + (r["subagent_tokens"] or 0) for r in rows], dtype=float)
+    # An estimate in dollars at list prices: what each turn and its subagents used, by model
+    # and kind of token, times the price table. A model without a price adds nothing and is named.
+    price_table = pricing.table()
+    used: dict[str, list[tuple[str, list[int]]]] = {}
+    for u in store.rows("SELECT turn_id, model, input, output, cache_write, cache_write_1h, cache_read FROM turn_usage"):
+        used.setdefault(u["turn_id"], []).append((u["model"] or "", [u["input"] or 0, u["output"] or 0, u["cache_write"] or 0,
+                                                                      u["cache_write_1h"] or 0, u["cache_read"] or 0]))
+    cost = np.zeros(n, dtype=float)
+    unpriced: set[str] = set()
+    unpriced_turns = 0
+    for i, r in enumerate(rows):
+        cost[i], missing = pricing.cost(used.get(r["id"], ()), price_table)
+        unpriced |= missing
+        unpriced_turns += bool(missing)
     n_failed = np.array([r["n_failed"] or 0 for r in rows], dtype=int)
     compacted = np.array([r["compacted"] or 0 for r in rows], dtype=int)
     radius = {t: info["radius"] for t, info in topics.items()}
@@ -217,6 +232,7 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
         "ts": [int(v) for v in ts], "project": project_idx,
         "session": [session_index.get(r["session"], -1) for r in rows],
         "tokens": [int(v) for v in tokens], "flags": ask_bits.tolist(),
+        "cost": [round(float(v), 4) if v else 0 for v in cost],
         "short": [int(k == "short") for k in kinds],
         "nActions": [r["n_actions"] or 0 for r in rows], "nFailed": n_failed.tolist(),
         "nFiles": [r["files_touched"] or 0 for r in rows], "nSub": [r["n_subagents"] or 0 for r in rows],
@@ -230,13 +246,16 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
     }
     # What each session cost and what it was about, for the Sessions view and for --json.
     spent: dict[str, int] = {}
+    paid: dict[str, float] = {}
     about: dict[str, Counter[int]] = {}
     for i, r in enumerate(rows):
         spent[r["session"]] = spent.get(r["session"], 0) + int(tokens[i])
+        paid[r["session"]] = paid.get(r["session"], 0.0) + float(cost[i])
         if topic[i] >= 0:
             about.setdefault(r["session"], Counter())[int(topic[i])] += 1
     for entry in all_sessions:
         entry["tokens"] = spent.get(entry["id"], 0)
+        entry["cost"] = round(paid.get(entry["id"], 0.0), 4)
         entry["topics"] = [topics[t]["name"] for t, _ in about.get(entry["id"], Counter()).most_common(3) if t in topics]
     if mode == "inline":
         asks["text"] = [r["prompt"][:limit] for r in rows]
@@ -323,6 +342,8 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
             # Full paths are for the "resume" command. They are left out with the text.
             "projectPaths": projects if mode != "none" else [],
             "sessions": all_sessions, "sessionFilter": len(only_sessions),
+            "prices": {"fetched": str(price_table.get("fetched") or ""), "ageDays": pricing.age_days(price_table, now),
+                       "unpriced": sorted(unpriced), "unpricedTurns": int(unpriced_turns)},
             "skillPrompt": skill.TEMPLATE, "skillAsks": skill.MAX_ASKS, "skillChars": skill.ASK_CHARS,
             "tzOffsetMinutes": int(-time.timezone // 60) if not time.localtime(now).tm_isdst else int(-time.altzone // 60),
         },
