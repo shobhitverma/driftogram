@@ -110,7 +110,7 @@ The **Insights** view on the page shows what was noted:
   tests, tooling). Point at a row for examples.
 - **Left unfinished** and **Decided**, from the last 30 days.
 
-![The Insights view: an alert card for Tests weakened with the line that shows it, six sessions under Said done, was not, how sessions ended with what each kind cost, where it went wrong by kind of trouble, and what was left unfinished.](img/insights.webp "The Insights view on the example history, read by a model on this computer.")
+![The Insights view: an alert card for Tests weakened with the line that shows it, six sessions under Said done, was not, three things to tell Claude once with how many sessions each was said in, how sessions ended with what each kind cost, and where it went wrong by kind of trouble.](img/insights.webp "The Insights view on the example history, read by a model on this computer.")
 
 Click any row to see the sessions behind it. On the **Sessions** view, a session that has
 been read shows its one-line summary. When an alert-level monitor has said yes, the

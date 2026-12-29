@@ -39,7 +39,7 @@ Every card leads to the view that holds the detail.
 
 ![Highlights: the search box with four things to try, four prompts typed again and again with how often, and cards for where the money went and what changed.](img/highlights.webp "Highlights, where the page opens.")
 
-![Further down Highlights: the monitors that said yes, each with the line that shows it, what was left unfinished, and a box to ask a question of the whole history.](img/highlights-model.webp "The cards that come from a local AI model, once one has read your sessions.")
+![Further down Highlights: the monitors that said yes, each with the line that shows it, three things said in more than one session with a Copy for CLAUDE.md button, what was left unfinished, and a box to ask a question of the whole history.](img/highlights-model.webp "The cards that come from a local AI model, once one has read your sessions.")
 
 Press **/** anywhere to go to the search.
 
