@@ -1046,7 +1046,7 @@ function drawInsights() {
   }
   if ((NOTED.instructions || []).length) {
     const top = NOTED.instructions[0].sessions.length;
-    cards.push(h("section", { class: "panel hist" }, h("h2", {}, "What to tell Claude once", h("span", { class: "sub" }, "said in more than one session")),
+    cards.push(h("section", { class: "panel hist wide told" }, h("h2", {}, "What to tell Claude once", h("span", { class: "sub" }, "said in more than one session")),
       NOTED.instructions.map((g) => row(g.text, g.sessions.length / top, count(g.sessions.length), g.text, () => pick(g.sessions, "told Claude: " + g.text.slice(0, 30)))),
       h("p", { class: "hint" }, "A line in CLAUDE.md would save saying these again. ",
         h("button", { class: "small", onclick: () => copyText(NOTED.instructions.map((g) => "- " + g.text).join("\n"), "Copied as a list. Paste it into CLAUDE.md in your project.") }, "Copy for CLAUDE.md"))));

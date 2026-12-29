@@ -327,6 +327,7 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
 
 /* Insights: what a local AI model noted. A wide card spans the row; a line is a note and where it came from. */
 .hists .wide { grid-column: 1 / -1; }
+.hist.told .hrow { grid-template-columns: minmax(0, 1fr) 140px 84px; }
 .panel.alert { box-shadow: inset 3px 0 0 var(--critical); }
 .nrow { display: flex; gap: 14px; align-items: baseline; justify-content: space-between; width: 100%; padding: 6px 4px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .nrow:hover { background: rgba(127, 127, 160, .08); }

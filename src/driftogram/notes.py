@@ -282,7 +282,8 @@ def check_session(settings: ai.Settings, blocks: list[str], monitors: list[Monit
             entry = found.get(str(k))
             if isinstance(entry, dict) and str(entry.get("answer") or "").strip().lower().startswith("y") and m.key not in hits:
                 turn = entry.get("turn")
-                hits[m.key] = (" ".join(str(entry.get("evidence") or "").split())[:240],
+                # The quoted line, without the record's own "USER:" label in front of it.
+                hits[m.key] = (re.sub(r"^(?:Turn \d+: *)?USER: *", "", " ".join(str(entry.get("evidence") or "").split()))[:240],
                                int(turn) if isinstance(turn, int) and not isinstance(turn, bool) and turn > 0 else 0)
     return hits
 
