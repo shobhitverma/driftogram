@@ -75,6 +75,21 @@ off. Use `--project` to look at one project, where search works.
 - Check the tier it chose, printed at the start. `--tier high` works harder if you have the memory.
 - A **refit** on a long history takes tens of seconds.
 
+## The local AI model
+
+These apply only if you use [insights from a local AI model](08-insights-from-a-local-model.md).
+
+| What you see | What it means, and what to do |
+|---|---|
+| *could not reach http://…* | No model server is answering at that address. Start it (Ollama, LM Studio, llama.cpp's server), or choose another on the **Insights** view. |
+| *a GGUF file needs llama.cpp's server* | You chose a model file, and `llama-server` is not installed. Install llama.cpp, or choose a running server. |
+| *llama-server stopped while loading the model* | llama.cpp could not load the file: often too little memory, or a file it does not support. The rest of its message is in `~/.driftogram/llama-server.log`. |
+| *the model did not finish loading in 180 seconds* | A very large file on a slow disk. Run it again once it is in the disk cache, or choose a smaller model. |
+| *the model is not answering in the form asked* | Three sessions in a row gave nothing usable, so the run stopped. The model is too small for the task, or trained for something else. A general model of a few billion parameters or more usually works. |
+| *… is not on this computer or your local network* | The address is elsewhere, and your prompts would be sent there. If that is what you want, choose it in a terminal with `--remote`. |
+| The first question on the page takes a minute | A model file is being loaded. The page keeps it loaded for five minutes after, so the next question is quick. |
+| A session shows as not read again | It has grown since it was read, or you added or reworded a monitor. **Read them now** reads only those. |
+
 ## Starting again
 
 ```
@@ -91,6 +106,9 @@ After `forget --all`, only what Claude Code still has on disk (30 days by defaul
 | Driftogram's data | `~/.driftogram/driftogram.db` |
 | Embedding model | `~/.driftogram/models/` |
 | When the plugin last ran | `~/.driftogram/last-hook` |
+| The local AI model you chose | `~/.driftogram/ai.toml` |
+| Your monitors' questions | `~/.driftogram/monitors.toml` |
+| What a model file's server printed | `~/.driftogram/llama-server.log` |
 | Claude Code's session files | `~/.claude/projects/` |
 
 ## Known limits
