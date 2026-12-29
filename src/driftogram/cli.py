@@ -27,8 +27,8 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="driftogram",
         description="A local picture of what you use Claude Code for: a tree of topics, with what changed flagged.")
-    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze"], help="optional sub-command")
-    p.add_argument("query", nargs="*", help="find, skill: what to look for, in your own words. ignore: how the prompts to leave out start")
+    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze", "ask"], help="optional sub-command")
+    p.add_argument("query", nargs="*", help="find, skill: what to look for, in your own words. ask: a question about your history. ignore: how the prompts to leave out start")
     p.add_argument("--version", action="version", version=f"driftogram {__version__}")
     p.add_argument("--no-open", action="store_true", help="print the address instead of opening a browser")
     p.add_argument("--json", action="store_true", help="print topics, counts, flags and examples as JSON")
@@ -374,6 +374,43 @@ def _analyse(store: Store, args) -> int:
     return 3 if args.check and alerts else 0
 
 
+def _ask(store: Store, question: str) -> int:
+    """Answer a question about the whole history, from the local model's notes on each session."""
+    from . import ai, notes
+    from .search import resume_command
+
+    if not question.strip():
+        say('Ask something: driftogram ask "what keeps going wrong with the deploys?"')
+        return 2
+    chosen = ai.load()
+    if chosen is None:
+        print("No AI model is set. Choose one first: driftogram ai")
+        return 1
+    if not store.db.execute("SELECT 1 FROM session_note LIMIT 1").fetchone():
+        print("No session has been read yet. Read them first: driftogram analyse")
+        return 1
+    try:
+        with ai.ready(chosen) as live:
+            found = notes.answer(store, live, question)
+    except ai.AIError as error:
+        say(f"Could not ask: {error}")
+        return 1
+    print(found.text or "The model gave no answer.")
+    if found.sessions:
+        print()
+        print("From these sessions:")
+        for session in found.sessions:
+            row = store.rows("SELECT n.note, MAX(t.ts) AS last, MAX(t.project) AS project FROM session_note n JOIN turn t ON t.session = n.session"
+                             " WHERE n.session=? GROUP BY n.session", (session,))[0]
+            print(f"  {time.strftime('%Y-%m-%d', time.localtime(row['last']))}  {json.loads(row['note'])['summary'][:110]}")
+            print(f"              {resume_command(row['project'] or '', session)}")
+    waiting = len(notes.waiting(store, notes.load_monitors()))
+    print()
+    print(f"Answered by {chosen.label} from its notes on {found.read:,} sessions"
+          + (f"; {waiting:,} more are not read yet (driftogram analyse)." if waiting else ".") + " A model's reading, not a count.")
+    return 0
+
+
 def _skill(store: Store, query: str) -> int:
     """Print a request for Claude Code: write a skill from the asks closest in meaning to the query."""
     from . import search, skill
@@ -502,6 +539,8 @@ def main(argv: list[str] | None = None) -> int:
             return _ai(args)
         if args.command in ("analyse", "analyze"):
             return _analyse(store, args)
+        if args.command == "ask":
+            return _ask(store, " ".join(args.query))
         for flag, value in (("keep", args.keep), ("history", args.history)):
             if value:
                 if value != "forever" and not value.isdigit():

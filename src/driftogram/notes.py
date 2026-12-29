@@ -67,6 +67,28 @@ Reply with this JSON object, one entry for each question number:
 {text}
 </session>"""
 
+_ANSWER_SYSTEM = (
+    "You answer a developer's question about their own history of sessions with an AI coding assistant, from notes on those sessions. "
+    "Use only the notes. Reply with one JSON object and nothing else."
+)
+_ANSWER_ASK = """Question: {question}
+
+Each line between <notes> tags is a note on one session. It starts with the session's number in square brackets and its date.
+
+Reply with this JSON object:
+{{"answer": "the answer, in a few plain sentences; if the notes do not say, say so", "sessions": [3, 7]}}
+"sessions" holds the numbers of the sessions the answer rests on, at most 8, most useful first.
+
+<notes>
+{text}
+</notes>"""
+_ANSWER_JOIN = """Question: {question}
+
+These are answers to that question from consecutive parts of the same history, oldest part last. Combine them into one answer and leave out parts that found nothing.
+Reply with this JSON object: {{"answer": "the answer, in a few plain sentences"}}
+
+{parts}"""
+
 DEFAULT_MONITORS = '''# Questions Driftogram asks of every session when you run: driftogram analyse
 # Each needs a local AI model (driftogram ai). Add your own, or delete what you do not want.
 # level = "alert" is listed first and makes `driftogram analyse --check` exit with an error.
@@ -330,6 +352,58 @@ def analyse(store: Store, settings: ai.Settings, days: int | None = None, limit:
 
 
 # --------------------------------------------------------------------------- for the page
+@dataclass
+class Answer:
+    text: str = ""
+    sessions: list[str] = field(default_factory=list)  # the sessions the answer rests on
+    read: int = 0  # how many sessions' notes it was answered from
+
+
+def note_lines(store: Store) -> list[tuple[str, str]]:
+    """Every note as one line a model can read, newest session first: (session, line)."""
+    rows = store.rows("SELECT n.session, n.note, MAX(t.ts) AS last, MAX(t.project) AS project FROM session_note n"
+                      " JOIN turn t ON t.session = n.session GROUP BY n.session ORDER BY last DESC")
+    out = []
+    for number, r in enumerate(rows, 1):
+        n = json.loads(r["note"])
+        where = Path(r["project"] or "").name
+        line = f"[{number}] {time.strftime('%Y-%m-%d', time.localtime(r['last']))}{' ' + where if where else ''}: {n['summary']} (ended: {n['outcome']})"
+        for label, items in (("went wrong", [f["what"] for f in n["friction"]]), ("told the assistant", n["corrections"]),
+                             ("decided", n["decisions"]), ("left unfinished", n["open_items"])):
+            if items:
+                line += f"; {label}: " + " | ".join(items)
+        out.append((r["session"], line))
+    return out
+
+
+def answer(store: Store, settings: ai.Settings, question: str, ask: Callable[..., str] = ai.chat, room: int | None = None) -> Answer:
+    """Answer a question about the whole history from the notes on its sessions."""
+    lines = note_lines(store)
+    if not lines:
+        return Answer()
+    question = " ".join(question.split())[:500]
+    size = room or ai.room(settings, reserve=900 + len(question) // 3)
+    texts = pieces([line for _, line in lines], size)
+    said: list[str] = []
+    cited: list[str] = []
+    for text in texts:
+        found = _json(ask(settings, _ANSWER_SYSTEM, _ANSWER_ASK.format(question=question, text=text), max_tokens=500))
+        reply = " ".join(str(found.get("answer") or "").split())
+        if reply:
+            said.append(reply)
+        numbers = found.get("sessions")
+        for number in numbers if isinstance(numbers, list) else []:
+            if isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= len(lines) and f"[{number}] " in text:
+                if lines[number - 1][0] not in cited:
+                    cited.append(lines[number - 1][0])
+    text = said[0] if said else ""
+    if len(said) > 1:
+        parts = "\n".join(f"Part {k}: {reply}" for k, reply in enumerate(said, 1))
+        joined = _json(ask(settings, _ANSWER_SYSTEM, _ANSWER_JOIN.format(question=question, parts=parts), max_tokens=500))
+        text = " ".join(str(joined.get("answer") or "").split()) or " ".join(said)
+    return Answer(text=text, sessions=cited[:8], read=len(lines))
+
+
 def regroup(store: Store, embed: Callable[[list[str]], Any]) -> int:
     """Find what the developer told the assistant in more than one session, and keep the list."""
     said = []
@@ -372,7 +446,7 @@ def page_data(store: Store, embed: Callable[[list[str]], Any] | None = None, now
     total = store.db.execute("SELECT COUNT(DISTINCT session) FROM turn").fetchone()[0]
     out: dict[str, Any] = {
         "read": len(notes), "sessions": int(total), "model": rows[0]["model"] if rows else "",
-        "notes": {s: {"summary": n["summary"], "outcome": n["outcome"]} for s, n in notes.items()},
+        "notes": {s: {"summary": n["summary"], "outcome": n["outcome"], "last": last[s]} for s, n in notes.items()},
         "outcomes": {o: [s for s, n in notes.items() if n["outcome"] == o] for o in OUTCOMES},
         "friction": [], "instructions": [], "open": [], "decisions": [], "monitors": [],
     }

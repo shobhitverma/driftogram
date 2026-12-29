@@ -174,20 +174,34 @@ def chat(settings: Settings, system: str, user: str, max_tokens: int = 700, time
         "model": settings.model, "temperature": 0, "max_tokens": max_tokens,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "response_format": {"type": "json_object"},
+        # A model that "thinks" first is asked not to: a note needs no deliberation, and the
+        # thinking is slow and is counted against the room for the answer.
+        "chat_template_kwargs": {"enable_thinking": False},
     }
     address = settings.url.rstrip("/") + "/chat/completions"
+
+    def send() -> Any:
+        try:
+            return _request(address, body, _key(settings), timeout)
+        except AIError as error:
+            if "answered 4" not in str(error) or not ({"response_format", "chat_template_kwargs"} & set(body)):
+                raise
+            body.pop("response_format", None)  # a server that does not know these fields
+            body.pop("chat_template_kwargs", None)
+            return _request(address, body, _key(settings), timeout)
+
     try:
-        found = _request(address, body, _key(settings), timeout)
-    except AIError as error:
-        if "answered 4" not in str(error):
-            raise
-        body.pop("response_format")  # a server that does not know the field
-        found = _request(address, body, _key(settings), timeout)
-    try:
-        message = found["choices"][0]["message"]
-        # A model that "thinks" can put its whole answer in the reasoning field and leave the
-        # answer empty; some servers do that for every reply of such a model.
-        return str(message.get("content") or message.get("reasoning_content") or "")
+        choice = send()["choices"][0]
+        answer = str(choice["message"].get("content") or "")
+        if not answer and choice.get("finish_reason") == "length":
+            # It thought anyway and ran out before answering: once more, with room for both.
+            body["max_tokens"] = min(max_tokens * 6, max(max_tokens, settings.context // 2))
+            choice = send()["choices"][0]
+            answer = str(choice["message"].get("content") or "")
+        if answer or choice.get("finish_reason") == "length":
+            return answer  # cut-off thinking is not an answer
+        # Some servers put the whole finished answer of such a model in the reasoning field.
+        return str(choice["message"].get("reasoning_content") or "")
     except (KeyError, IndexError, TypeError, AttributeError) as error:
         raise AIError("the model server answered in a shape Driftogram does not know") from error
 

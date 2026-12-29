@@ -71,6 +71,10 @@ driftogram find "what you remember"   the sessions closest in meaning, each with
 driftogram skill "what you keep asking"   a request for Claude Code to write a skill from those asks
 driftogram ignore "how they start"    leave out prompts a program sent (--list, --mine N)
 driftogram recap                a Markdown recap of the last 7 days (--days N, -o FILE)
+driftogram ai                   choose a local AI model for insights (Ollama, LM Studio, llama.cpp, a GGUF file)
+driftogram analyse              have that model read your sessions and ask your monitors' questions
+driftogram ask "a question"     have it answer from its notes on your whole history
+driftogram prices               the price table behind the Cost measure (--update fetches the current one)
 driftogram --json               topics, counts, flags and examples as JSON
 driftogram export -o page.html  a standalone copy of the page (add --no-text to leave prompts out)
 driftogram share -o card.png    an image with topic names and a heatmap, no prompt text
@@ -88,6 +92,7 @@ driftogram forget --all         delete Driftogram's store (or --project PATH, --
 - Driftogram keeps every turn for 90 days, longer than Claude Code keeps its own transcripts (30 days by default). After that it keeps only daily counts by topic, tool and project, for a year. Change both with `--keep DAYS` and `--history DAYS`.
 - Things that look like keys and tokens are masked before anything is stored. This catches common shapes, not every possible secret.
 - **Naming topics** sends each topic's keywords and three short example turns to Claude through your existing Claude Code login. It happens when topics are fitted, not on every run. `--names keywords` turns it off, and then nothing leaves your machine. Naming 4 topics and 30 action groups on the cheapest model costs under one cent.
+- **Insights from a local model** are optional. `driftogram analyse` sends the stored text of each session to the AI model you chose with `driftogram ai use`, on this computer or your local network; an address anywhere else is refused unless you add `--remote`. The choice is kept in `~/.driftogram/ai.toml` and your monitors' questions in `~/.driftogram/monitors.toml`. See [the guide](docs/guide/08-insights-from-a-local-model.md).
 - The page is served from `127.0.0.1` on a random port while the command runs, and needs a per-run token. Closing the command ends it.
 - An exported page contains your prompt text. The share card does not.
 

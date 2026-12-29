@@ -228,7 +228,7 @@ function layoutBoard() {
 function drawNav() {
   const p = PG(), cur = viewDef().id;
   $("nav").replaceChildren(...VIEWS.map((v) => h("button", { "aria-current": v.id === cur ? "page" : null, onclick: () => { S.nav[S.page] = v.id; changed(); } },
-    h("span", {}, v.title), v.id === "flags" && p.flagList.length ? h("span", { class: "n" }, fmt(p.flagList.length)) : v.id === "list" ? h("span", { class: "n" }, fmt(count(M))) : null)));
+    h("span", {}, v.title), v.id === "flags" && p.flagList.length ? h("span", { class: "n" }, fmt(p.flagList.length)) : v.id === "insights" && alertCount() ? h("span", { class: "n alert", title: "Sessions one of your alert monitors said yes to" }, fmt(alertCount())) : v.id === "list" ? h("span", { class: "n" }, fmt(count(M))) : null)));
   $("view-title").textContent = PAGE_LABEL[S.page] + " · " + viewDef().title;
 }
 function drawChooser() {
@@ -1021,6 +1021,7 @@ function turnsOf(ids) { // the turns of these sessions, on the Prompts page
   for (let i = 0; i < p.n; i++) if (want.has(p.session[i])) out.push(i);
   return out;
 }
+function alertCount() { return ((D.insights || {}).monitors || []).filter((m) => m.level === "alert").reduce((n, m) => n + m.hits.length, 0); }
 function drawInsights() {
   const box = $("insights"), p = P.asks, cards = [];
   const code = (text) => h("code", {}, text);

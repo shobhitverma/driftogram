@@ -59,7 +59,7 @@ Both stay on your computer. Nothing is uploaded, and there is no account.
 | When | What is sent | To |
 |---|---|---|
 | First run only | A request to download the embedding model | Hugging Face |
-| Only when you run `driftogram analyse`, after choosing a model with `driftogram ai use` | The stored text of each session: your prompts, the start of each reply, what was done and what failed | The AI model you chose, on this computer or your local network. An address anywhere else is refused unless you chose it with `--remote`. |
+| Only when you run `driftogram analyse` or `driftogram ask`, after choosing a model with `driftogram ai use` | The stored text of each session: your prompts, the start of each reply, what was done and what failed. For `ask`, your question and the model's notes on your sessions | The AI model you chose, on this computer or your local network. An address anywhere else is refused unless you chose it with `--remote`. |
 | Only when you run `driftogram prices --update` | A request to download a public price list. Nothing from your history is in it. | GitHub |
 | When topics are found or refitted, unless you ran with `--names keywords` | Each topic's keywords and three example turns, each cut to 200 characters and passed through the secret filter | Claude, through your Claude Code login |
 | When you click *Name this selection with Claude* | That selection's distinctive words and three example turns | Claude, the same way |

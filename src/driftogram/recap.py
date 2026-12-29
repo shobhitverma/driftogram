@@ -179,5 +179,20 @@ def markdown(data: dict[str, Any], prompts: list[str] | None = None, days: int =
                      "Each read spends context; a note on what the file holds, in CLAUDE.md, can replace some of them.")
     if notes:
         out += ["## Worth a look", ""] + [f"- {n}" for n in notes[:12]] + [""]
-    out.append("_Made by Driftogram from files on this computer. No language model was used._")
+
+    # ---- what a local model noted, when one has read these sessions
+    noted = data.get("insights") or {}
+    seen = {s: n for s, n in (noted.get("notes") or {}).items() if n.get("last", 0) >= start}
+    if seen:
+        ended = Counter(n["outcome"] for n in seen.values())
+        words = {"done": "finished", "partly": "partly done", "abandoned": "abandoned", "unclear": "unclear"}
+        lines = [f"- Of {len(seen)} session{'s' if len(seen) != 1 else ''} read: " + ", ".join(f"{ended[o]} {words[o]}" for o in words if ended[o]) + "."]
+        for m in noted.get("monitors") or []:
+            for h in [h for h in m["hits"] if h["session"] in seen][:5]:
+                lines.append(f"- **{'ALERT, ' if m['level'] == 'alert' else ''}{m['name']}**: {_clip(h['evidence'] or 'no line quoted', 140)}")
+        lines += [f"- Left unfinished: {_clip(o['text'], 140)}" for o in (noted.get("open") or []) if o["session"] in seen][:8]
+        out += ["## Noted by your local model", ""] + lines + [""]
+        out.append(f"_Made by Driftogram from files on this computer. The last section is the reading of your local model ({noted.get('model') or 'unnamed'}), not a count._")
+    else:
+        out.append("_Made by Driftogram from files on this computer. No language model was used._")
     return "\n".join(out) + "\n"

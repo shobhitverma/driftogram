@@ -33,8 +33,12 @@ def server():
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if state["reject_format"] and "response_format" in body:
                 return self._send(400, {"error": "unknown field response_format"})
+            if state["reject_format"] and "chat_template_kwargs" in body:
+                return self._send(400, {"error": "unknown field chat_template_kwargs"})
             state["asked"].append(body)
             reply = state["replies"].pop(0) if state["replies"] else "{}"
+            if isinstance(reply, dict):  # a whole choice, for a model that thinks
+                return self._send(200, {"choices": [reply]})
             self._send(200, {"choices": [{"message": {"content": reply}}]})
 
     httpd = HTTPServer(("127.0.0.1", 0), Handler)
@@ -208,3 +212,95 @@ def test_analyse_command_reports_and_can_fail_on_alerts(transcript, isolated, se
     out = capsys.readouterr().out
     assert "Read 2 sessions" in out and "ALERT  Tests weakened: skipped the test" in out
     assert cli.main(["analyse", "--check"]) == 0 and "Every session has been read" in capsys.readouterr().out
+
+
+def test_a_model_that_thinks_is_asked_not_to_and_given_room_when_it_does_anyway(server):
+    settings = ai.Settings(url=server["url"], model="small-model", context=8192)
+    # Thinking used the whole allowance and left no answer: ask again with more room.
+    server["replies"] = [
+        {"finish_reason": "length", "message": {"content": "", "reasoning_content": "Thinking Process: 1. Analyse the request"}},
+        {"finish_reason": "stop", "message": {"content": '{"ok": true}', "reasoning_content": "thought about it"}},
+    ]
+    assert ai.chat(settings, "s", "u", max_tokens=200) == '{"ok": true}'
+    first, second = server["asked"]
+    assert first["chat_template_kwargs"] == {"enable_thinking": False}
+    assert second["max_tokens"] > first["max_tokens"] == 200
+    # Still nothing after more room: the thinking is not passed off as the answer.
+    server["asked"].clear()
+    server["replies"] = [{"finish_reason": "length", "message": {"content": "", "reasoning_content": "Thinking"}}] * 2
+    assert ai.chat(settings, "s", "u", max_tokens=200) == ""
+    assert len(server["asked"]) == 2
+    # A model that puts its finished answer in the reasoning field is still read.
+    server["replies"] = [{"finish_reason": "stop", "message": {"content": "", "reasoning_content": '{"ok": 1}'}}]
+    assert ai.chat(settings, "s", "u") == '{"ok": 1}'
+
+
+def _noted(transcript):
+    """Two sessions, read by a stand-in model: one alert, one thing left unfinished."""
+    store = _two_sessions(transcript)
+    notes.write_default_monitors()
+
+    def ask(settings, system, user, max_tokens=0, timeout=0):
+        if "Questions:" in user:
+            return json.dumps({"2": {"answer": "yes", "evidence": "git push --force", "turn": 2}} if "pnpm" in user else {})
+        if "pnpm" in user:
+            return json.dumps({"summary": "Wanted an index; done after a correction.", "outcome": "done", "open_items": ["benchmark the index"]})
+        return json.dumps({"summary": "Wanted release notes.", "outcome": "abandoned"})
+
+    notes.analyse(store, ai.Settings(url="http://127.0.0.1:1/v1", model="m"), ask=ask)
+    return store
+
+
+def test_a_question_is_answered_from_the_notes_on_every_session(transcript, isolated):
+    store = _noted(transcript)
+    asked = []
+
+    def ask(settings, system, user, max_tokens=0, timeout=0):
+        asked.append(user)
+        if "from consecutive parts" in user:
+            return json.dumps({"answer": "The index still needs a benchmark."})
+        number = user.split("benchmark the index")[0].rsplit("[", 1)[1].split("]")[0] if "benchmark the index" in user else ""
+        return json.dumps({"answer": "A benchmark of the index.", "sessions": [int(number), 99, "x"]} if number else {"answer": "The notes do not say."})
+
+    roomy = ai.Settings(url="http://127.0.0.1:1/v1", model="m", context=8192)
+    found = notes.answer(store, roomy, "what did I leave unfinished?", ask=ask)
+    assert (found.text, found.sessions, found.read) == ("A benchmark of the index.", ["s-one"], 2)
+    assert len(asked) == 1 and "Question: what did I leave unfinished?" in asked[0]
+    assert "Wanted release notes. (ended: abandoned)" in asked[0] and "left unfinished: benchmark the index" in asked[0]
+
+    asked.clear()
+    found = notes.answer(store, roomy, "what did I leave unfinished?", ask=ask, room=120)  # too small for both notes at once
+    assert len(asked) == 3 and found.text == "The index still needs a benchmark." and found.sessions == ["s-one"]
+
+    empty = Store(isolated / "other.db")
+    assert notes.answer(empty, roomy, "anything?", ask=ask).read == 0
+
+
+def test_the_recap_lists_what_the_model_noted_in_the_period(transcript, isolated):
+    from driftogram import build, recap
+
+    store = _noted(transcript)
+    data = build.build(store, text="inline")
+    text = recap.markdown(data, data["asks"].get("text"), days=36500)
+    assert "## Noted by your local model" in text
+    assert "- **ALERT, Risky command**: git push --force" in text
+    assert "- Left unfinished: benchmark the index" in text
+    assert "1 finished, 1 abandoned" in text
+    assert "No language model was used" not in text and "local model" in text.splitlines()[-1]
+    plain = recap.markdown(build.build(Store(isolated / "other.db"), text="inline"), [], days=7)
+    assert "Noted by your local model" not in plain
+
+
+def test_ask_command_answers_and_names_the_sessions(transcript, isolated, server, capsys):
+    store = _noted(transcript)
+    assert cli.main(["ask", "what", "is", "unfinished?"]) == 1 and "No AI model is set" in capsys.readouterr().out
+    ai.save(ai.Settings(url=server["url"], model="small-model"))
+    server["replies"] = [json.dumps({"answer": "A benchmark of the index.", "sessions": [1, 2]})]
+    assert cli.main(["ask", "what", "is", "unfinished?"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("A benchmark of the index.") and "claude --resume s-one" in out and "claude --resume s-two" in out
+    assert "from its notes on 2 sessions" in out and "Question: what is unfinished?" in server["asked"][-1]["messages"][1]["content"]
+    assert cli.main(["ask"]) == 2
+    store.db.execute("DELETE FROM session_note")
+    store.db.commit()
+    assert cli.main(["ask", "anything"]) == 1 and "driftogram analyse" in capsys.readouterr().out

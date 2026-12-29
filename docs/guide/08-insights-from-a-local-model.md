@@ -55,6 +55,10 @@ sent is the text of your prompts. An address anywhere else is refused unless you
 of a few billion parameters usually can; a model trained for one narrow job usually cannot.
 If three sessions in a row come back with nothing usable, Driftogram stops and says so.
 
+A model that "thinks" before it answers is asked not to, since a note needs no deliberation
+and the thinking is slow. If it thinks anyway and runs out of room, Driftogram asks once more
+with more room.
+
 ## Read your sessions
 
 ```
@@ -90,10 +94,27 @@ The **Insights** view on the page shows what was noted:
 - **Left unfinished** and **Decided**, from the last 30 days.
 
 Click any row to see the sessions behind it. On the **Sessions** view, a session that has
-been read shows its one-line summary.
+been read shows its one-line summary. When an alert-level monitor has said yes, the
+**Insights** button shows how many times.
+
+`driftogram recap` adds a section for the sessions in its period: how they ended, what your
+monitors found and what was left unfinished.
 
 Check a note against the turns before acting on it. A small model reads quickly and is
 sometimes wrong.
+
+## Ask a question of your whole history
+
+```
+driftogram ask "what keeps going wrong with the deploys?"
+driftogram ask "what did I decide about the retry queue, and when?"
+driftogram ask "what is still unfinished in the checkout work?"
+```
+
+The model answers from its notes on every session that has been read, and lists the
+sessions the answer rests on, each with the command that resumes it. It reads the notes, not
+the turns, so it knows what a note recorded: what was wanted, how it ended, what went wrong,
+what was decided and what was left. For the exact words of a prompt, use `driftogram find`.
 
 ## Monitors: questions of your own
 
