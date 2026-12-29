@@ -118,11 +118,12 @@ function showFacts(f) {
   if (f.since) el("fact-since").textContent = "since " + new Date(f.since * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 // Something to read while it works: what the page that follows can do.
-const TIPS = ["When the page opens, type what you remember in the search box and press Enter to find that session.",
-  "Switch Measure to Tokens or Cost to see which subjects were expensive, not just frequent.",
+const TIPS = ["The page opens on Highlights. Type what you remember in the search box and press Enter to find that session.",
+  "You keep typing these lists what you retype. Copy a skill request turns one into a skill.",
+  "On Topics, switch Measure to Tokens or Cost to see which subjects were expensive, not just frequent.",
   "Click any tile, bar or flag on the page to list the turns behind it.",
-  "Copy recap puts a summary of your week on the clipboard, ready for a note or a stand-up.",
-  "Asked again and again lists what you keep retyping. Copy a skill request turns it into a skill.",
+  "On Insights, a model on your own computer can read every session and answer questions about them.",
+  "Copy the recap puts a summary of your week on the clipboard, ready for a note or a stand-up.",
   "Later runs are quick: only new sessions are read."];
 let tipAt = 0;
 function nextTip() {
