@@ -231,3 +231,16 @@ def test_a_new_reading_of_the_transcript_corrects_what_was_stored(transcript):
     store.add_turns(read_file(t.write())[0])
     assert store.rows("SELECT tokens FROM turn")[0]["tokens"] == 200
     assert store.rows("SELECT SUM(input + output) AS n FROM turn_usage")[0]["n"] == 200
+
+
+def test_a_store_missing_a_column_gets_it_whatever_its_version_says(isolated):
+    """A store written between two changes can carry the current number and lack a column."""
+    from driftogram.store import SCHEMA_VERSION
+
+    store = Store()
+    store.set("schema_version", str(SCHEMA_VERSION))
+    store.db.execute("ALTER TABLE history_day DROP COLUMN cost")
+    store.db.commit()
+    store.close()
+    again = Store()
+    assert "cost" in {r["name"] for r in again.db.execute("PRAGMA table_info(history_day)")}

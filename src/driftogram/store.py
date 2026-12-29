@@ -143,7 +143,9 @@ class Store:
             )
         # 2 adds turn.sim_prev (similarity to the previous turn of the session); 5 adds
         # turn.repeat_id (the group of an ask that comes back in several sessions).
-        if 0 < version < SCHEMA_VERSION:
+        # Columns are looked for on every open of an existing store, not only when the version
+        # number is behind: a column added without a new number would otherwise never arrive.
+        if version > 0:
             columns = {r["name"] for r in self.db.execute("PRAGMA table_info(turn)")}
             for name, kind in (("sim_prev", "REAL"), ("repeat_id", "INTEGER"), ("model", "TEXT")):
                 if name not in columns:
