@@ -375,3 +375,19 @@ def test_removing_a_monitor_keeps_the_rest_of_the_file_and_a_long_summary_ends_a
     short = notes.tidy({"summary": long, "outcome": "done"})["summary"]
     assert len(short) <= 301 and short.endswith("…") and not short[:-1].endswith(" ") and long.startswith(short[:-1])
     assert notes.tidy({"summary": "Short enough.", "outcome": "done"})["summary"] == "Short enough."
+
+
+def test_forgetting_takes_the_models_notes_on_what_was_forgotten(transcript, isolated):
+    store = _noted(transcript)
+    store.set("note_instructions", json.dumps([{"text": "Use pnpm, not npm", "sessions": ["s-one", "s-two"]}]))
+    assert notes.page_data(store)["instructions"] == [{"text": "Use pnpm, not npm", "sessions": ["s-one", "s-two"]}]
+    first = store.rows("SELECT ts FROM turn WHERE session='s-one' ORDER BY ts")[0]["ts"]
+    assert store.forget(before=first + 0.5) >= 1  # part of one session
+    left = {r["session"] for r in store.rows("SELECT session FROM session_note")}
+    assert "s-one" not in left and store.rows("SELECT 1 FROM monitor_hit WHERE session='s-one'") == []
+    assert store.rows("SELECT 1 FROM turn WHERE session='s-one'") != []  # the rest of the session is still there
+    assert notes.page_data(store)["instructions"] == []  # one session is not "more than once"
+    assert "s-one" in notes.waiting(store, notes.load_monitors())  # it can be read again from what is left
+    store.set("note_instructions", json.dumps([{"text": "Use pnpm, not npm", "sessions": ["s-one", "s-two"]}]))
+    store.forget(everything=True)
+    assert store.rows("SELECT 1 FROM session_note") == [] and store.get("note_instructions") == "[]"

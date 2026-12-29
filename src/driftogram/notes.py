@@ -548,7 +548,14 @@ def page_data(store: Store, embed: Callable[[list[str]], Any] | None = None, now
     if embed is not None:
         regroup(store, embed)
     try:
-        out["instructions"] = [g for g in json.loads(store.get("note_instructions", "[]") or "[]") if isinstance(g, dict)]
+        # Only what the notes still held say: a group loses the sessions whose notes are gone
+        # (forgotten, or aged out), and goes when fewer than two are left.
+        out["instructions"] = []
+        for g in json.loads(store.get("note_instructions", "[]") or "[]"):
+            if isinstance(g, dict):
+                left = [s for s in g.get("sessions") or [] if s in notes]
+                if len(left) >= 2:
+                    out["instructions"].append({"text": str(g.get("text") or ""), "sessions": left})
     except ValueError:
         out["instructions"] = []
     recent = [s for s in notes if last[s] >= now - 30 * 86400.0]

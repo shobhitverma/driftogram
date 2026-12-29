@@ -53,6 +53,7 @@ Both stay on your computer. Nothing is uploaded, and there is no account.
 - Shortening `--keep` deletes detail on the next run, and that cannot be undone. The counts
   for those days are kept.
 - `driftogram forget …` deletes by project, by date, or everything. See [Commands](03-commands-and-settings.md#your-data).
+- Forgetting also deletes what a local AI model noted about the sessions it touches, and what its monitors found in them.
 
 ## What leaves your computer
 

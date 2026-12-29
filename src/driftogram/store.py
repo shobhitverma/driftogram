@@ -408,6 +408,7 @@ class Store:
                           "auto_turn", "auto_rule"):
                 self.db.execute(f"DELETE FROM {table}")
             self.set("forget_rules", "[]")
+            self.set("note_instructions", "[]")  # what you told Claude, grouped from the notes
             self.set("compacted_before", "")
             self._compacted = 0.0
             self.db.commit()
@@ -424,7 +425,15 @@ class Store:
         if not where:
             return 0
         clause = " AND ".join(where)
+        # A model's note on a session describes all of it. When part of a session is forgotten,
+        # the note goes too; the session is read again from what is left, if you ask.
+        touched = [r["session"] for r in self.db.execute(f"SELECT DISTINCT session FROM turn WHERE {clause}", args)]
         ids = self._delete_detail(clause, args)
+        for i in range(0, len(touched), 500):
+            chunk = touched[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            self.db.execute(f"DELETE FROM session_note WHERE session IN ({marks})", chunk)
+            self.db.execute(f"DELETE FROM monitor_hit WHERE session IN ({marks})", chunk)
         # Forgetting also removes the long-term summary of what was forgotten.
         summary, summary_args = [], []
         if project:
