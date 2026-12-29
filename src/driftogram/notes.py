@@ -41,11 +41,13 @@ Reply with this JSON object:
  "outcome": "done" | "partly" | "abandoned" | "unclear",
  "friction": [{{"what": "what went wrong, in a few words", "kind": "misunderstood" | "wrong approach" | "environment" | "tests" | "tooling" | "other", "turn": 3}}],
  "corrections": [{{"rule": "the instruction as a general rule, e.g. 'Use tabs, not spaces'", "said": "the developer's own words that gave it, copied exactly from a USER line"}}],
- "decisions": ["a choice that was made and why, in one sentence"],
+ "decisions": ["a choice between alternatives that was made, and the reason given, in one sentence"],
  "open_items": ["something that was left unfinished or put off"]
 }}
 At most 4 items in each list.
 "corrections" are only instructions the DEVELOPER gave, in a USER line, about how the assistant should work from now on: a tool to use or avoid, a convention to follow, a step to always or never do. Leave out what the task was, what the assistant chose or fixed on its own, and anything the developer did not say. Most sessions have none: then use an empty list.
+"decisions" are only choices between real alternatives, such as a library, a design or an approach, where the record gives the reason. A step the assistant simply carried out is not a decision. Many sessions have none.
+"open_items" are only what the record shows was put off or still not working when the session ended. A step that failed and was then fixed is not one.
 
 <session>
 {text}

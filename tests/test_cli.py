@@ -304,3 +304,22 @@ def test_ignore_waits_its_turn_when_another_run_is_refreshing(transcript, capsys
         assert cli.main(["ignore", "Handoff summary from the previous session"]) == 1
     assert "another run is refreshing" in capsys.readouterr().err and store.count("auto_turn") == 0
     store.close()
+
+
+def test_a_kill_still_runs_what_cleans_up(tmp_path):
+    """A model file's server is stopped in a finally block; a plain kill must reach it."""
+    import signal
+    import subprocess
+    import sys
+    import time as clock
+
+    marker, started = tmp_path / "cleaned", tmp_path / "started"
+    code = ("import time, pathlib\nfrom driftogram import cli\ncli.leave_cleanly_when_told_to_stop()\n"
+            f"try:\n    pathlib.Path({str(started)!r}).write_text('x')\n    time.sleep(30)\nfinally:\n    pathlib.Path({str(marker)!r}).write_text('x')\n")
+    child = subprocess.Popen([sys.executable, "-c", code])  # noqa: S603
+    for _ in range(200):
+        if started.exists():
+            break
+        clock.sleep(0.05)
+    child.send_signal(signal.SIGTERM)
+    assert child.wait(timeout=10) == 128 + signal.SIGTERM and marker.exists()

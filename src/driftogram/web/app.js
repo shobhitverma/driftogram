@@ -231,7 +231,7 @@ const viewTitle = (v) => (S.page === "actions" && v.id === "overview" ? "Groups"
 function drawNav() {
   const p = PG(), cur = viewDef().id;
   const more = VIEWS.findIndex((v) => v.more);
-  $("nav").replaceChildren(...VIEWS.flatMap((v, k) => [k === more ? h("div", { class: "rail-title more" }, "More") : null, h("button", { "aria-current": v.id === cur ? "page" : null, onclick: () => { S.nav[S.page] = v.id; changed(); } },
+  $("nav").replaceChildren(...VIEWS.flatMap((v, k) => [k === more ? h("div", { class: "rail-title more" }, "More") : null, h("button", { "aria-current": v.id === cur ? "page" : null, onclick: () => { if (v.id === "home" || v.id === "insights") S.page = "asks"; S.nav[S.page] = v.id; changed(); } }, // these two are about your prompts
     h("span", {}, viewTitle(v)), v.id === "flags" && p.flagList.length ? h("span", { class: "n" }, fmt(p.flagList.length)) : v.id === "insights" && alertCount() ? h("span", { class: "n alert", title: "Sessions one of your alert monitors said yes to" }, fmt(alertCount())) : v.id === "list" ? h("span", { class: "n" }, fmt(count(M))) : null)]).filter(Boolean));
   $("view-title").textContent = (S.page === "actions" ? "Actions · " : "") + viewTitle(viewDef());
   const about = (S.page === "actions" && viewDef().aboutActions) || viewDef().about || "";

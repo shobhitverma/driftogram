@@ -521,8 +521,27 @@ def _ignore(store: Store, args: argparse.Namespace) -> int:
     return 0
 
 
+def leave_cleanly_when_told_to_stop() -> None:
+    """Being told to stop (a kill, a closed terminal) is treated like Ctrl-C: what is being
+    cleaned up on the way out still is. Without this a model file's server, started for a run,
+    would be left behind holding its memory."""
+    import signal
+
+    def stop(signum: int, frame: object) -> None:
+        raise SystemExit(128 + signum)
+
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            try:
+                signal.signal(getattr(signal, name), stop)
+            except ValueError:  # not the main thread: nothing to do
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if argv is None:  # run as the command, not called from a test
+        leave_cleanly_when_told_to_stop()
 
     if args.quiet:
         return _hook_refresh()
