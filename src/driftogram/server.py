@@ -321,6 +321,9 @@ class App:
         """What the Insights view needs to offer a model, monitors and a run."""
         from . import ai, notes
 
+        # The run's state is taken first. Taken after the counts, a run that ended in between
+        # would be reported as ended beside counts from before its last session was saved.
+        run = {k: v for k, v in self.reading.items() if k != "stop"}
         chosen = ai.load()
         store = self.open_store()
         try:
@@ -334,7 +337,7 @@ class App:
             "servers": [] if chosen else [{"id": name, "name": ai.NAMES[name], "url": url, "models": models[:30]} for name, url, models in ai.detect()],
             "monitors": [{"name": m.name, "ask": m.ask, "level": m.level} for m in monitors],
             "waiting": waiting, "read": int(read), "folder": str(config.home()),
-            "run": {k: v for k, v in self.reading.items() if k != "stop"},
+            "run": run,
         }
 
     def ai_use(self, body: dict) -> dict:

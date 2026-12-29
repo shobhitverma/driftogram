@@ -366,7 +366,7 @@ def test_a_model_monitors_and_a_reading_run_from_the_page(running, monkeypatch, 
     monkeypatch.setattr(notes, "analyse", lambda store, live, **kw: real(store, live, ask=reply, **kw))
     waiting = state["waiting"]
     assert call(base, "/api/analyse", token, {})[0] == 200
-    for _ in range(600):
+    for _ in range(200):
         state = json.loads(call(base, "/api/ai", token)[1])
         if not state["run"]["running"]:
             break
@@ -374,3 +374,27 @@ def test_a_model_monitors_and_a_reading_run_from_the_page(running, monkeypatch, 
     assert state["run"] == {"running": False, "done": waiting - 1, "total": waiting, "stopped": "", "read": waiting, "started": state["run"]["started"]}, state
     assert state["waiting"] == 0 and state["read"] == waiting
     assert json.loads(call(base, "/api/ai/use", token, {"off": True})[1])["chosen"] == ""
+
+
+def test_the_state_of_a_run_is_never_newer_than_the_counts_beside_it(history, monkeypatch):
+    """A run that ends while the counts are being read must not be reported as ended with the
+    counts from before its last session was saved."""
+    from driftogram import ai, notes
+
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    store.close()
+    ai.save(ai.Settings(url="http://127.0.0.1:1/v1", model="small-model"))
+    app = App(Store, None, "keywords", "haiku")
+    app.reading.update(running=True, done=4, total=5)
+    real = notes.waiting
+
+    def waiting_while_the_run_ends(store, monitors, days=None):
+        found = real(store, monitors, days)  # counted before the last session is saved...
+        app.reading.update(running=False, done=5, read=5)  # ...and the run ends before the answer is put together
+        return found
+
+    monkeypatch.setattr(notes, "waiting", waiting_while_the_run_ends)
+    state = app.ai_state()
+    assert state["waiting"] > 0 and state["run"]["running"] is True  # still running, as far as these counts know
+    assert app.ai_state()["run"]["running"] is False  # the next look has both
