@@ -1,6 +1,7 @@
 """The paths that keep memory flat: sampled fitting, sliced placing, worker processes."""
 
 import dataclasses
+import io
 import json
 import re
 import sqlite3
@@ -117,7 +118,7 @@ def test_worker_reports_a_missing_model_and_other_failures(monkeypatch):
     monkeypatch.setattr(resources, "machine", lambda: resources.Machine(4, 8000, 4000))
     class Child:
         def __init__(self, lines, code):
-            self.stdout, self.code = iter(lines), code
+            self.stdout, self.code = io.StringIO("".join(lines)), code
 
         def wait(self):
             return self.code

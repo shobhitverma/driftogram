@@ -46,6 +46,7 @@ def server():
     state["url"] = f"http://127.0.0.1:{httpd.server_port}/v1"
     yield state
     httpd.shutdown()
+    httpd.server_close()
 
 
 def test_only_this_computer_and_the_local_network_count_as_local():

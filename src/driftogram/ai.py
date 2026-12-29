@@ -131,7 +131,8 @@ def _request(url: str, body: dict | None, key: str, timeout: float) -> Any:
         with urllib.request.urlopen(request, timeout=timeout) as reply:  # noqa: S310 - the user's own address
             return json.loads(reply.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as error:
-        detail = error.read().decode("utf-8", "replace")[:200]
+        with error:  # the refusal holds the connection open until it is closed
+            detail = error.read().decode("utf-8", "replace")[:200]
         raise AIError(f"the model server answered {error.code}: {detail}") from error
     except (urllib.error.URLError, OSError, TimeoutError) as error:
         raise AIError(f"could not reach {url} ({getattr(error, 'reason', error)})") from error

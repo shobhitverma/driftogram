@@ -110,6 +110,7 @@ def run_stage(stages: tuple[str, ...], refit: bool, quiet: bool,
         elif "error" in message:
             error = str(message["error"])
     code = child.wait()
+    child.stdout.close()  # read to its end above; closed here, not whenever it is collected
     if code == MODEL_UNAVAILABLE:
         raise ModelUnavailable(error or "The embedding model could not be loaded.")
     if code != 0 or summary is None:

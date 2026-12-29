@@ -44,6 +44,8 @@ include = ["src/driftogram", "tests", "README.md", "LICENSE", "CONTRIBUTING.md",
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A warning fails the run: something left open, or a thread that died, should not pass unseen.
+filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 130
