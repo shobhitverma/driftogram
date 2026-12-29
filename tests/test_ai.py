@@ -169,7 +169,11 @@ def test_analyse_reads_each_session_once_and_keeps_notes_and_monitor_hits(transc
     assert (hit["session"], hit["turn_id"], hit["level"]) == ("s-one", second_turn, "alert")
     assert notes.analyse(store, settings, ask=ask).read == 0 and len(asked) == 4  # nothing new: nothing asked
 
-    data = notes.page_data(store, embed=lambda texts: np.tile(np.eye(8, dtype=np.float32)[0], (len(texts), 1)))
+    def embed(texts):  # alike when about the same thing: the two instructions are, the two requests are not
+        X = np.array([[float(w in t) for w in ("pnpm", "release", "done")] + [0.01] for t in texts])
+        return X / np.linalg.norm(X, axis=1, keepdims=True)
+
+    data = notes.page_data(store, embed=embed)
     assert data["read"] == 2 and data["outcomes"]["abandoned"] == ["s-two"] and data["notes"]["s-one"]["outcome"] == "done"
     assert data["instructions"] == [{"text": "Use pnpm, not npm", "sessions": ["s-one", "s-two"]}]  # said in two sessions
     assert data["open"] == [{"session": "s-one", "text": "benchmark the index"}]
@@ -402,3 +406,35 @@ def test_forgetting_takes_the_models_notes_on_what_was_forgotten(transcript, iso
 def test_an_answer_loses_the_notes_own_numbers():
     said = "This was seen in sessions 5 and 7, where it failed [12]. Session 3 was fine (sessions 8, 9, and 14). The 3 retries and the 404 stay."
     assert notes._without_numbers(said) == "This was seen in some sessions, where it failed. Some sessions was fine. The 3 retries and the 404 stay."
+
+
+def test_a_request_made_twice_is_not_an_instruction(transcript, isolated):
+    asked = {
+        "s-a": "the footer jumps when images load, reserve the space without adding a dependency",
+        "s-b": "the wishlist jumps when images load, reserve the space then run the checks",
+        "s-c": "no, use pnpm not npm, and run the tests before you say it is done",
+        "s-d": "write the release notes for the importer, and always use pnpm for the scripts",
+        "s-e": "always use yarn",
+        "s-f": "always use yarn",
+    }
+    for session, prompt in asked.items():
+        t = transcript(session=session)
+        t.turn(prompt)
+        t.write()
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    noted = {"s-a": "reserve the space without adding a dependency", "s-b": "reserve space before running checks",
+             "s-c": "Use pnpm, not npm", "s-d": "Use pnpm, not npm", "s-e": "always use yarn", "s-f": "always use yarn"}
+    for session, line in noted.items():
+        store.db.execute("INSERT INTO session_note VALUES (?,?,?,?,?,?,?)",
+                         (session, "m", notes.VERSION, 1, 1.0, "", json.dumps({"summary": "x", "outcome": "done", "corrections": [line]})))
+
+    def embed(texts):
+        words = ["reserve", "pnpm", "yarn", "release", "tests"]
+        X = np.array([[1.0 if w in t.lower() else 0.0 for w in words] + [0.01] for t in texts])
+        return X / np.linalg.norm(X, axis=1, keepdims=True)
+
+    assert notes.regroup(store, embed) == 2
+    kept = {g["text"]: g["sessions"] for g in json.loads(store.get("note_instructions"))}
+    # said across different work, and said on its own: both are instructions
+    assert kept == {"Use pnpm, not npm": ["s-c", "s-d"], "always use yarn": ["s-e", "s-f"]}

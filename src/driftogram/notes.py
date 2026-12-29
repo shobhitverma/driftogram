@@ -513,12 +513,35 @@ def regroup(store: Store, embed: Callable[[list[str]], Any]) -> int:
     found = []
     for group in _alike([line for _, line in said], embed) if said else []:
         where = sorted({said[i][0] for i in group})
-        if len(where) >= 2:
+        if len(where) >= 2 and not _one_request([said[i] for i in group], store, embed):
             found.append({"text": min((said[i][1] for i in group), key=len), "sessions": where})
     found.sort(key=lambda g: -len(g["sessions"]))
     store.set("note_instructions", json.dumps(found[:12]))
     store.db.commit()
     return len(found)
+
+
+def _one_request(said: list[tuple[str, str]], store: Store, embed: Callable[[list[str]], Any], alike: float = 0.75) -> bool:
+    """Whether these were all part of one larger request that was simply made again.
+
+    "Reserve the space without adding a dependency", noted in two sessions that both asked for
+    the same fix, is a request typed twice, which the page already lists as asked again and
+    again. An instruction is something said across different work, or said on its own. So find
+    the prompt each one came from: when those prompts are all alike and each is a good deal
+    longer than what was noted, it is one request, not an instruction.
+    """
+    sources = []
+    for session, line in said[:12]:
+        prompts = [r["prompt"] for r in store.rows("SELECT prompt FROM turn WHERE session=? AND prompt != ''", (session,))][:200]
+        if not prompts:
+            return False
+        X = embed([line] + prompts)
+        source = prompts[max(range(len(prompts)), key=lambda k: float(X[0] @ X[k + 1]))]
+        if len(_words(line).split()) > 0.7 * len(_words(source).split()):
+            return False  # said more or less on its own
+        sources.append(source)
+    S = embed(sources)
+    return all(float(S[0] @ S[k]) >= alike for k in range(1, len(sources)))
 
 
 def _alike(texts: list[str], embed: Callable[[list[str]], Any], close: float = 0.78) -> list[list[int]]:
