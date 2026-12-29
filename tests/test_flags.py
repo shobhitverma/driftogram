@@ -158,3 +158,26 @@ def test_grouped_action_flags_say_what_they_are():
     found = [flags.Flag("heavy", "actions", f"Heavy output ({30_000 + i:,} characters)", NOW - i, item=i) for i in range(5)]
     found += [flags.Flag("unusual_action", "actions", "Unusual action", NOW - i, item=i) for i in range(4)]
     assert sorted(f.label for f in flags.grouped(found)) == ["4 unusual actions", "5 heavy outputs"]
+
+
+def test_nothing_has_gone_quiet_when_all_work_stopped():
+    """Two topics, both idle for three weeks: the person was away. Neither is 'gone quiet'."""
+    now = 1_800_000_000.0
+    day = 86400.0
+    ts, topic = [], []
+    for week in range(3, 12):
+        for k in range(6):
+            ts.append(now - week * 7 * day - k * 3600)
+            topic.append(k % 2)
+    n = len(ts)
+    topics = {0: {"name": "Payments", "radius": 1.0}, 1: {"name": "Deploys", "radius": 1.0}}
+    args = (np.zeros(n), {0: 1.0, 1: 1.0}, np.zeros(n), ["s"] * n, ["normal"] * n, np.zeros(n, dtype=int), np.zeros(n, dtype=int),
+            np.zeros(n), topics, True, now)
+    _, found, _ = flags.ask_flags(np.array(ts), np.array(topic), *args)
+    assert not [f for f in found if f.type == "quiet"]
+    busy = np.array(ts + [now - day])  # one of the two is still in use: the other has gone quiet
+    n += 1
+    args = (np.zeros(n), {0: 1.0, 1: 1.0}, np.zeros(n), ["s"] * n, ["normal"] * n, np.zeros(n, dtype=int), np.zeros(n, dtype=int),
+            np.zeros(n), topics, True, now)
+    _, found, _ = flags.ask_flags(busy, np.array(topic + [0]), *args)
+    assert [f.label for f in found if f.type == "quiet"] == ["Gone quiet: Deploys"]

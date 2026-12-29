@@ -126,6 +126,7 @@ class Store:
         self.db.executescript(_SCHEMA)
         if fresh:
             _restrict(self.path, 0o600)
+        self.rewritten = 0  # prompts whose text a newer reading replaced, in this run
         self._migrate()
 
     # ------------------------------------------------------------------ housekeeping
@@ -234,8 +235,16 @@ class Store:
                  t.duration_ms, t.kind, int(t.truncated), t.model or None),
             )
             if not cur.rowcount:
+                had_prompt = self.db.execute("SELECT prompt FROM turn WHERE id=?", (t.id,)).fetchone()["prompt"]
                 if t.model:  # stored before models were kept: fill it in
                     self.db.execute("UPDATE turn SET model=? WHERE id=? AND model IS NULL", (t.model, t.id))
+                # A prompt this version reads differently (context taken off its front): the new
+                # text replaces the old, and its place among the topics is worked out again.
+                if t.prompt != had_prompt:
+                    self.db.execute("UPDATE turn SET prompt=?, kind=?, truncated=? WHERE id=?", (t.prompt, t.kind, int(t.truncated), t.id))
+                    self.db.execute("DELETE FROM embedding WHERE key=?", (t.id,))
+                    self.db.execute("DELETE FROM assignment WHERE item_id=?", (t.id,))
+                    self.rewritten += 1
                 # The transcript is the record: a later reading replaces what was stored, whether
                 # the reply was still arriving then or an earlier version counted differently.
                 # A reading with nothing in it (a copy cut short) does not wipe one that had.
@@ -262,6 +271,16 @@ class Store:
             self.add_actions(t.actions)
         self.db.commit()
         return added
+
+    def drop_unread(self, sessions: Iterable[str], given: Iterable[str]) -> int:
+        """Remove stored turns of these sessions that a fresh reading of their transcripts no
+        longer gives. Turns whose transcript is gone cannot be checked and are left alone."""
+        read, kept = frozenset(sessions), frozenset(given)
+        stale = [r["id"] for r in self.db.execute("SELECT id, session FROM turn") if r["session"] in read and r["id"] not in kept]
+        for i in range(0, len(stale), 500):
+            chunk = stale[i : i + 500]
+            self._delete_detail(f"id IN ({','.join('?' * len(chunk))})", chunk)
+        return len(stale)
 
     def _set_usage(self, t: Turn) -> None:
         self.db.execute("DELETE FROM turn_usage WHERE turn_id=?", (t.id,))

@@ -19,10 +19,12 @@ from .config import AUTO_OPENINGS, LIMITS, NAMING_MARKER, TRIGGER_WORD
 from .redact import redact
 
 _TAG = re.compile(r"^\s*<([\w-]+)")
-# What Claude Code and its editor extensions put in front of a typed prompt. It is taken off
-# and the prompt behind it is kept.
+# What Claude Code, its editor extensions and apps built on it put in front of a typed prompt:
+# the file in view, or the app's own standing instructions. It is taken off and the prompt
+# behind it is kept.
 _CONTEXT = re.compile(
-    r"^\s*<(ide_selection|ide_opened_file|ide_diagnostics|launch-selected-element|system-reminder)\b[^>]*>.*?</\1>\s*",
+    r"^\s*<(ide_selection|ide_opened_file|ide_diagnostics|launch-selected-element|system-reminder|system_instruction"
+    r"|system-instruction)\b[^>]*>.*?</\1>\s*",
     re.DOTALL)
 # Entries Claude Code writes in the user's place. Any other leading tag is the user's own
 # writing: prompts that open with <role> or <task> are common.

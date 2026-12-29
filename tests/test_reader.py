@@ -328,3 +328,15 @@ def test_without_a_transcript_a_subagent_counts_what_its_result_reports(transcri
     turn = read_file(t.write())[0][0]
     assert next(a for a in turn.actions if a.kind == "subagent").tokens == 45  # cache reads are not new tokens
     assert turn.sub_usage == {"claude-haiku-5-5": [5, 40, 0, 0, 89955]} and turn.subagent_tokens == 45
+
+
+def test_a_tools_instruction_block_in_front_of_a_prompt_is_taken_off(transcript):
+    t = transcript()
+    t.prompt("<system_instruction>\nYou are working inside a desktop app that runs agents in workspaces.\n</system_instruction>\n\nFix the failing checkout test")
+    t.reply("Fixed.")
+    t.prompt("<system_instruction>The user has attached these files. Read them first.</system_instruction>\n"
+             "<system-instruction>Be brief.</system-instruction> Create a PR for this branch")
+    t.reply("Opened.")
+    t.prompt("<system_instruction>Only the app's own words, nothing asked.</system_instruction>")
+    turns, _ = read_file(t.write())
+    assert [x.prompt for x in turns] == ["Fix the failing checkout test", "Create a PR for this branch"]

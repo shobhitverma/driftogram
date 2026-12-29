@@ -51,6 +51,15 @@ Claude Code and adds a summary or a handoff note. They often show up as one larg
 `driftogram ignore "Summary of the previous session"`. Topics are found again without them,
 and later ones are left out as they arrive.
 
+The page writes the command for you: select those prompts (click the flag, or the row in
+*Asked again and again*), and when they all start the same way the Filters column offers
+**Not typed by you? Copy the command that leaves these out**.
+
+An app built on Claude Code may also put its own instructions in front of what you type, as
+`<system_instruction>…</system_instruction>`. Driftogram takes that block off and keeps your
+prompt. After an upgrade that changes how prompts are read, every session is read again once
+and what was stored is corrected.
+
 **A prompt I typed is missing.** Run `driftogram ignore --list`. If it starts with text you
 gave to `driftogram ignore`, `driftogram ignore --mine NUMBER` puts those prompts back.
 

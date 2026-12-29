@@ -1144,6 +1144,23 @@ function drawSessions() {
   $("sessions").replaceChildren(...out);
 }
 
+// ---------------------------------------------------------------- prompts a tool sent
+// What every selected ask starts with, when they all start alike: the mark of a prompt that a
+// tool sent in your name. Nothing is left out by this; it only writes the command for you.
+function sharedOpening(p, idxs) {
+  if (idxs.length < 3) return "";
+  let common = null;
+  for (const i of idxs.slice(0, 400)) {
+    const t = textOf(p, i); if (!t || !t.text) return "";
+    const line = t.text.split(/\s+/).filter(Boolean).join(" ").slice(0, 60);
+    if (common === null) common = line;
+    else { let k = 0; while (k < common.length && k < line.length && common[k].toLowerCase() === line[k].toLowerCase()) k++; common = common.slice(0, k); }
+    if (common.length < 20) return "";
+  }
+  return (common || "").trim().length >= 20 ? common.trim() : "";
+}
+const ignoreCommand = (opening) => "driftogram ignore '" + opening.replace(/'/g, "'\\''") + "'";
+
 // ---------------------------------------------------------------- a skill from what was asked
 // The wording comes from the command (D.meta.skillPrompt), so the page and `driftogram skill` say the same.
 function skillPrompt(p, idxs, about) {
@@ -1192,6 +1209,9 @@ function drawSummary(idxs) {
     if (acts.childNodes.length) lines.push(acts);
     if (p.name === "asks" && p.text) lines.push(h("div", { class: "acts" }, h("button", { class: "small", title: "Copies a request for Claude Code: write a skill from the asks in this selection, so you do not have to type them again. Paste it into Claude Code in your project.",
       onclick: () => copyText(skillPrompt(p, idxs, f.text || f.query || ""), "Skill request copied. Paste it into Claude Code in your project, and it writes the skill.") }, "Copy a skill request")));
+    const opening = p.name === "asks" && p.text ? sharedOpening(p, idxs) : "";
+    if (opening) lines.push(h("div", { class: "acts" }, h("button", { class: "small", title: "These " + idxs.length + " prompts all start the same way: \"" + opening + "\". If a tool sent them and you did not type them, this command leaves them out of your history, now and later. Undo it with driftogram ignore --mine.",
+      onclick: () => copyText(ignoreCommand(opening), "Command copied. Run it in a terminal to leave these prompts out. Undo with driftogram ignore --list.") }, "Not typed by you? Copy the command that leaves these out")));
   }
   box.replaceChildren(...lines);
 }

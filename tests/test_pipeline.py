@@ -224,3 +224,30 @@ def test_texts_are_embedded_shortest_first_so_batches_hold_alike_lengths(transcr
     pipeline.refresh(store, allow_fit=False)
     assert seen and all(lengths == sorted(lengths) for lengths in seen)
     assert store.count("embedding") >= 6
+
+
+def test_a_newer_reader_reads_everything_again_and_tidies_what_was_stored(transcript):
+    """What an earlier version stored differently is brought in line with the transcript:
+    a prompt's text is replaced, and a turn the transcript no longer gives is removed."""
+    t = transcript()
+    t.prompt("<system_instruction>The app's standing instructions.</system_instruction> Fix the failing checkout test")
+    t.reply("Fixed.")
+    t.turn("add an index for the slow lookup")
+    t.write()
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    first = store.rows("SELECT id, session FROM turn ORDER BY ts")[0]
+    # as an earlier version left it: the instruction block as the prompt, and a turn that is not one
+    store.db.execute("UPDATE turn SET prompt='<system_instruction>The app''s standing instructions.</system_instruction> Fix' WHERE id=?", (first["id"],))
+    store.db.execute("INSERT INTO turn (id, ts, project, session, prompt, reply_excerpt, tokens, kind) SELECT 'not-a-turn', ts + 1, project, session,"
+                     " 'something a program wrote', '', 0, 'normal' FROM turn WHERE id=?", (first["id"],))
+    store.db.execute("INSERT INTO turn (id, ts, project, session, prompt, reply_excerpt, tokens, kind) SELECT 'file-gone', ts - 100, '/work/old', 'old-session',"
+                     " 'from a transcript that Claude Code has deleted', '', 0, 'normal' FROM turn WHERE id=?", (first["id"],))
+    store.set("reader_version", "0")
+    store.db.commit()
+    pipeline.refresh(store, allow_fit=False)
+    prompts = {r["id"]: r["prompt"] for r in store.rows("SELECT id, prompt FROM turn")}
+    assert prompts[first["id"]] == "Fix the failing checkout test"
+    assert "not-a-turn" not in prompts and "file-gone" in prompts  # only what can be checked against a transcript goes
+    assert store.get("reader_version") == pipeline.READER_VERSION
+    assert not store.missing_embeddings([first["id"]], store.get("embed_model") or pipeline.config.EMBED_MODEL)

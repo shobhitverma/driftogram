@@ -277,14 +277,14 @@ the *Flagged* filter works as before.
 | Unusual turn | It fits no topic, or sits far from its topic's centre | Topics |
 | Possible new topic | Eight or more recent unusual turns that sit close together | Topics |
 | Surge | A topic had more than twice its weekly average this week, and at least 5 turns | 4 weeks of history |
-| Gone quiet | A topic was active in at least 3 earlier weeks and has had nothing for 14 days | 6 weeks of history |
+| Gone quiet | A topic was active in at least 3 earlier weeks and has had nothing for 14 days, while you worked on other things. When nothing at all happened in those 14 days, no topic is listed. | 6 weeks of history |
 | Expensive turn | Tokens above the 95th percentile of your turns, and above 20,000 | 100 turns |
 | Expensive topic | A topic whose typical turn uses at least twice the tokens of your typical turn, with at least 10 turns | 100 turns |
 | Going in circles | Five or more near-identical prompts in a row in one session | — |
 | Rough turn | Three or more failed actions in one turn | — |
-| Half of all tokens went to N sessions | The fewest sessions that together hold half of your tokens are 5 or fewer, and no more than a tenth of your sessions | 20 sessions, 100 turns with tokens |
+| Half of all tokens went to N sessions | The fewest sessions that together hold half of your tokens are 25 or fewer, and no more than a tenth of your sessions | 20 sessions, 100 turns with tokens |
 | Long session | The session grew long enough for Claude Code to compact it. One flag per session, saying how many times | — |
-| Asked again and again | Prompts that mean the same, typed three or more times in three or more sessions | — |
+| Asked again and again | Prompts that mean the same, typed three or more times in three or more sessions. Slash commands are not counted: they are already saved prompts. | — |
 | Repeated action | The same action three or more times in one turn | — |
 | Heavy output | An action whose output is above the 95th percentile and above 20,000 characters | 200 actions |
 | Failure cluster | An action group or tool that fails at least twice as often as your overall rate, with at least 10 actions | 200 actions |

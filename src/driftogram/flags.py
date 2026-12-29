@@ -92,7 +92,9 @@ def ask_flags(
         if span_days >= limits.quiet_history_days:
             quiet_from = now - limits.quiet_days * DAY
             active_weeks = len({int((now - x) // week) for x in mine if x < quiet_from})
-            if active_weeks >= limits.quiet_active_weeks and not (mine >= quiet_from).any():
+            # Only when other work went on: with nothing at all lately the person was away,
+            # and every topic would be listed.
+            if active_weeks >= limits.quiet_active_weeks and not (mine >= quiet_from).any() and (ts >= quiet_from).any():
                 flags.append(Flag("quiet", "asks", f"Gone quiet: {topics[t]['name']}", float(mine.max()), topic=t))
                 topic_flags[t].append("quiet")
 

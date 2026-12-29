@@ -19,6 +19,10 @@ KINDS = ("asks", "actions")
 #: Raised when the way topics are found changes, so stores fitted before are fitted again once.
 #: 2: a few odd items no longer keep a large topic whole; path words every action shares are dropped.
 FIT_VERSION = "2"
+# Raised when the reader comes to read transcripts differently (what counts as a typed prompt,
+# what is taken off the front of one). Every session is then read again, and what an earlier
+# version stored is brought in line with it.
+READER_VERSION = "2"
 EMBEDDED_ACTION_KINDS = ("tool", "subagent", "shell")
 
 
@@ -43,15 +47,27 @@ def ingest(store: Store, deadline: float | None = None, report: Report | None = 
     root = config.transcripts_dir()
     new_turns = new_actions = files = 0
     paths = list(transcript_files(root))
+    reread = store.get("reader_version") != READER_VERSION and store.count("turn") > 0
+    if reread:
+        store.db.execute("DELETE FROM source_file")
+    given: set[str] = set()  # the turns the transcripts give now, and the sessions they were read from
+    sessions: set[str] = set()
+    finished = True
     for path in paths:
         files += 1
         if report and (files % 20 == 1 or files == len(paths)):
             report("Reading sessions", files, len(paths))
         if deadline and time.time() > deadline:
+            finished = False
             break
         if not store.file_changed(path):
             continue
         turns, loose, titles, skipped = read_session(path)
+        if reread:
+            given.update(t.id for t in turns)
+            given.update(skipped)
+            sessions.add(path.stem)
+            sessions.update(t.session for t in turns)
         turns = [t for t in turns if not store.is_forgotten(t.project, t.ts)]
         before = store.count("action")
         new_turns += store.add_turns(turns)
@@ -61,6 +77,11 @@ def ingest(store: Store, deadline: float | None = None, report: Report | None = 
         if turns or loose:
             store.set_titles(titles)
         store.mark_file(path)
+        store.db.commit()
+    if finished:
+        if reread and (store.drop_unread(sessions, given) or store.rewritten):
+            store.set("refit_asks", "1")  # the topics were found with the old reading
+        store.set("reader_version", READER_VERSION)
         store.db.commit()
     return new_turns, new_actions, files
 
@@ -361,7 +382,9 @@ def update_repeats(store: Store) -> int:
     """
     embed_model = store.get("embed_model", config.EMBED_MODEL) or config.EMBED_MODEL
     rows = store.rows(
-        "SELECT id, session FROM turn WHERE kind='normal' AND length(prompt) >= ? ORDER BY ts DESC, id LIMIT ?",
+        # A slash command is already a saved prompt, so running it often is not an ask to save.
+        "SELECT id, session FROM turn WHERE kind='normal' AND length(prompt) >= ? AND prompt NOT LIKE '/%'"
+        " ORDER BY ts DESC, id LIMIT ?",
         (LIMITS.repeat_min_chars, LIMITS.repeat_window))[::-1]
     missing = set(store.missing_embeddings([r["id"] for r in rows], embed_model))
     rows = [r for r in rows if r["id"] not in missing]
