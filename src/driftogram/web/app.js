@@ -186,7 +186,7 @@ const VIEWS = [
   { id: "overview", title: "Overview", panels: ["tree", "day", "flags"] },
   { id: "time", title: "Over time", panels: ["day", "year", "heat"] },
   { id: "effort", title: "Effort", panels: ["effort", "list"] },
-  { id: "insights", title: "Insights", panels: ["insights", "list"] },
+  { id: "insights", title: "Insights", panels: ["insights"] },
   { id: "breakdown", title: "Breakdown", panels: ["breakdown"] },
   { id: "list", title: "List", panels: ["list"] },
   { id: "flags", title: "Flags", panels: ["flags", "list"] },
@@ -1039,7 +1039,7 @@ function drawInsights() {
   const count = (n) => n + (n === 1 ? " session" : " sessions");
   // Monitors first: these are what the person asked to be told about.
   for (const m of NOTED.monitors || []) {
-    cards.push(h("section", { class: "panel hist" + (m.level === "alert" ? " alert" : "") }, h("h2", {}, m.name, h("span", { class: "sub" }, (m.level === "alert" ? "alert" : "monitor") + " · " + count(m.hits.length))),
+    cards.push(h("section", { class: "panel hist wide" + (m.level === "alert" ? " alert" : "") }, h("h2", {}, m.name, h("span", { class: "sub" }, (m.level === "alert" ? "alert" : "monitor") + " · " + count(m.hits.length))),
       m.hits.slice(0, 6).map((hit) => line(hit.evidence || "(no line quoted)", hit.session, "monitor: " + m.name)),
       m.hits.length > 1 ? h("p", { class: "hint" }, h("button", { class: "link", onclick: () => pick(m.hits.map((x) => x.session), "monitor: " + m.name) }, "Show all " + count(m.hits.length))) : null));
   }
@@ -1053,14 +1053,14 @@ function drawInsights() {
   const ends = Object.keys(OUTCOME).map((k) => ({ k, ids: (NOTED.outcomes || {})[k] || [] })).filter((o) => o.ids.length);
   if (ends.length) {
     const spent = (ids) => turnsOf(ids).reduce((sum, i) => sum + ((p.cost && p.cost[i]) || 0), 0), all = ends.reduce((sum, o) => sum + o.ids.length, 0);
-    cards.push(h("section", { class: "panel hist" }, h("h2", {}, "How sessions ended", h("span", { class: "sub" }, "as the model read them")),
-      ends.map((o) => { const cost = spent(o.ids); return row(OUTCOME[o.k], o.ids.length / all, count(o.ids.length) + (cost >= 0.005 ? " · about " + money(cost) : ""), OUTCOME[o.k], () => pick(o.ids, "ended: " + OUTCOME[o.k].toLowerCase())); }),
+    cards.push(h("section", { class: "panel hist" }, h("h2", {}, "How sessions ended", h("span", { class: "sub" }, "sessions · estimated cost")),
+      ends.map((o) => { const cost = spent(o.ids); return row(OUTCOME[o.k], o.ids.length / all, o.ids.length + (cost >= 0.005 ? " · " + money(cost) : ""), OUTCOME[o.k] + ": " + count(o.ids.length) + (cost >= 0.005 ? ", about " + money(cost) + " at list prices" : ""), () => pick(o.ids, "ended: " + OUTCOME[o.k].toLowerCase())); }),
       h("p", { class: "hint" }, "Click a row to see those sessions. An abandoned session is not a failure: it may have answered the question.")));
   }
   if ((NOTED.friction || []).length) {
     const top = NOTED.friction[0].sessions.length;
-    cards.push(h("section", { class: "panel hist" }, h("h2", {}, "Where it went wrong", h("span", { class: "sub" }, "kinds of trouble")),
-      NOTED.friction.map((f) => row(f.kind[0].toUpperCase() + f.kind.slice(1), f.sessions.length / top, count(f.sessions.length), "For example: " + f.examples.join("; "), () => pick(f.sessions, "trouble: " + f.kind))),
+    cards.push(h("section", { class: "panel hist" }, h("h2", {}, "Where it went wrong", h("span", { class: "sub" }, "sessions by kind of trouble")),
+      NOTED.friction.map((f) => row(f.kind[0].toUpperCase() + f.kind.slice(1), f.sessions.length / top, String(f.sessions.length), "For example: " + f.examples.join("; "), () => pick(f.sessions, "trouble: " + f.kind))),
       h("p", { class: "hint" }, "Point at a row for examples.")));
   }
   if ((NOTED.open || []).length) cards.push(h("section", { class: "panel hist wide" }, h("h2", {}, "Left unfinished", h("span", { class: "sub" }, "in the last 30 days")),
