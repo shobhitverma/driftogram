@@ -335,3 +335,26 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
 .nrow .nfrom { flex: 0 1 34%; color: var(--text-2); font-size: .86em; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srow .snote { color: var(--text-2); font-size: .92em; margin: 1px 0 2px; }
 .srow .snote b { font-weight: 600; }
+
+/* Highlights: the way in. One finding to a card, with the one thing to do about it. */
+.hists.home { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+.hcard h2 { font-size: 15px; }
+.hcard.hero h2 { font-size: 20px; font-weight: 600; margin-bottom: 10px; }
+.hcard.quiet { background: transparent; border-style: dashed; }
+.hcard .hint { margin: 10px 0 0; }
+.hcard .hlead { margin: 0 0 6px; }
+.hsearch label { display: block; font-weight: 600; margin-bottom: 6px; }
+.hsearch .hline { display: flex; gap: 8px; }
+.hfind { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--page); color: inherit; }
+.hfind:focus { outline: 2px solid var(--text); outline-offset: 1px; }
+.hsearch .hline .small { font-size: 13.5px; padding: 0 16px; }
+.hchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; color: var(--text-2); font-size: 12px; }
+.hask { display: flex; gap: 8px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--line); }
+.hask .htext { flex: 1; min-width: 0; }
+.hask .quote { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hask .hsub, .hline2 .hval { color: var(--text-2); font-size: 12px; }
+.hask .small { white-space: nowrap; padding: 4px 10px; }
+.hline2 { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 5px 4px; border-top: 1px solid var(--line); }
+.hlist { margin: 4px 0 0; padding-left: 18px; }
+.hlist li { margin: 3px 0; }
+.hcard code { font-size: .92em; padding: 1px 5px; border-radius: 4px; background: var(--page); border: 1px solid var(--line); }

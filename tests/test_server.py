@@ -264,10 +264,13 @@ def test_the_waiting_page_shows_time_and_the_model_download():
     assert "so far" in page and "left" in page and "Downloading" in page
 
 
-def test_the_page_opens_on_sessions_and_offers_search_by_meaning_and_a_skill_request():
+def test_the_page_opens_on_highlights_and_offers_search_by_meaning_and_a_skill_request():
     html = render.render_page({"meta": {}, "asks": {}, "actions": {}, "views": []}, live=False)
     assert 'data-panel="sessions"' in html and 'id: "sessions", title: "Sessions", panels: ["sessions", "tree"]' in html
-    assert 'nav: { asks: "sessions", actions: "sessions" }' in html  # the view the page opens on
+    assert 'data-panel="home"' in html and 'id: "home", title: "Highlights", panels: ["home"]' in html
+    assert 'nav: { asks: "home", actions: "sessions" }' in html  # the view the page opens on
+    for words in ("Find a session by what you remember", "You keep typing these", "Where the money went", "Copy for CLAUDE.md"):
+        assert words in html
     assert "Find by meaning" in html and "type what you remember, then Enter" in html
     assert "Copy a skill request" in html and "D.meta.skillPrompt" in html
 

@@ -8,7 +8,7 @@ The page fills the window and does not scroll. Everything is one click away.
 
 | Column | What it holds |
 |---|---|
-| **Left: views** | Seven ways to look at the same history. **Sessions**, where the page opens: one row for each session, above the topic tree. **Overview** (the topic tree, the per-day chart and what is interesting), **Over time** (per day, the longer view, the driftogram), **Effort**, **Breakdown** (bar charts), **List** and **Flags**. Views you saved are listed below them. |
+| **Left: views** | Ways to look at the same history. **Highlights**, where the page opens: the few findings worth acting on, each with the one thing to do about it. **Sessions**: one row for each session, above the topic tree. **Insights**: what a local AI model noted, when you use one. **Overview** (the topic tree, the per-day chart and what is interesting), **Over time** (per day, the longer view, the driftogram), **Effort**, **Breakdown** (bar charts), **List** and **Flags**. Views you saved are listed below them. |
 | **Middle: panels** | The reports of the view you chose. The **Panels** row above them adds a panel to the view or takes one out: click *List* on the Overview and the list appears beside the charts. **Reset** returns the view to its own panels. A panel that cannot be shown yet is greyed, and hovering it says why. |
 | **Right: filters** | What is filtered now, how many items match, the topics, and a short list for each thing you can filter by. Clicking a chart in the middle changes this column, and clicking here changes the charts. |
 
@@ -172,10 +172,25 @@ legend shows each topic's tokens and share, the per-day chart, the longer view a
 driftogram stack tokens, and a dot's size follows its tokens. Use it to answer "what subject
 used up my allowance", which a per-day or per-session cost tool cannot.
 
+## Highlights
+
+The page opens on **Highlights**. Each card is one finding and what to do about it:
+
+| Card | What it gives you |
+|---|---|
+| **Find a session by what you remember** | Type it in your own words. The sessions closest in meaning are listed, each with the command that resumes it. |
+| **You keep typing these** | The prompts you have asked again and again. **Copy a skill request** copies a request for Claude Code to write a skill from them; **See them** lists the turns. |
+| **Where the money went** | The costliest sessions, and how few of them took half the estimated cost. |
+| **What changed, and what went badly** | Topics that surged or went quiet, rough turns and runs of near-identical prompts. |
+| **Your monitors said yes**, **Tell Claude once**, **Left unfinished** | From a local AI model, when one has read your sessions. Without one, a card says what it would add and how to turn it on. See [Insights from a local AI model](08-insights-from-a-local-model.md). |
+| **Your week, written up** | Copies the recap of the last seven days as Markdown. |
+
+Every card leads to the view that holds the detail.
+
 ## Sessions
 
-The page opens on the **Sessions** view: one row for each session, most recent first, with
-the topic tree under it.
+The **Sessions** view has one row for each session, most recent first, with the topic tree
+under it.
 
 | On a row | It means |
 |---|---|

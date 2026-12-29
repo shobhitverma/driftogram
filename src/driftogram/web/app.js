@@ -150,7 +150,7 @@ const FACETS = {
 // ---------------------------------------------------------------- state
 const newFilter = () => ({ topics: [], split: null, subs: [], range: null, text: "", box: null, facets: {}, items: null, itemsLabel: null, ranked: false, linked: null, query: "" });
 const S = { page: "asks", colourBy: "group", measure: "turns", f: { asks: newFilter(), actions: newFilter() }, view: { asks: { k: 1, x: 0, y: 0 }, actions: { k: 1, x: 0, y: 0 } }, shown: 150, hover: -1,
-  nav: { asks: "sessions", actions: "sessions" }, custom: {}, open: {}, theme: savedTheme(), order: "recent", sessionsShown: 60 };
+  nav: { asks: "home", actions: "sessions" }, custom: {}, open: {}, theme: savedTheme(), order: "recent", sessionsShown: 60 };
 const F = () => S.f[S.page], PG = () => P[S.page];
 // What one item counts for: 1, or its tokens when the page is measuring tokens (turns only).
 // Cost is an estimate: what each turn used, priced at the list prices that came with this page.
@@ -169,6 +169,7 @@ const UNIT = () => (byCost() ? "estimated cost" : byTokens() ? "tokens" : WORDS[
 // panels share the height of the window, and a long panel scrolls inside itself.
 // The order here is the order on the board. Two panels that are not "full" share a row.
 const PANELS = [
+  { id: "home", title: "Highlights", full: true, fit: true },
   { id: "sessions", title: "Sessions", full: true, grow: 4 },
   { id: "tree", title: "Tree", full: true, grow: 3 },
   { id: "map", title: "Map", full: true, grow: 3 },
@@ -182,6 +183,7 @@ const PANELS = [
   { id: "list", title: "List", grow: 2 },
 ];
 const VIEWS = [
+  { id: "home", title: "Highlights", panels: ["home"] },
   { id: "sessions", title: "Sessions", panels: ["sessions", "tree"] },
   { id: "overview", title: "Overview", panels: ["tree", "day", "flags"] },
   { id: "time", title: "Over time", panels: ["day", "year", "heat"] },
@@ -306,7 +308,7 @@ function loadHash() {
     S.f.asks = un(st.a || {}); S.f.actions = un(st.x || {});
     if (["auto", "light", "dark"].includes(st.th)) S.theme = st.th;
     const viewIds = VIEWS.map((v) => v.id), panelIds = PANELS.map((d) => d.id);
-    for (const page of ["asks", "actions"]) S.nav[page] = st.v && viewIds.includes(st.v[page]) ? st.v[page] : "sessions";
+    for (const page of ["asks", "actions"]) S.nav[page] = st.v && viewIds.includes(st.v[page]) ? st.v[page] : page === "asks" ? "home" : "sessions";
     S.custom = {};
     for (const [key, list] of Object.entries(st.pn || {})) if (/^(asks|actions):\w+$/.test(key) && Array.isArray(list)) S.custom[key] = list.filter((id) => panelIds.includes(id));
   } catch (e) { /* a hand-edited or stale address: start clean */ }
@@ -959,11 +961,12 @@ async function rename(t, value) {
 function drawFlags() {
   const p = PG(), box = $("flags"), list = p.flagList.slice(0, 80);
   if (!list.length) { box.replaceChildren(h("div", { class: "empty" }, "Nothing flagged. Some flags need more history before they can appear.")); return; }
-  box.replaceChildren(...list.map((fl) => h("button", { class: "frow", onclick: () => {
-    const f = S.f[S.page] = newFilter(); $("search").value = "";
-    if (fl.items) f.items = fl.items; else if (fl.item !== undefined) f.items = [fl.item]; else if (fl.topic !== undefined) f.topics = [fl.topic];
-    focusOn(f.items || [...Array(p.n).keys()].filter((i) => p.topic[i] === fl.topic)); changed();
-  } }, h("span", {}, fl.label), h("span", { class: "when" }, dateLabel(fl.ts)))));
+  box.replaceChildren(...list.map((fl) => h("button", { class: "frow", onclick: () => openFlag(fl) }, h("span", {}, fl.label), h("span", { class: "when" }, dateLabel(fl.ts)))));
+}
+function openFlag(fl) { // select what a flag is about
+  const p = PG(), f = S.f[S.page] = newFilter(); $("search").value = "";
+  if (fl.items) f.items = fl.items; else if (fl.item !== undefined) f.items = [fl.item]; else if (fl.topic !== undefined) f.topics = [fl.topic];
+  focusOn(f.items || [...Array(p.n).keys()].filter((i) => p.topic[i] === fl.topic)); changed();
 }
 
 // ---------------------------------------------------------------- breakdowns and filter lists
@@ -1070,6 +1073,101 @@ function drawInsights() {
     NOTED.decisions.slice(0, 10).map((o) => line(o.text, o.session, "decision"))));
   cards.push(h("p", { class: "hint wide" }, "Read by " + NOTED.model + " on this computer: " + fmt(NOTED.read) + " of " + fmt(NOTED.sessions) + " sessions. This is a model's reading of your sessions, so check it against the turns before acting on it. ",
     NOTED.read < NOTED.sessions ? h("span", {}, "Read the rest with ", code("driftogram analyse"), ".") : null));
+  box.replaceChildren(...cards);
+}
+
+// ---------------------------------------------------------------- highlights
+// The first thing a person sees: the few findings worth acting on, each with the one thing to
+// do about it. Everything here is also somewhere else on the page; this is the way in.
+function drawHome() {
+  const p = P.asks, box = $("home"), cards = [];
+  const go = (view, then) => { S.page = "asks"; S.f.asks = newFilter(); $("search").value = ""; S.nav.asks = view; if (then) then(); changed(); };
+  const flagTo = (fl) => { S.page = "asks"; S.nav.asks = "flags"; openFlag(fl); };
+  const code = (text) => h("code", {}, text);
+  const more = (label, onclick) => h("button", { class: "link", onclick }, label);
+  const card = (cls, title, sub, ...kids) => h("section", { class: "panel hist hcard " + cls }, h("h2", {}, title, sub ? h("span", { class: "sub" }, sub) : null), ...kids);
+  const plural = (n, word) => fmt(n) + " " + word + (n === 1 ? "" : "s");
+
+  // ---- sessions and what they cost
+  const by = new Map();
+  for (let i = 0; i < p.n; i++) { const s = p.session[i]; if (s < 0) continue; let g = by.get(s); if (!g) by.set(s, g = { s, n: 0, cost: 0, tokens: 0, last: 0 }); g.n++; g.cost += p.cost ? p.cost[i] : 0; g.tokens += p.tokens ? p.tokens[i] : 0; g.last = Math.max(g.last, p.ts[i]); }
+  const sessions = [...by.values()], spent = sessions.reduce((sum, g) => sum + g.cost, 0), days = Math.max(1, Math.round(D.meta.spanDays));
+
+  // ---- find: the search is the feature people come back for
+  const examples = p.topics.filter((t) => t.parent !== -1 && t.name && !/·/.test(t.name)).sort((a, b) => b.size - a.size).slice(0, 4).map((t) => t.name.toLowerCase());
+  const ask = (q) => { $("search").value = q; S.page = "asks"; searchByMeaning(); };
+  const input = h("input", { type: "search", class: "hfind", placeholder: "For example: where I fixed the webhook retries", "aria-label": "Find a session by what you remember", autocomplete: "off", spellcheck: "false",
+    onkeydown: (e) => { if (e.key === "Enter" && e.target.value.trim()) ask(e.target.value.trim()); } });
+  cards.push(card("wide hero", plural(sessions.length, "session") + " in " + (days <= 1 ? "one day" : days + " days") + (spent >= 0.005 ? ", about " + money(spent) + " at list prices" : ""), "",
+    LIVE ? h("div", { class: "hsearch" }, h("label", {}, "Find a session by what you remember, in your own words"),
+      h("div", { class: "hline" }, input, h("button", { class: "small go", onclick: () => { if (input.value.trim()) ask(input.value.trim()); else input.focus(); } }, "Find by meaning")),
+      examples.length ? h("div", { class: "hchips" }, h("span", {}, "Try:"), examples.map((q) => h("button", { class: "small", onclick: () => ask(q) }, q))) : null,
+      h("p", { class: "hint" }, "It matches meaning, not exact words, and each session comes with the command that resumes it."))
+      : h("p", { class: "hint" }, "Search by meaning works on the live page: run ", code("driftogram"), ".")));
+
+  // ---- asked again and again: each one is a skill waiting to be written
+  const repeats = p.flagList.filter((fl) => fl.type === "repeat").sort((a, b) => b.items.length - a.items.length).slice(0, 4);
+  if (repeats.length) {
+    const need = repeats.map((fl) => fl.item).filter((i) => i !== undefined && !textOf(p, i));
+    if (need.length) fetchText(p, need, () => { if (showing("home")) drawHome(); });
+    cards.push(card("wide", "You keep typing these", "each could be a skill you never type again",
+      repeats.map((fl) => { const t = textOf(p, fl.item), times = fl.label.split("(")[1] ? fl.label.split("(")[1].replace(")", "") : plural(fl.items.length, "time");
+        return h("div", { class: "hask" }, h("div", { class: "htext" }, h("div", { class: "quote" }, t && t.text ? "“" + t.text.split(/\s+/).join(" ").slice(0, 200) + "”" : "…"), h("div", { class: "hsub" }, times)),
+          h("button", { class: "small", onclick: () => flagTo(fl) }, "See them"),
+          p.text ? h("button", { class: "small go", title: "Copies a request for Claude Code to write a skill from these asks. Paste it into Claude Code in your project.",
+            onclick: () => fetchText(p, fl.items.filter((i) => !textOf(p, i)), () => copyText(skillPrompt(p, fl.items, ""), "Skill request copied. Paste it into Claude Code in your project, and it writes the skill.")) }, "Copy a skill request") : null); }),
+      h("p", { class: "hint" }, "Paste the request into Claude Code and it writes the skill, a slash command or a line for CLAUDE.md. Sent by a tool, not typed by you? ", more("See them", () => flagTo(repeats[0])), " and the page writes the command that leaves them out.")));
+  }
+
+  // ---- where the money went
+  if (spent >= 0.005) {
+    const top = sessions.slice().sort((a, b) => b.cost - a.cost);
+    let half = 0, sum = 0; while (half < top.length && sum < spent / 2) sum += top[half++].cost;
+    cards.push(card("", "Where the money went", "estimated, at list prices",
+      h("p", { class: "hlead" }, h("b", {}, plural(half, "session")), " of " + fmt(sessions.length) + " took half of it."),
+      top.slice(0, 4).map((g) => h("button", { class: "hrow", title: "Click to see this session", onclick: () => go("sessions", () => { S.f.asks.facets.session = [g.s]; }) },
+        h("span", { class: "hlabel" }, (D.meta.sessions[g.s] || {}).name || "session"), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (g.cost / top[0].cost) * 100) + "%" })), h("span", { class: "hval" }, money(g.cost)))),
+      h("p", { class: "hint" }, more("All sessions, costliest first", () => go("sessions", () => { S.order = "cost"; })), " · ", more("Cost by topic", () => go("overview", () => { S.measure = "cost"; })))));
+  }
+
+  // ---- what changed, and what went badly
+  const moved = p.flagList.filter((fl) => ["surge", "quiet", "new_topic", "expensive_topic"].includes(fl.type)).slice(0, 5);
+  const rough = p.flagList.filter((fl) => ["rough", "circles", "expensive", "costly", "failure_cluster"].includes(fl.type)).slice(0, 5);
+  if (moved.length || rough.length) cards.push(card("", "What changed, and what went badly", "",
+    [...moved, ...rough].slice(0, 7).map((fl) => h("button", { class: "frow", onclick: () => flagTo(fl) }, h("span", {}, fl.label), h("span", { class: "when" }, dateLabel(fl.ts)))),
+    h("p", { class: "hint" }, more("All " + plural(p.flagList.length, "flag"), () => go("flags")), " · ", more("Topics week by week", () => go("time")))));
+
+  // ---- what a local model noted, or how to get it
+  const line = (text, session, label) => h("button", { class: "nrow", title: "Click to see that session", onclick: () => { S.page = "asks"; S.nav.asks = "sessions"; pickItems(turnsOf([session]), label); } },
+    h("span", { class: "ntext" }, text), h("span", { class: "nfrom" }, sessionName(sessionAt.get(session))));
+  if (NOTED.read) {
+    const alerts = (NOTED.monitors || []).filter((m) => m.level === "alert"), watch = (NOTED.monitors || []).filter((m) => m.level !== "alert");
+    const hits = [...alerts, ...watch].flatMap((m) => m.hits.slice(0, 3).map((hit) => ({ m, hit }))).slice(0, 4);
+    if (hits.length) cards.push(card("wide" + (alerts.length ? " alert" : ""), "Your monitors said yes", alerts.length ? plural(alertCount(), "alert") : "questions you asked of every session",
+      hits.map(({ m, hit }) => line([h("b", {}, m.name + ": "), hit.evidence || "(no line quoted)"], hit.session, "monitor: " + m.name)),
+      h("p", { class: "hint" }, more("All of them, and the rest of what the model noted", () => go("insights")), " · Your questions are in ", code("monitors.toml"), " in Driftogram's folder.")));
+    const told = (NOTED.instructions || []).slice(0, 4), open = (NOTED.open || []).slice(0, 4);
+    if (told.length) cards.push(card("", "Tell Claude once", "you said these in more than one session",
+      told.map((g) => h("div", { class: "hline2" }, h("span", {}, g.text), h("span", { class: "hval" }, plural(g.sessions.length, "session")))),
+      h("p", { class: "hint" }, h("button", { class: "small go", onclick: () => copyText(NOTED.instructions.map((g) => "- " + g.text).join("\n"), "Copied as a list. Paste it into CLAUDE.md in your project.") }, "Copy for CLAUDE.md"))));
+    if (open.length) cards.push(card("", "Left unfinished", "in the last 30 days", open.map((o) => line(o.text, o.session, "left unfinished")),
+      h("p", { class: "hint" }, more("More in Insights", () => go("insights")))));
+    cards.push(card("wide quiet", "Ask your whole history a question", "",
+      h("p", { class: "hint" }, "In a terminal: ", code('driftogram ask "what keeps going wrong with the deploys?"'), " The model on your computer answers from its notes on " + plural(NOTED.read, "session") + " and names the sessions behind the answer.")));
+  } else if (!D.meta.project && p.text) {
+    cards.push(card("wide quiet", "Have a model on your own computer read every session", "optional · nothing leaves this computer",
+      h("ul", { class: "hlist" },
+        h("li", {}, h("b", {}, "How each session ended"), " and where it went wrong, with what it cost."),
+        h("li", {}, h("b", {}, "What you had to tell Claude more than once"), ", ready to paste into CLAUDE.md."),
+        h("li", {}, h("b", {}, "Monitors: questions of your own"), ", asked of every session. For example: did the assistant weaken a test to make it pass?"),
+        h("li", {}, h("b", {}, "Ask anything"), " of your whole history, and get the sessions behind the answer.")),
+      h("p", { class: "hint" }, "Works with Ollama, LM Studio, llama.cpp or a GGUF file. In a terminal: ", code("driftogram ai"), " to choose a model, then ", code("driftogram analyse"), ".")));
+  }
+
+  // ---- take it with you
+  if (D.recap) cards.push(card("wide quiet", "Your week, written up", "",
+    h("p", { class: "hint" }, h("button", { class: "small go", onclick: () => copyText(D.recap, "Recap of the last 7 days copied as Markdown. Paste it into a note or a standup.") }, "Copy the recap"),
+      " Seven days as Markdown: topics, sessions, tokens and what is worth a look. For a note or a standup.")));
   box.replaceChildren(...cards);
 }
 
@@ -1384,6 +1482,7 @@ function render() {
   $("timeline-title").textContent = UNIT()[0].toUpperCase() + UNIT().slice(1) + " per " + (bins(p).width > 1 ? "week" : "day");
   $("meta").textContent = fmt(P.asks.n) + " turns · " + fmt(P.actions.n) + " actions · " + (Math.round(D.meta.spanDays) <= 1 ? "1 day" : Math.round(D.meta.spanDays) + " days") + (D.meta.project ? " · " + D.meta.project : "") + (D.meta.sessionFilter ? " · " + D.meta.sessionFilter + (D.meta.sessionFilter > 1 ? " sessions" : " session") + " only" : "");
   layoutBoard(); drawNav(); drawChooser(); drawCrumbs(); drawLegend(); drawFacets();
+  if (showing("home")) drawHome();
   if (showing("sessions")) drawSessions();
   if (showing("tree")) drawTree();
   if (showing("map")) drawMap();
