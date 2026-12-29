@@ -398,3 +398,22 @@ def test_the_state_of_a_run_is_never_newer_than_the_counts_beside_it(history, mo
     state = app.ai_state()
     assert state["waiting"] > 0 and state["run"]["running"] is True  # still running, as far as these counts know
     assert app.ai_state()["run"]["running"] is False  # the next look has both
+
+
+NODE = __import__("shutil").which("node")  # looked up now: the tests' own PATH hides programs
+
+
+def test_the_pages_script_parses(tmp_path):
+    """A slip in app.js breaks the whole page and no Python test would notice. Needs node."""
+    import subprocess
+    from pathlib import Path
+
+    node = NODE
+    if not node:
+        pytest.skip("node is not installed")
+    web = Path(render.__file__).parent / "web"
+    for name in ("app.js",):
+        copy = tmp_path / name.replace(".js", ".mjs")
+        copy.write_text((web / name).read_text(encoding="utf-8"), encoding="utf-8")
+        done = subprocess.run([node, "--check", str(copy)], capture_output=True, text=True)  # noqa: S603
+        assert done.returncode == 0, done.stderr[:600]

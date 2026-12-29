@@ -1181,14 +1181,15 @@ function drawHome() {
   const repeats = p.flagList.filter((fl) => fl.type === "repeat").sort((a, b) => b.items.length - a.items.length).slice(0, 4);
   if (repeats.length) {
     const need = repeats.map((fl) => fl.item).filter((i) => i !== undefined && !textOf(p, i));
-    if (need.length) fetchText(p, need, () => { if (showing("home")) drawHome(); });
-    cards.push(card("wide", "You keep typing these", "each could be a skill you never type again",
+    if (need.length && p.text) fetchText(p, need, () => { if (showing("home")) drawHome(); });
+    cards.push(card("wide", "You keep typing these", p.text ? "each could be a skill you never type again" : "the same ask in several sessions",
       repeats.map((fl) => { const t = textOf(p, fl.item), times = fl.label.split("(")[1] ? fl.label.split("(")[1].replace(")", "") : plural(fl.items.length, "time");
-        return h("div", { class: "hask" }, h("div", { class: "htext" }, h("div", { class: "quote" }, t && t.text ? "“" + t.text.split(/\s+/).join(" ").slice(0, 200) + "”" : "…"), h("div", { class: "hsub" }, times)),
+        return h("div", { class: "hask" }, h("div", { class: "htext" }, h("div", { class: "quote" }, !p.text ? "An ask typed " + times : t && t.text ? "“" + t.text.split(/\s+/).join(" ").slice(0, 200) + "”" : "…"), p.text ? h("div", { class: "hsub" }, times) : null),
           h("button", { class: "small", onclick: () => flagTo(fl) }, "See them"),
           p.text ? h("button", { class: "small go", title: "Copies a request for Claude Code to write a skill from these asks. Paste it into Claude Code in your project.",
             onclick: () => fetchText(p, fl.items.filter((i) => !textOf(p, i)), () => copyText(skillPrompt(p, fl.items, ""), "Skill request copied. Paste it into Claude Code in your project, and it writes the skill.")) }, "Copy a skill request") : null); }),
-      h("p", { class: "hint" }, "Paste the request into Claude Code and it writes the skill, a slash command or a line for CLAUDE.md. Sent by a tool, not typed by you? ", more("See them", () => flagTo(repeats[0])), " and the page writes the command that leaves them out.")));
+      p.text ? h("p", { class: "hint" }, "Paste the request into Claude Code and it writes the skill, a slash command or a line for CLAUDE.md. Sent by a tool, not typed by you? ", more("See them", () => flagTo(repeats[0])), " and the page writes the command that leaves them out.")
+        : h("p", { class: "hint" }, "This copy was made without prompt text, so the prompts themselves are not shown. The live page shows them and writes a skill request from each.")));
   }
 
   // ---- where the money went
