@@ -22,6 +22,31 @@ A long panel, such as the list, scrolls inside itself. In a narrow window the th
 stack and the page scrolls instead. Your view and its panels are kept in the address, like
 the filters.
 
+## Highlights
+
+The page opens on **Highlights**. Each card is one finding and what to do about it:
+
+| Card | What it gives you |
+|---|---|
+| **Find a session by what you remember** | Type it in your own words. The sessions closest in meaning are listed, each with the command that resumes it. |
+| **You keep typing these** | The prompts you have asked again and again. **Copy a skill request** copies a request for Claude Code to write a skill from them; **See them** lists the turns. |
+| **Where the money went** | The costliest sessions, and how few of them took half the estimated cost. |
+| **What changed, and what went badly** | Topics that surged or went quiet, rough turns and runs of near-identical prompts. |
+| **Your monitors said yes**, **Tell Claude once**, **Left unfinished** | From a local AI model, when one has read your sessions. Without one, a card says what it would add and how to turn it on. See [Insights from a local AI model](08-insights-from-a-local-model.md). |
+| **Your week, written up** | Copies the recap of the last seven days as Markdown. |
+
+Every card leads to the view that holds the detail.
+
+![Highlights: the search box with four things to try, four prompts typed again and again with how often, and cards for where the money went and what changed.](img/highlights.webp "Highlights, where the page opens.")
+
+![Further down Highlights: the monitors that said yes, four instructions to tell Claude once with a Copy for CLAUDE.md button, and what was left unfinished.](img/highlights-model.webp "The cards that come from a local AI model, once one has read your sessions.")
+
+Press **/** anywhere to go to the search.
+
+Highlights has the whole width: the Filters column and the panel chooser come back as soon
+as you select something or open another view. With a local model set up, **Ask your whole
+history a question** takes a question and answers it from the model's notes.
+
 ## Prompts and Actions
 
 | Page | One item is | It answers |
@@ -151,7 +176,7 @@ returns you to the same view.
 
 If nothing matches, the tree says so and offers **Reset filters**.
 
-## Sessions
+## Session names
 
 Driftogram reads every Claude Code session it can find, across all your projects, and each
 one has a name.
@@ -171,31 +196,6 @@ a topic's size is how many times you asked. On **Tokens**, it is what those turn
 legend shows each topic's tokens and share, the per-day chart, the longer view and the
 driftogram stack tokens, and a dot's size follows its tokens. Use it to answer "what subject
 used up my allowance", which a per-day or per-session cost tool cannot.
-
-## Highlights
-
-The page opens on **Highlights**. Each card is one finding and what to do about it:
-
-| Card | What it gives you |
-|---|---|
-| **Find a session by what you remember** | Type it in your own words. The sessions closest in meaning are listed, each with the command that resumes it. |
-| **You keep typing these** | The prompts you have asked again and again. **Copy a skill request** copies a request for Claude Code to write a skill from them; **See them** lists the turns. |
-| **Where the money went** | The costliest sessions, and how few of them took half the estimated cost. |
-| **What changed, and what went badly** | Topics that surged or went quiet, rough turns and runs of near-identical prompts. |
-| **Your monitors said yes**, **Tell Claude once**, **Left unfinished** | From a local AI model, when one has read your sessions. Without one, a card says what it would add and how to turn it on. See [Insights from a local AI model](08-insights-from-a-local-model.md). |
-| **Your week, written up** | Copies the recap of the last seven days as Markdown. |
-
-Every card leads to the view that holds the detail.
-
-![Highlights: the search box with four things to try, four prompts typed again and again with how often, and cards for where the money went and what changed.](img/highlights.webp "Highlights, where the page opens.")
-
-![Further down Highlights: the monitors that said yes, four instructions to tell Claude once with a Copy for CLAUDE.md button, and what was left unfinished.](img/highlights-model.webp "The cards that come from a local AI model, once one has read your sessions.")
-
-Press **/** anywhere to go to the search.
-
-Highlights has the whole width: the Filters column and the panel chooser come back as soon
-as you select something or open another view. With a local model set up, **Ask your whole
-history a question** takes a question and answers it from the model's notes.
 
 ## Sessions
 

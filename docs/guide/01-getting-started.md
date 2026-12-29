@@ -92,13 +92,13 @@ Later runs only process what is new and usually take a second or two.
 
 Once the page is open, these five steps show most of what it does.
 
-1. **Read the tree.** Each tile is a topic, and its size is its share of your turns. Point at one for its figures. See [The topic tree](02-reading-the-page.md#the-topic-tree).
-2. **Open the biggest topic.** Click it. Its sub-topics become the tiles, and the Filters column on the right now lists it. Click **All topics** to go back.
-3. **Switch Measure to Tokens.** The tiles resize to what each topic cost. A small tile that grows is work that was expensive for its size.
-4. **Look at Interesting.** The list under the tree is what the rules found: a surge, a topic gone quiet, asks you keep retyping. Click one to see its turns. See [What gets flagged](02-reading-the-page.md#what-gets-flagged).
-5. **Find something you remember.** Type what a past session was about, in your own words, in the search box, and press Enter. See [Finding a session again](02-reading-the-page.md#finding-a-session-again).
+1. **Find something you remember.** The page opens on **Highlights**, with a search box at the top. Type what a past session was about, in your own words, and press Enter. See [Finding a session again](02-reading-the-page.md#finding-a-session-again).
+2. **Look at "You keep typing these".** These are the prompts you have asked again and again. **Copy a skill request** on one, paste it into Claude Code in your project, and Claude writes the skill.
+3. **See where the money went.** The card names the few sessions that took half the estimated cost. Click one to see its turns.
+4. **Open Topics and read the tree.** Each tile is a topic, and its size is its share of your turns. Click the biggest: its sub-topics become the tiles. Switch **Measure** to **Tokens** or **Cost** and the tiles resize to what each topic cost. See [The topic tree](02-reading-the-page.md#the-topic-tree).
+5. **Optional: let a model on your own computer read your sessions.** Open **Insights** and choose one. See [Insights from a local AI model](08-insights-from-a-local-model.md).
 
-> **Tip.** Everything you click becomes a chip at the top of the Filters column. **Clear all** returns to the whole history, and the browser's back button undoes one step.
+> **Tip.** Everything you click becomes a chip at the top of the Filters column, and a bar above the panels says what is selected. **Clear all** returns to the whole history, and the browser's back button undoes one step.
 
 [Worked examples](06-worked-examples.md) goes through nine common questions step by step.
 

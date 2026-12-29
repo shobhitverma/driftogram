@@ -7,14 +7,18 @@
 Driftogram reads the Claude Code session history that is already on your computer and opens
 one interactive page:
 
-- **A tree of topics.** Every topic is a tile sized by its share of your turns or tokens, with its sub-topics inside. Click to open one.
-- **A map of every turn** as an optional panel: one dot each, with similar requests placed together.
-- **Filters that stack**: topic, project, session, dates, tokens, tools used, text search, or a box drawn on the map. Split a topic into its sub-topics.
-- **What is interesting, flagged**: unusual turns, possible new topics, surges, expensive turns, turns where many tool calls failed, prompts going in circles.
+- **Find a session by what you remember.** Type it in your own words; the sessions closest in meaning are listed, each with the command that resumes it.
+- **The prompts you keep typing**, each with a ready-made request for Claude Code to write a skill from them.
+- **Where the cost went.** An estimate at list prices by session, topic and model, and how few sessions took half of it.
+- **A tree of topics.** Every topic is a tile sized by its share of your turns, tokens or cost, with its sub-topics inside. Click to open one.
+- **What changed, flagged**: surges, topics gone quiet, possible new topics, expensive turns, turns where many tool calls failed, prompts going in circles.
+- **Filters that stack**: topic, project, session, dates, tokens, tools used, text search, or a box drawn on an optional map of every turn.
 - **A second page for what Claude did**: every tool call, subagent run and slash command, grouped into kinds of work, with failure rates and output sizes.
+- **Optional: insights from an AI model on your own computer.** It reads each session and notes how it ended, where it went wrong and what you had to tell Claude. It asks questions of your own of every session (monitors), and answers questions about your whole history. Works with Ollama, LM Studio, llama.cpp or a GGUF file.
 
-Everything is computed locally. The only optional use of a language model is giving topics
-short names, on the cheapest Claude model by default, and you are asked first.
+Everything is computed locally. A language model is used in two places, both optional:
+giving topics short names (the cheapest Claude model by default), and the insights above,
+which use a model that runs on your computer.
 
 **Full guide: [driftogram.com/docs](https://driftogram.com/docs/)** (getting started, reading the page,
 commands, privacy, troubleshooting, worked examples, how it works).
