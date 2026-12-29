@@ -453,6 +453,13 @@ class Answer:
     read: int = 0  # how many sessions' notes it was answered from
 
 
+def _without_numbers(text: str) -> str:
+    """An answer without the notes' own numbering, which a smaller model quotes although asked not to."""
+    text = re.sub(r"\s*[\[(]\s*(?:sessions?\s*)?#?\d+(?:\s*(?:,\s*and|,|and|&)\s*#?\d+)*\s*[\])]", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(sessions?)\s+#?\d+(?:\s*(?:,\s*and|,|and|&)\s*#?\d+)*", lambda m: "Some sessions" if m.group(1)[0].isupper() else "some sessions", text, flags=re.IGNORECASE)
+    return " ".join(text.split())
+
+
 def note_lines(store: Store) -> list[tuple[str, str]]:
     """Every note as one line a model can read, newest session first: (session, line)."""
     rows = store.rows("SELECT n.session, n.note, MAX(t.ts) AS last, MAX(t.project) AS project FROM session_note n"
@@ -495,7 +502,7 @@ def answer(store: Store, settings: ai.Settings, question: str, ask: Callable[...
         parts = "\n".join(f"Part {k}: {reply}" for k, reply in enumerate(said, 1))
         joined = _json(ask(settings, _ANSWER_SYSTEM, _ANSWER_JOIN.format(question=question, parts=parts), max_tokens=500))
         text = " ".join(str(joined.get("answer") or "").split()) or " ".join(said)
-    return Answer(text=text, sessions=cited[:8], read=len(lines))
+    return Answer(text=_without_numbers(text), sessions=cited[:8], read=len(lines))
 
 
 def regroup(store: Store, embed: Callable[[list[str]], Any]) -> int:

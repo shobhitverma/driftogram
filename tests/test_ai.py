@@ -12,7 +12,8 @@ from driftogram.store import Store
 @pytest.fixture
 def server():
     """A stand-in for a local model server: lists two models and answers chat with what it is given."""
-    state = {"replies": [], "asked": [], "reject_format": False}
+    state = {"replies": [], "asked": [], "refuse": [], "refused": 0}
+    ai._refused.clear()  # what a server refused is remembered for the life of the program
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -31,10 +32,10 @@ def server():
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            if state["reject_format"] and "response_format" in body:
-                return self._send(400, {"error": "unknown field response_format"})
-            if state["reject_format"] and "chat_template_kwargs" in body:
-                return self._send(400, {"error": "unknown field chat_template_kwargs"})
+            unknown = [name for name in state["refuse"] if name in body]
+            if unknown:
+                state["refused"] += 1
+                return self._send(400, {"error": "unknown field " + unknown[0]})
             state["asked"].append(body)
             reply = state["replies"].pop(0) if state["replies"] else "{}"
             if isinstance(reply, dict):  # a whole choice, for a model that thinks
@@ -77,9 +78,12 @@ def test_chat_and_models_speak_the_openai_api_and_live_without_response_format(s
     assert ai.chat(settings, "system words", "user words") == '{"ok": true}'
     sent = server["asked"][0]
     assert sent["model"] == "small-model" and sent["messages"][1] == {"role": "user", "content": "user words"}
-    server["reject_format"] = True
-    server["replies"] = ['{"ok": 2}']
-    assert ai.chat(settings, "s", "u") == '{"ok": 2}'  # asked again without the field the server refused
+    assert sent["reasoning_effort"] == "none" and sent["chat_template_kwargs"] == {"enable_thinking": False}  # both ways of saying: do not think
+    server["refuse"] = ["reasoning_effort", "response_format"]
+    server["replies"] = ['{"ok": 2}', '{"ok": 3}']
+    assert ai.chat(settings, "s", "u") == '{"ok": 2}'  # asked again without each field the server refused
+    assert server["refused"] == 2 and set(server["asked"][-1]) & {"reasoning_effort", "response_format", "chat_template_kwargs"} == {"chat_template_kwargs"}
+    assert ai.chat(settings, "s", "u") == '{"ok": 3}' and server["refused"] == 2  # and it is remembered: no refusal the second time
     with pytest.raises(ai.AIError, match="could not reach"):
         ai.chat(ai.Settings(url="http://127.0.0.1:9/v1", model="m"), "s", "u", timeout=2)
 
@@ -393,3 +397,8 @@ def test_forgetting_takes_the_models_notes_on_what_was_forgotten(transcript, iso
     store.set("note_instructions", json.dumps([{"text": "Use pnpm, not npm", "sessions": ["s-one", "s-two"]}]))
     store.forget(everything=True)
     assert store.rows("SELECT 1 FROM session_note") == [] and store.get("note_instructions") == "[]"
+
+
+def test_an_answer_loses_the_notes_own_numbers():
+    said = "This was seen in sessions 5 and 7, where it failed [12]. Session 3 was fine (sessions 8, 9, and 14). The 3 retries and the 404 stay."
+    assert notes._without_numbers(said) == "This was seen in some sessions, where it failed. Some sessions was fine. The 3 retries and the 404 stay."

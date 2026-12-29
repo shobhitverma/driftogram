@@ -67,8 +67,14 @@ of a few billion parameters usually can; a model trained for one narrow job usua
 If three sessions in a row come back with nothing usable, Driftogram stops and says so.
 
 A model that "thinks" before it answers is asked not to, since a note needs no deliberation
-and the thinking is slow. If it thinks anyway and runs out of room, Driftogram asks once more
-with more room.
+and the thinking is slow: with thinking on, one small question took a minute on Ollama, and
+a fifth of a second with it off. Servers are told in different ways, so Driftogram sends both
+and drops whichever a server refuses. If a model thinks anyway and runs out of room,
+Driftogram asks once more with more room.
+
+A model of about 4 billion parameters is enough to try it: summaries and outcomes hold up,
+but it is slower to follow instructions, so check what it reports you told Claude. A larger
+model reads more carefully.
 
 ## Read your sessions
 

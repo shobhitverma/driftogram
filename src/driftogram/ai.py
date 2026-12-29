@@ -169,28 +169,41 @@ def check(settings: Settings) -> None:
                       "If that is what you want: driftogram ai use URL MODEL --remote")
 
 
+# Fields a server would not take, by its address, so a refusal costs one extra request, not
+# one for every question. Tried in this order: the two ways of saying "do not think" first.
+_OPTIONAL = ("reasoning_effort", "chat_template_kwargs", "response_format")
+_refused: dict[str, set[str]] = {}
+
+
 def chat(settings: Settings, system: str, user: str, max_tokens: int = 700, timeout: float = 600.0) -> str:
     """One question, one answer. The answer is asked for as JSON."""
     check(settings)
+    address = settings.url.rstrip("/") + "/chat/completions"
     body: dict[str, Any] = {
         "model": settings.model, "temperature": 0, "max_tokens": max_tokens,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "response_format": {"type": "json_object"},
         # A model that "thinks" first is asked not to: a note needs no deliberation, and the
-        # thinking is slow and is counted against the room for the answer.
+        # thinking is slow and is counted against the room for the answer. Servers differ in
+        # how they are told: llama.cpp and vLLM read the first, Ollama the second.
         "chat_template_kwargs": {"enable_thinking": False},
+        "reasoning_effort": "none",
     }
-    address = settings.url.rstrip("/") + "/chat/completions"
+    for name in _refused.get(address, ()):
+        body.pop(name, None)
 
     def send() -> Any:
-        try:
-            return _request(address, body, _key(settings), timeout)
-        except AIError as error:
-            if "answered 4" not in str(error) or not ({"response_format", "chat_template_kwargs"} & set(body)):
-                raise
-            body.pop("response_format", None)  # a server that does not know these fields
-            body.pop("chat_template_kwargs", None)
-            return _request(address, body, _key(settings), timeout)
+        while True:
+            try:
+                return _request(address, body, _key(settings), timeout)
+            except AIError as error:
+                held = [name for name in _OPTIONAL if name in body]
+                # The one the refusal names, when it names one; otherwise the next in order.
+                dropped = next((name for name in held if name in str(error)), held[0] if held else None)
+                if "answered 4" not in str(error) or dropped is None:
+                    raise
+                body.pop(dropped)  # a server that does not know the field: ask again without it
+                _refused.setdefault(address, set()).add(dropped)
 
     try:
         choice = send()["choices"][0]
@@ -203,7 +216,7 @@ def chat(settings: Settings, system: str, user: str, max_tokens: int = 700, time
         if answer or choice.get("finish_reason") == "length":
             return answer  # cut-off thinking is not an answer
         # Some servers put the whole finished answer of such a model in the reasoning field.
-        return str(choice["message"].get("reasoning_content") or "")
+        return str(choice["message"].get("reasoning_content") or choice["message"].get("reasoning") or "")
     except (KeyError, IndexError, TypeError, AttributeError) as error:
         raise AIError("the model server answered in a shape Driftogram does not know") from error
 
