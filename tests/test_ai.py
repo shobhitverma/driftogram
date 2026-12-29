@@ -1,0 +1,210 @@
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import numpy as np
+import pytest
+
+from driftogram import ai, cli, notes, pipeline
+from driftogram.store import Store
+
+
+@pytest.fixture
+def server():
+    """A stand-in for a local model server: lists two models and answers chat with what it is given."""
+    state = {"replies": [], "asked": [], "reject_format": False}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _send(self, code, body):
+            data = json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            self._send(200, {"data": [{"id": "small-model"}, {"id": "big-model"}]})
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if state["reject_format"] and "response_format" in body:
+                return self._send(400, {"error": "unknown field response_format"})
+            state["asked"].append(body)
+            reply = state["replies"].pop(0) if state["replies"] else "{}"
+            self._send(200, {"choices": [{"message": {"content": reply}}]})
+
+    httpd = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    state["url"] = f"http://127.0.0.1:{httpd.server_port}/v1"
+    yield state
+    httpd.shutdown()
+
+
+def test_only_this_computer_and_the_local_network_count_as_local():
+    for url in ("http://127.0.0.1:11434/v1", "http://localhost:1234/v1", "http://192.168.1.20:8080/v1", "http://studio.local:1234/v1", "http://[::1]:8080/v1"):
+        assert ai.is_local(url), url
+    for url in ("https://api.example.com/v1", "http://8.8.8.8/v1", "http://example.org"):
+        assert not ai.is_local(url), url
+    with pytest.raises(ai.AIError, match="not on this computer"):
+        ai.check(ai.Settings(url="https://api.example.com/v1", model="m"))
+    ai.check(ai.Settings(url="https://api.example.com/v1", model="m", remote=True))
+
+
+def test_the_choice_is_kept_in_a_small_file_in_the_home_folder(isolated):
+    assert ai.load() is None
+    path = ai.save(ai.Settings(url="http://127.0.0.1:11434/v1", model='qwen "3"', context=4096))
+    assert path == isolated / "dhome" / "ai.toml"
+    assert ai.load() == ai.Settings(url="http://127.0.0.1:11434/v1", model='qwen "3"', context=4096)
+    ai.save(ai.Settings(gguf="/models/small.gguf", context=2048))
+    assert ai.load() == ai.Settings(gguf="/models/small.gguf", context=2048)
+    path.write_text("this is not toml = = =")
+    assert ai.load() is None
+
+
+def test_chat_and_models_speak_the_openai_api_and_live_without_response_format(server):
+    settings = ai.Settings(url=server["url"], model="small-model")
+    assert ai.models(server["url"]) == ["small-model", "big-model"]
+    server["replies"] = ['{"ok": true}']
+    assert ai.chat(settings, "system words", "user words") == '{"ok": true}'
+    sent = server["asked"][0]
+    assert sent["model"] == "small-model" and sent["messages"][1] == {"role": "user", "content": "user words"}
+    server["reject_format"] = True
+    server["replies"] = ['{"ok": 2}']
+    assert ai.chat(settings, "s", "u") == '{"ok": 2}'  # asked again without the field the server refused
+    with pytest.raises(ai.AIError, match="could not reach"):
+        ai.chat(ai.Settings(url="http://127.0.0.1:9/v1", model="m"), "s", "u", timeout=2)
+
+
+def test_ai_commands_choose_show_and_try_a_model(isolated, server, capsys):
+    assert cli.main(["ai", "use", server["url"]]) == 2  # two models: say which
+    assert "small-model" in capsys.readouterr().out
+    assert cli.main(["ai", "use", server["url"], "missing-model"]) == 1
+    assert cli.main(["ai", "use", "https://api.example.com/v1", "m"]) == 1
+    assert "not on this computer" in capsys.readouterr().out
+    assert cli.main(["ai", "use", server["url"], "big-model", "--context", "4096"]) == 0
+    out = capsys.readouterr().out
+    assert "big-model" in out and "starter monitors" in out
+    assert ai.load() == ai.Settings(url=server["url"], model="big-model", context=4096)
+    assert [m.name for m in notes.load_monitors()] == ["Tests weakened", "Risky command", "Said done, was not", "Scope creep"]
+    server["replies"] = ['{"ok": true}']
+    assert cli.main(["ai", "test"]) == 0 and "answered in" in capsys.readouterr().out
+    assert cli.main(["ai"]) == 0 and "Using big-model" in capsys.readouterr().out
+    assert cli.main(["ai", "off"]) == 0 and ai.load() is None
+    assert cli.main(["analyse"]) == 1 and "No AI model is set" in capsys.readouterr().out
+
+
+def test_a_long_session_is_read_in_pieces_that_fit_the_model():
+    blocks = [f"[turn {k}] USER: " + "word " * 120 for k in range(1, 31)]
+    texts = notes.pieces(blocks, 2000)
+    assert len(texts) > 5 and all(len(t) <= 2000 for t in texts)
+    assert "\n\n".join(texts).count("[turn ") == 30  # every turn is in exactly one piece
+    assert notes.pieces(["x" * 5000], 2000) == ["x" * 2000]  # one enormous turn is cut, not dropped
+
+
+def test_a_models_reply_is_tidied_into_known_fields():
+    raw = {"summary": "  Wanted a fix,\n got it. ", "outcome": "DONE", "friction": [{"what": "ran the wrong tests", "kind": "Wrong_Approach", "turn": 2},
+           {"what": "", "kind": "tests"}, "not a dict"], "corrections": ["Use pnpm", "use pnpm", 7, {"x": 1}], "decisions": "none", "extra": "ignored"}
+    assert notes.tidy(raw) == {"summary": "Wanted a fix, got it.", "outcome": "done", "friction": [{"what": "ran the wrong tests", "kind": "wrong approach", "turn": 2}],
+                               "corrections": ["Use pnpm", "7"], "decisions": [], "open_items": []}
+    assert notes.tidy({})["outcome"] == "unclear"
+    assert notes._json('<think>hmm {"a": 1}</think> Here: {"summary": "x"} thanks') == {"summary": "x"}
+
+
+def _two_sessions(transcript):
+    a = transcript(session="s-one")
+    a.turn("add an index for the slow lookup on orders", tools=[("Bash", {"command": "pytest", "description": "Run the tests"}, "2 failed", True)])
+    a.turn("no, use pnpm not npm, and run the tests before you say it is done")
+    a.write()
+    b = transcript(session="s-two")
+    b.turn("write the release notes for the importer")
+    b.write()
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    return store
+
+
+def test_analyse_reads_each_session_once_and_keeps_notes_and_monitor_hits(transcript, isolated):
+    store = _two_sessions(transcript)
+    notes.write_default_monitors()
+    asked = []
+
+    def ask(settings, system, user, max_tokens=0, timeout=0):
+        asked.append(user)
+        if "Questions:" in user:
+            return json.dumps({"1": {"answer": "no"}, "2": {"answer": "yes", "evidence": "use pnpm not npm", "turn": 2}} if "pnpm" in user else {})
+        if "pnpm" in user:
+            return json.dumps({"summary": "Wanted an index; done after a correction.", "outcome": "done", "corrections": ["Use pnpm, not npm"],
+                               "friction": [{"what": "tests failed", "kind": "tests", "turn": 1}], "open_items": ["benchmark the index"]})
+        return json.dumps({"summary": "Wanted release notes.", "outcome": "abandoned", "corrections": ["Always use pnpm instead of npm"]})
+
+    settings = ai.Settings(url="http://127.0.0.1:1/v1", model="m")
+    report = notes.analyse(store, settings, ask=ask)
+    assert (report.read, report.waiting) == (2, 0) and len(asked) == 4  # a note and the monitors, for each session
+    assert "[turn 1] USER: add an index" in asked[0] or "[turn 1] USER: add an index" in asked[2]
+    assert any("FAILED: Bash: 2 failed" in text for text in asked)
+    assert [(level, name, evidence) for level, name, _, evidence in report.hits] == [("alert", "Risky command", "use pnpm not npm")]
+    hit = store.rows("SELECT session, turn_id, level FROM monitor_hit")[0]
+    second_turn = store.rows("SELECT id FROM turn WHERE session='s-one' ORDER BY ts")[1]["id"]
+    assert (hit["session"], hit["turn_id"], hit["level"]) == ("s-one", second_turn, "alert")
+    assert notes.analyse(store, settings, ask=ask).read == 0 and len(asked) == 4  # nothing new: nothing asked
+
+    data = notes.page_data(store, embed=lambda texts: np.tile(np.eye(8, dtype=np.float32)[0], (len(texts), 1)))
+    assert data["read"] == 2 and data["outcomes"]["abandoned"] == ["s-two"] and data["notes"]["s-one"]["outcome"] == "done"
+    assert data["instructions"] == [{"text": "Use pnpm, not npm", "sessions": ["s-one", "s-two"]}]  # said in two sessions
+    assert data["open"] == [{"session": "s-one", "text": "benchmark the index"}]
+    assert data["friction"] == [{"kind": "tests", "sessions": ["s-one"], "examples": ["tests failed"]}]
+    assert data["monitors"] == [{"name": "Risky command", "level": "alert", "hits": [{"session": "s-one", "turn": second_turn, "evidence": "use pnpm not npm"}]}]
+
+    from driftogram import build
+    page = build.build(store)
+    assert page["insights"]["read"] == 2 and page["insights"]["instructions"][0]["sessions"] == ["s-one", "s-two"]
+    assert build.build(store, text="none")["insights"] == {"read": 0}  # a note holds your words: it goes with the text
+
+    more = transcript(session="s-two")  # the session grows: it is read again
+    more.turn("write the release notes for the importer")
+    more.turn("also mention the new index")
+    more.write()
+    pipeline.refresh(store, allow_fit=False)
+    assert notes.waiting(store, notes.load_monitors()) == ["s-two"]
+    notes.monitors_path().write_text('[[monitor]]\nname = "Mine"\nask = "Was a release mentioned?"\n')
+    assert sorted(notes.waiting(store, notes.load_monitors())) == ["s-one", "s-two"]  # a new question is asked of every session
+    store.forget(everything=True)
+    assert store.count("session_note") == 0 and store.count("monitor_hit") == 0
+
+
+def test_a_session_in_several_pieces_gets_one_note(transcript, isolated):
+    t = transcript(session="s-long")
+    for k in range(12):
+        t.turn(f"step {k}: " + "explain and change the importer " * 12)
+    t.write()
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    calls = []
+
+    def ask(settings, system, user, max_tokens=0, timeout=0):
+        calls.append(user)
+        if "consecutive parts" in user:
+            return json.dumps({"summary": "Reworked the importer in steps.", "outcome": "done"})
+        return json.dumps({"summary": f"part {len(calls)}", "outcome": "partly", "decisions": [f"decision {len(calls)}"], "open_items": ["same thing"]})
+
+    note = notes.read_session(ai.Settings(url="http://127.0.0.1:1/v1", model="m", context=1024 + 600), notes.session_blocks(store, "s-long"), ask)
+    assert len(calls) > 3 and "consecutive parts" in calls[-1]
+    assert note["summary"] == "Reworked the importer in steps." and note["outcome"] == "done"
+    assert note["open_items"] == ["same thing"] and len(note["decisions"]) > 1
+
+
+def test_analyse_command_reports_and_can_fail_on_alerts(transcript, isolated, server, capsys):
+    store = _two_sessions(transcript)
+    store.close()
+    cli.main(["ai", "use", server["url"], "small-model"])
+    capsys.readouterr()
+    note = json.dumps({"summary": "A session.", "outcome": "done"})
+    server["replies"] = [note, json.dumps({"1": {"answer": "yes", "evidence": "skipped the test", "turn": 1}}), note, "{}"]
+    assert cli.main(["analyse", "--check"]) == 3
+    out = capsys.readouterr().out
+    assert "Read 2 sessions" in out and "ALERT  Tests weakened: skipped the test" in out
+    assert cli.main(["analyse", "--check"]) == 0 and "Every session has been read" in capsys.readouterr().out

@@ -64,6 +64,11 @@ CREATE TABLE IF NOT EXISTS auto_turn (
   id TEXT PRIMARY KEY, ts REAL, project TEXT, session TEXT, prompt TEXT, reply_excerpt TEXT,
   tokens INTEGER, tokens_cached INTEGER, duration_ms INTEGER, kind TEXT, truncated INTEGER,
   model TEXT, reason TEXT);
+CREATE TABLE IF NOT EXISTS session_note (
+  session TEXT PRIMARY KEY, model TEXT, version INTEGER, turns INTEGER, made_at REAL, monitors TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS monitor_hit (
+  key TEXT, session TEXT, monitor TEXT, level TEXT, turn_id TEXT, evidence TEXT, made_at REAL,
+  PRIMARY KEY (key, session));
 CREATE TABLE IF NOT EXISTS auto_rule (
   id INTEGER PRIMARY KEY AUTOINCREMENT, opening TEXT UNIQUE, source TEXT, created_at REAL);
 CREATE INDEX IF NOT EXISTS action_turn ON action (turn_id);
@@ -396,7 +401,7 @@ class Store:
         """Delete stored history. Returns the number of turns removed."""
         if everything:
             n = self.count("turn")
-            for table in ("turn", "turn_facts", "turn_usage", "action", "embedding", "topic_model", "topic",
+            for table in ("turn", "turn_facts", "turn_usage", "session_note", "monitor_hit", "action", "embedding", "topic_model", "topic",
                           "assignment", "topic_day", "saved_view", "source_file", "session", "history_day",
                           "auto_turn", "auto_rule"):
                 self.db.execute(f"DELETE FROM {table}")
@@ -452,6 +457,9 @@ class Store:
                         " AND turn_id NOT IN (SELECT id FROM auto_turn)")
         self.db.execute("DELETE FROM turn_usage WHERE turn_id NOT IN (SELECT id FROM turn)"
                         " AND turn_id NOT IN (SELECT id FROM auto_turn)")
+        # A model's notes on a session go when its last turn does.
+        self.db.execute("DELETE FROM session_note WHERE session NOT IN (SELECT session FROM turn)")
+        self.db.execute("DELETE FROM monitor_hit WHERE session NOT IN (SELECT session FROM turn)")
         self.db.execute("DELETE FROM embedding WHERE length(key)=40 AND key NOT IN (SELECT text_hash FROM action)")
         self.db.execute("DELETE FROM assignment WHERE item_id NOT IN (SELECT id FROM turn) AND item_id NOT IN (SELECT text_hash FROM action)")
         self.db.execute("DELETE FROM session WHERE id NOT IN (SELECT session FROM turn) AND id NOT IN (SELECT session FROM action)")

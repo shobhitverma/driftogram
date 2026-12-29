@@ -1,0 +1,246 @@
+"""The connection to a local AI model, for the insights that need one.
+
+Driftogram speaks the OpenAI-compatible chat API, which Ollama, LM Studio, llama.cpp's server,
+Jan and vLLM all offer. The choice is kept in ``ai.toml`` in Driftogram's folder:
+
+    url = "http://127.0.0.1:11434/v1"
+    model = "qwen3:8b"
+    context = 8192
+
+or, to have Driftogram start llama.cpp's server itself for the length of a run:
+
+    gguf = "/path/to/model.gguf"
+    context = 8192
+
+An address that is not on this computer or the local network is refused unless ``remote = true``
+is set: what a model is sent is the text of your prompts.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import ipaddress
+import json
+import os
+import shutil
+import socket
+import subprocess
+import time
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from .config import home
+
+# Where the usual local servers listen. The order is the order they are looked for in.
+PRESETS = {
+    "ollama": "http://127.0.0.1:11434/v1",
+    "lmstudio": "http://127.0.0.1:1234/v1",
+    "llamacpp": "http://127.0.0.1:8080/v1",
+    "jan": "http://127.0.0.1:1337/v1",
+    "vllm": "http://127.0.0.1:8000/v1",
+}
+NAMES = {"ollama": "Ollama", "lmstudio": "LM Studio", "llamacpp": "llama.cpp", "jan": "Jan", "vllm": "vLLM"}
+CHARS_PER_TOKEN = 3.5  # a careful guess: enough to keep a request inside the model's context
+
+
+class AIError(RuntimeError):
+    """The model could not be reached or did not answer usefully. The message is for the user."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    url: str = ""
+    model: str = ""
+    context: int = 8192  # tokens the model reads at once
+    gguf: str = ""  # a model file for Driftogram to serve with llama-server
+    key_env: str = ""  # the name of an environment variable that holds an API key, if one is needed
+    remote: bool = False  # the user has said an address off this computer is meant
+
+    @property
+    def label(self) -> str:
+        """What to call the model: its name, without the folders a server may put in front."""
+        if self.gguf:
+            return Path(self.gguf).name
+        return f"{self.model.replace(chr(92), '/').rsplit('/', 1)[-1] if self.model.endswith('.gguf') else self.model} at {self.url}"
+
+
+def config_path() -> Path:
+    return home() / "ai.toml"
+
+
+def load() -> Settings | None:
+    """The saved choice, or None when no model has been chosen."""
+    try:
+        raw = tomllib.loads(config_path().read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    context = raw.get("context")
+    found = Settings(
+        url=str(raw.get("url") or "").rstrip("/"), model=str(raw.get("model") or ""),
+        context=int(context) if isinstance(context, int) and context >= 1024 else 8192,
+        gguf=str(raw.get("gguf") or ""), key_env=str(raw.get("key_env") or ""), remote=raw.get("remote") is True)
+    return found if (found.url and found.model) or found.gguf else None
+
+
+def save(settings: Settings) -> Path:
+    def quoted(value: str) -> str:
+        return json.dumps(value)  # a JSON string is a valid TOML basic string
+
+    lines = ["# The local AI model Driftogram uses for insights. Change it with: driftogram ai use ..."]
+    if settings.gguf:
+        lines.append(f"gguf = {quoted(settings.gguf)}")
+    else:
+        lines += [f"url = {quoted(settings.url)}", f"model = {quoted(settings.model)}"]
+    lines.append(f"context = {settings.context}")
+    if settings.key_env:
+        lines.append(f"key_env = {quoted(settings.key_env)}")
+    if settings.remote:
+        lines.append("remote = true")
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def is_local(url: str) -> bool:
+    """True for this computer and the local network: the places prompts may be sent unasked."""
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    if host in ("localhost", "host.docker.internal") or host.endswith((".local", ".lan", ".internal", ".localhost")):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private or address.is_link_local
+
+
+def _request(url: str, body: dict | None, key: str, timeout: float) -> Any:
+    headers = {"Content-Type": "application/json", "User-Agent": "driftogram"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(url, data=data, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as reply:  # noqa: S310 - the user's own address
+            return json.loads(reply.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", "replace")[:200]
+        raise AIError(f"the model server answered {error.code}: {detail}") from error
+    except (urllib.error.URLError, OSError, TimeoutError) as error:
+        raise AIError(f"could not reach {url} ({getattr(error, 'reason', error)})") from error
+    except ValueError as error:
+        raise AIError(f"{url} did not answer in JSON") from error
+
+
+def _key(settings: Settings) -> str:
+    return os.environ.get(settings.key_env, "") if settings.key_env else ""
+
+
+def models(url: str, key: str = "", timeout: float = 3.0) -> list[str]:
+    """The models a server offers."""
+    found = _request(url.rstrip("/") + "/models", None, key, timeout)
+    rows = found.get("data") if isinstance(found, dict) else None
+    return [str(r.get("id")) for r in rows or [] if isinstance(r, dict) and r.get("id")]
+
+
+def detect(timeout: float = 0.6) -> list[tuple[str, str, list[str]]]:
+    """The local servers that answer now: (name, address, models)."""
+    found = []
+    for name, url in PRESETS.items():
+        try:
+            found.append((name, url, models(url, timeout=timeout)))
+        except AIError:
+            continue
+    return found
+
+
+def check(settings: Settings) -> None:
+    """Refuse an address off this computer unless the user asked for one."""
+    if settings.url and not settings.remote and not is_local(settings.url):
+        raise AIError(f"{settings.url} is not on this computer or your local network. Your prompts would be sent there. "
+                      "If that is what you want: driftogram ai use URL MODEL --remote")
+
+
+def chat(settings: Settings, system: str, user: str, max_tokens: int = 700, timeout: float = 600.0) -> str:
+    """One question, one answer. The answer is asked for as JSON."""
+    check(settings)
+    body: dict[str, Any] = {
+        "model": settings.model, "temperature": 0, "max_tokens": max_tokens,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "response_format": {"type": "json_object"},
+    }
+    address = settings.url.rstrip("/") + "/chat/completions"
+    try:
+        found = _request(address, body, _key(settings), timeout)
+    except AIError as error:
+        if "answered 4" not in str(error):
+            raise
+        body.pop("response_format")  # a server that does not know the field
+        found = _request(address, body, _key(settings), timeout)
+    try:
+        message = found["choices"][0]["message"]
+        # A model that "thinks" can put its whole answer in the reasoning field and leave the
+        # answer empty; some servers do that for every reply of such a model.
+        return str(message.get("content") or message.get("reasoning_content") or "")
+    except (KeyError, IndexError, TypeError, AttributeError) as error:
+        raise AIError("the model server answered in a shape Driftogram does not know") from error
+
+
+def room(settings: Settings, reserve: int) -> int:
+    """How many characters of your history fit one request, leaving ``reserve`` tokens for the rest."""
+    return max(1500, int((settings.context - reserve) * CHARS_PER_TOKEN))
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+@contextlib.contextmanager
+def ready(settings: Settings, wait: float = 180.0) -> Iterator[Settings]:
+    """The settings to talk to. For a GGUF file, llama.cpp's server is started and stopped here."""
+    if not settings.gguf:
+        check(settings)
+        yield settings
+        return
+    exe = shutil.which("llama-server")
+    if not exe:
+        raise AIError("a GGUF file needs llama.cpp's server. Install it (for example: brew install llama.cpp) "
+                      "or choose a running server with: driftogram ai use ollama")
+    if not Path(settings.gguf).is_file():
+        raise AIError(f"the model file {settings.gguf} was not found")
+    port = _free_port()
+    log = (home() / "llama-server.log").open("w", encoding="utf-8")
+    server = subprocess.Popen(  # noqa: S603 - the user's own model file, on a local port
+        [exe, "-m", settings.gguf, "--host", "127.0.0.1", "--port", str(port), "-c", str(settings.context)],
+        stdout=log, stderr=subprocess.STDOUT)
+    url = f"http://127.0.0.1:{port}"
+    try:
+        deadline = time.time() + wait
+        while True:
+            if server.poll() is not None:
+                log.flush()
+                said = (home() / "llama-server.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()[:1] or [""]
+                raise AIError(f"llama-server stopped while loading the model: {said[0][:160]} (the rest is in {home() / 'llama-server.log'})")
+            try:
+                _request(url + "/health", None, "", 2.0)
+                break
+            except AIError:
+                if time.time() > deadline:
+                    raise AIError(f"the model did not finish loading in {int(wait)} seconds") from None
+                time.sleep(0.5)
+        yield replace(settings, url=url + "/v1", model=Path(settings.gguf).stem)
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            server.kill()
+        log.close()

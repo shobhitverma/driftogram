@@ -177,6 +177,7 @@ const PANELS = [
   { id: "year", title: "The longer view", grow: 1.1 },
   { id: "heat", title: "Driftogram", full: true, grow: 1.5 },
   { id: "effort", title: "Effort", full: true, fit: true },
+  { id: "insights", title: "Insights", full: true, fit: true },
   { id: "breakdown", title: "Breakdown", full: true, grow: 3 },
   { id: "list", title: "List", grow: 2 },
 ];
@@ -185,6 +186,7 @@ const VIEWS = [
   { id: "overview", title: "Overview", panels: ["tree", "day", "flags"] },
   { id: "time", title: "Over time", panels: ["day", "year", "heat"] },
   { id: "effort", title: "Effort", panels: ["effort", "list"] },
+  { id: "insights", title: "Insights", panels: ["insights", "list"] },
   { id: "breakdown", title: "Breakdown", panels: ["breakdown"] },
   { id: "list", title: "List", panels: ["list"] },
   { id: "flags", title: "Flags", panels: ["flags", "list"] },
@@ -1008,6 +1010,68 @@ function drawEffort() {
   $("effort").replaceChildren(...(cards.length ? cards : [h("div", { class: "panel empty" }, "Nothing stands out in this selection.")]));
 }
 
+// ---------------------------------------------------------------- what a local AI model noted
+// These are a model's reading of each session, made on this computer by `driftogram analyse`.
+// They never change a count: a card says what the model noted and a click shows the turns.
+const NOTED = D.insights || { read: 0 };
+const OUTCOME = { done: "Finished", partly: "Partly done", abandoned: "Abandoned", unclear: "Unclear" };
+const sessionAt = new Map((D.meta.sessions || []).map((s, k) => [s.id, k]));
+function turnsOf(ids) { // the turns of these sessions, on the Prompts page
+  const p = P.asks, want = new Set(ids.map((id) => sessionAt.get(id)).filter((k) => k !== undefined)), out = [];
+  for (let i = 0; i < p.n; i++) if (want.has(p.session[i])) out.push(i);
+  return out;
+}
+function drawInsights() {
+  const box = $("insights"), p = P.asks, cards = [];
+  const code = (text) => h("code", {}, text);
+  if (!NOTED.read) {
+    box.replaceChildren(h("section", { class: "panel hist wide" }, h("h2", {}, "Insights from a model on your own computer"),
+      h("p", { class: "hint" }, "A local AI model can read each session and note how it ended, where it went wrong, what you had to tell Claude more than once, and anything you ask it to watch for. It runs on this computer; nothing is sent anywhere."),
+      h("p", { class: "hint" }, "In a terminal: ", code("driftogram ai"), " shows the model servers running here (Ollama, LM Studio, llama.cpp and others) and how to choose one or point at a GGUF file. Then ", code("driftogram analyse"), " reads your sessions, newest first. It can be stopped and carried on later."),
+      h("p", { class: "hint" }, "Questions of your own are kept in ", code("monitors.toml"), " in Driftogram's folder: each is asked of every session, and a yes is listed here with the line that shows it.")));
+    return;
+  }
+  const pick = (ids, label) => { if (S.page !== "asks") { S.page = "asks"; } pickItems(turnsOf(ids), label); };
+  const row = (label, bar, value, title, onclick, cls) => h("button", { class: "hrow" + (cls ? " " + cls : ""), title, onclick },
+    h("span", { class: "hlabel" }, label), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(0, Math.min(100, bar * 100)) + "%" })), h("span", { class: "hval" }, value));
+  const line = (text, session, label) => h("button", { class: "nrow", title: "From: " + sessionName(sessionAt.get(session)) + ". Click to see that session.", onclick: () => pick([session], label) },
+    h("span", { class: "ntext" }, text), h("span", { class: "nfrom" }, sessionName(sessionAt.get(session))));
+  const count = (n) => n + (n === 1 ? " session" : " sessions");
+  // Monitors first: these are what the person asked to be told about.
+  for (const m of NOTED.monitors || []) {
+    cards.push(h("section", { class: "panel hist" + (m.level === "alert" ? " alert" : "") }, h("h2", {}, m.name, h("span", { class: "sub" }, (m.level === "alert" ? "alert" : "monitor") + " · " + count(m.hits.length))),
+      m.hits.slice(0, 6).map((hit) => line(hit.evidence || "(no line quoted)", hit.session, "monitor: " + m.name)),
+      m.hits.length > 1 ? h("p", { class: "hint" }, h("button", { class: "link", onclick: () => pick(m.hits.map((x) => x.session), "monitor: " + m.name) }, "Show all " + count(m.hits.length))) : null));
+  }
+  if ((NOTED.instructions || []).length) {
+    const top = NOTED.instructions[0].sessions.length;
+    cards.push(h("section", { class: "panel hist" }, h("h2", {}, "What to tell Claude once", h("span", { class: "sub" }, "said in more than one session")),
+      NOTED.instructions.map((g) => row(g.text, g.sessions.length / top, count(g.sessions.length), g.text, () => pick(g.sessions, "told Claude: " + g.text.slice(0, 30)))),
+      h("p", { class: "hint" }, "A line in CLAUDE.md would save saying these again. ",
+        h("button", { class: "small", onclick: () => copyText(NOTED.instructions.map((g) => "- " + g.text).join("\n"), "Copied as a list. Paste it into CLAUDE.md in your project.") }, "Copy for CLAUDE.md"))));
+  }
+  const ends = Object.keys(OUTCOME).map((k) => ({ k, ids: (NOTED.outcomes || {})[k] || [] })).filter((o) => o.ids.length);
+  if (ends.length) {
+    const spent = (ids) => turnsOf(ids).reduce((sum, i) => sum + ((p.cost && p.cost[i]) || 0), 0), all = ends.reduce((sum, o) => sum + o.ids.length, 0);
+    cards.push(h("section", { class: "panel hist" }, h("h2", {}, "How sessions ended", h("span", { class: "sub" }, "as the model read them")),
+      ends.map((o) => { const cost = spent(o.ids); return row(OUTCOME[o.k], o.ids.length / all, count(o.ids.length) + (cost >= 0.005 ? " · about " + money(cost) : ""), OUTCOME[o.k], () => pick(o.ids, "ended: " + OUTCOME[o.k].toLowerCase())); }),
+      h("p", { class: "hint" }, "Click a row to see those sessions. An abandoned session is not a failure: it may have answered the question.")));
+  }
+  if ((NOTED.friction || []).length) {
+    const top = NOTED.friction[0].sessions.length;
+    cards.push(h("section", { class: "panel hist" }, h("h2", {}, "Where it went wrong", h("span", { class: "sub" }, "kinds of trouble")),
+      NOTED.friction.map((f) => row(f.kind[0].toUpperCase() + f.kind.slice(1), f.sessions.length / top, count(f.sessions.length), "For example: " + f.examples.join("; "), () => pick(f.sessions, "trouble: " + f.kind))),
+      h("p", { class: "hint" }, "Point at a row for examples.")));
+  }
+  if ((NOTED.open || []).length) cards.push(h("section", { class: "panel hist wide" }, h("h2", {}, "Left unfinished", h("span", { class: "sub" }, "in the last 30 days")),
+    NOTED.open.slice(0, 10).map((o) => line(o.text, o.session, "left unfinished"))));
+  if ((NOTED.decisions || []).length) cards.push(h("section", { class: "panel hist wide" }, h("h2", {}, "Decided", h("span", { class: "sub" }, "in the last 30 days")),
+    NOTED.decisions.slice(0, 10).map((o) => line(o.text, o.session, "decision"))));
+  cards.push(h("p", { class: "hint wide" }, "Read by " + NOTED.model + " on this computer: " + fmt(NOTED.read) + " of " + fmt(NOTED.sessions) + " sessions. This is a model's reading of your sessions, so check it against the turns before acting on it. ",
+    NOTED.read < NOTED.sessions ? h("span", {}, "Read the rest with ", code("driftogram analyse"), ".") : null));
+  box.replaceChildren(...cards);
+}
+
 // ---------------------------------------------------------------- where effort went
 // Counted over the current selection. Nothing here is a verdict: it shows where turns, tokens
 // and repeated work piled up, so you can look.
@@ -1137,6 +1201,7 @@ function drawSessions() {
     return h("div", { class: "item srow", role: "button", tabindex: "0", "aria-pressed": String(chosen.has(g.s)), title: "Click to see this session's " + WORDS[S.page][1],
       onclick: () => setFacet("session", g.s), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFacet("session", g.s); } } },
       strip, h("div", { class: "body" }, h("div", { class: "sname" }, meta.name || "session"),
+        (NOTED.notes || {})[meta.id] && !ranked ? h("div", { class: "snote" }, h("b", {}, OUTCOME[NOTED.notes[meta.id].outcome] + ". "), NOTED.notes[meta.id].summary) : null,
         hit && hit.text ? h("div", { class: "hit" }, hit.text) : null,
         h("div", { class: "sub" }, sub.map((x) => (typeof x === "string" ? h("span", {}, x) : x)))));
   });
@@ -1326,6 +1391,7 @@ function render() {
   if (showing("year")) drawYear();
   if (showing("heat")) drawHeat();
   if (showing("effort")) drawEffort();
+  if (showing("insights")) drawInsights();
   if (showing("breakdown")) drawBreakdown();
   drawList();
 }

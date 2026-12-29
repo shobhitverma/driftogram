@@ -27,7 +27,7 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="driftogram",
         description="A local picture of what you use Claude Code for: a tree of topics, with what changed flagged.")
-    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices"], help="optional sub-command")
+    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze"], help="optional sub-command")
     p.add_argument("query", nargs="*", help="find, skill: what to look for, in your own words. ignore: how the prompts to leave out start")
     p.add_argument("--version", action="version", version=f"driftogram {__version__}")
     p.add_argument("--no-open", action="store_true", help="print the address instead of opening a browser")
@@ -50,6 +50,13 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--before", metavar="DATE", help="forget: everything before this date (YYYY-MM-DD)")
     p.add_argument("--all", action="store_true", help="forget: everything")
     p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    p.add_argument("--remote", action="store_true",
+                   help="ai use: the model is not on this computer or your network, and your prompts may be sent to it")
+    p.add_argument("--context", type=int, metavar="TOKENS", help="ai use: how many tokens the model reads at once (default 8192)")
+    p.add_argument("--key-env", metavar="NAME", help="ai use: the environment variable that holds the server's API key, if it needs one")
+    p.add_argument("--limit", type=int, metavar="N", help="analyse: read at most this many sessions")
+    p.add_argument("--minutes", type=float, metavar="N", help="analyse: stop after about this long")
+    p.add_argument("--check", action="store_true", help="analyse: exit with an error when an alert-level monitor found something")
     p.add_argument("--update", action="store_true",
                    help="prices: fetch the current price list (the only thing this command sends is the request for it)")
     p.add_argument("--list", action="store_true", help="ignore: show the automatic prompts that are left out, and why")
@@ -227,6 +234,146 @@ def _prices(store: Store, update: bool) -> int:
     return 0
 
 
+def _ai(args) -> int:
+    """Choose, show or try the local AI model."""
+    from . import ai, notes
+
+    words = list(args.query)
+    action = words[0] if words else "show"
+    if action == "off":
+        ai.config_path().unlink(missing_ok=True)
+        print("No AI model is set. The notes already made stay on the page.")
+        return 0
+    if action == "use":
+        if len(words) < 2:
+            print("Say which: driftogram ai use ollama MODEL | lmstudio MODEL | llamacpp | URL MODEL | /path/to/model.gguf")
+            return 2
+        target, name = words[1], " ".join(words[2:])
+        context = args.context if args.context and args.context >= 1024 else 8192
+        if target.lower().endswith(".gguf"):
+            chosen = ai.Settings(gguf=str(Path(target).expanduser().resolve()), context=context)
+            if not Path(chosen.gguf).is_file():
+                print(f"No file at {chosen.gguf}.")
+                return 1
+        else:
+            url = ai.PRESETS.get(target.lower(), target).rstrip("/")
+            if not url.startswith(("http://", "https://")):
+                print(f"{target} is not a server Driftogram knows ({', '.join(ai.PRESETS)}), an address or a .gguf file.")
+                return 2
+            chosen = ai.Settings(url=url, model=name, context=context, key_env=args.key_env or "", remote=bool(args.remote))
+            try:
+                ai.check(chosen)
+                offered = ai.models(url, os.environ.get(chosen.key_env, "") if chosen.key_env else "")
+            except ai.AIError as error:
+                print(f"Could not use it: {error}")
+                return 1
+            if not name:
+                if len(offered) != 1:
+                    print("Say which model: driftogram ai use " + target + " MODEL")
+                    for model in offered[:30]:
+                        print("  " + model)
+                    return 2
+                chosen = ai.Settings(url=url, model=offered[0], context=context, key_env=chosen.key_env, remote=chosen.remote)
+            elif offered and name not in offered:
+                print(f"The server does not list {name}. It has: {', '.join(offered[:12])}")
+                return 1
+        path = ai.save(chosen)
+        print(f"Using {chosen.label}, reading {chosen.context:,} tokens at a time. Saved in {path}.")
+        if notes.write_default_monitors():
+            print(f"Four starter monitors are in {notes.monitors_path()}. Edit them, or add your own.")
+        print("Try it: driftogram ai test     Then read your sessions: driftogram analyse")
+        return 0
+    saved = ai.load()
+    if action == "test":
+        if saved is None:
+            print("No AI model is set. See: driftogram ai")
+            return 1
+        try:
+            with ai.ready(saved) as live:
+                started = time.time()
+                reply = ai.chat(live, "Reply with one JSON object and nothing else.", 'Reply with {"ok": true}', max_tokens=200, timeout=120)
+        except ai.AIError as error:
+            print(f"It did not work: {error}")
+            return 1
+        if '"ok"' not in reply:
+            print(f"{saved.label} answered in {time.time() - started:.1f}s, but not with the JSON it was asked for: {' '.join(reply.split())[:80] or '(nothing)'}")
+            print("Insights need a model that can follow that. A larger or newer one usually does.")
+            return 1
+        print(f"{saved.label} answered in {time.time() - started:.1f}s: {' '.join(reply.split())[:80]}")
+        return 0
+    if saved is not None:
+        print(f"Using {saved.label}, reading {saved.context:,} tokens at a time ({ai.config_path()}).")
+    else:
+        print("No AI model is set. Driftogram can use one that runs on this computer to read each session and note")
+        print("how it ended, where it went wrong, what you had to tell Claude, and anything you ask it to watch for.")
+    found = ai.detect()
+    if found:
+        print("Running on this computer now:")
+        for name, url, offered in found:
+            print(f"  {ai.NAMES[name]} at {url}: {', '.join(offered[:8]) or 'no models loaded'}{' …' if len(offered) > 8 else ''}")
+    else:
+        print("No model server is running on the usual ports (Ollama, LM Studio, llama.cpp, Jan, vLLM).")
+    print("Choose one:")
+    print("  driftogram ai use ollama MODEL            a server by name: ollama, lmstudio, llamacpp, jan, vllm")
+    print("  driftogram ai use http://HOST:PORT/v1 MODEL   any server that speaks the OpenAI chat API")
+    print("  driftogram ai use /path/to/model.gguf     a model file; Driftogram starts llama-server for each run")
+    print("  --context TOKENS sets how much the model reads at once.   driftogram ai off   forgets the choice.")
+    return 0
+
+
+def _analyse(store: Store, args) -> int:
+    """Have the local model read the sessions it has not read, and ask the monitors' questions."""
+    from . import ai, notes
+
+    chosen = ai.load()
+    if chosen is None:
+        print("No AI model is set. Choose one first: driftogram ai")
+        return 1
+    monitors = notes.load_monitors()
+    todo = notes.waiting(store, monitors, args.days)
+    if not todo:
+        print("Every session has been read. Open the page and look at Insights.")
+        return 0
+    count = min(len(todo), args.limit) if args.limit else len(todo)
+    say(f"Reading {count:,} of {len(todo):,} sessions with {chosen.label}"
+        f"{f', and asking {len(monitors)} monitor questions of each' if monitors else ''}. Ctrl-C stops; what is read is kept.")
+    started = time.time()
+
+    def progress(number: int, total: int, session: str) -> None:
+        spent = time.time() - started
+        left = f", about {max(1, round(spent / (number - 1) * (total - number + 1) / 60))} min left" if number > 3 else ""
+        print(f"\r  {number:,} of {total:,}{left}   ", end="", file=sys.stderr, flush=True)
+
+    try:
+        with ai.ready(chosen) as live:
+            report = notes.analyse(store, live, days=args.days, limit=args.limit, minutes=args.minutes, progress=progress)
+    except ai.AIError as error:
+        say()
+        say(f"Could not start: {error}")
+        return 1
+    except KeyboardInterrupt:
+        say()
+        say("Stopped. What was read is kept; run it again to carry on.")
+        return 130
+    say()
+    if report.read:
+        from .embed import embed_texts
+        try:
+            notes.regroup(store, embed_texts)  # what was said in more than one session
+        except Exception:  # the embedding model is not there: the rest of the notes still stand
+            pass
+    print(f"Read {report.read:,} sessions in {report.seconds / 60:.1f} min. {report.waiting:,} still to read.")
+    if report.stopped:
+        print(f"Stopped early: {report.stopped}")
+    alerts = 0
+    for level, name, session, evidence in sorted(report.hits):
+        alerts += level == "alert"
+        print(f"  {'ALERT' if level == 'alert' else 'note '}  {name}: {evidence or '(no line quoted)'}  [{session[:8]}]")
+    if report.read:
+        print("Open the page and look at Insights: driftogram")
+    return 3 if args.check and alerts else 0
+
+
 def _skill(store: Store, query: str) -> int:
     """Print a request for Claude Code: write a skill from the asks closest in meaning to the query."""
     from . import search, skill
@@ -351,6 +498,10 @@ def main(argv: list[str] | None = None) -> int:
             return _ignore(store, args)
         if args.command == "prices":
             return _prices(store, args.update)
+        if args.command == "ai":
+            return _ai(args)
+        if args.command in ("analyse", "analyze"):
+            return _analyse(store, args)
         for flag, value in (("keep", args.keep), ("history", args.history)):
             if value:
                 if value != "forever" and not value.isdigit():

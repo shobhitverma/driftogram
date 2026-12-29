@@ -1,0 +1,120 @@
+# Insights from a local AI model
+
+Counts, topics and flags say what you worked on and what it cost. They cannot say why a
+session went the way it did. A model can, by reading it. Driftogram can use an AI model that
+runs on your own computer to read each session and note:
+
+- **how it ended**: finished, partly done, abandoned or unclear;
+- **where it went wrong**, and what kind of trouble it was;
+- **what you had to tell Claude** about how to work, such as "use pnpm, not npm";
+- **what was decided**, and **what was left unfinished**.
+
+It also asks **questions of your own** of every session, and lists each yes with the line
+that shows it. These are called monitors.
+
+This is optional and separate from the rest. Nothing here changes a count, a topic or a
+cost: a note is a model's reading, and the page says so.
+
+## Choose a model
+
+Driftogram talks to any server that speaks the OpenAI chat API, which Ollama, LM Studio,
+llama.cpp's server, Jan and vLLM all do.
+
+```
+driftogram ai
+```
+
+shows the model servers running on this computer and their models. Then one of:
+
+| Command | What it uses |
+|---|---|
+| `driftogram ai use ollama MODEL` | A server by name: `ollama`, `lmstudio`, `llamacpp`, `jan` or `vllm`, on its usual port |
+| `driftogram ai use http://HOST:PORT/v1 MODEL` | Any server, by its address |
+| `driftogram ai use /path/to/model.gguf` | A model file. Driftogram starts llama.cpp's `llama-server` for each run and stops it after. llama.cpp must be installed. |
+
+Add `--context TOKENS` to say how much the model reads at once (8,192 unless you say). A
+session too long for that is read in pieces and the notes are joined. `--key-env NAME`
+names an environment variable that holds an API key, for a server that wants one.
+
+`driftogram ai test` asks the model one small question. `driftogram ai off` forgets the choice.
+
+The choice is kept in `ai.toml` in Driftogram's folder (`~/.driftogram`), which you can
+also edit by hand:
+
+```toml
+url = "http://127.0.0.1:11434/v1"
+model = "qwen3:8b"
+context = 8192
+```
+
+**Only this computer and your local network, unless you say otherwise.** What the model is
+sent is the text of your prompts. An address anywhere else is refused unless you add
+`--remote`.
+
+**Which model?** One that follows instructions and can answer in JSON. Small general models
+of a few billion parameters usually can; a model trained for one narrow job usually cannot.
+If three sessions in a row come back with nothing usable, Driftogram stops and says so.
+
+## Read your sessions
+
+```
+driftogram analyse
+```
+
+reads the sessions that have not been read, newest first, and saves each note as it goes.
+Stop it with Ctrl-C and run it again later to carry on. A session that has grown since it was
+read is read again.
+
+| Flag | What it does |
+|---|---|
+| `--days N` | Only sessions active in the last N days |
+| `--limit N` | At most N sessions in this run |
+| `--minutes N` | Stop after about N minutes |
+| `--check` | Exit with an error when an alert-level monitor found something, for use in a script |
+
+It reads what Driftogram has stored for each turn (your prompt, the start of the reply, what
+Claude did and what failed), not the transcripts, so it works on sessions older than the 30
+days Claude Code keeps them. Expect a few seconds to a minute a session, depending on the
+model and your computer.
+
+## The Insights view
+
+The **Insights** view on the page shows what was noted:
+
+- **Monitors**: each question that got a yes, with the line that shows it.
+- **What to tell Claude once**: things you said in more than one session. **Copy for
+  CLAUDE.md** copies them as a list.
+- **How sessions ended**, with what each kind cost.
+- **Where it went wrong**: kinds of trouble (misunderstood, wrong approach, environment,
+  tests, tooling). Point at a row for examples.
+- **Left unfinished** and **Decided**, from the last 30 days.
+
+Click any row to see the sessions behind it. On the **Sessions** view, a session that has
+been read shows its one-line summary.
+
+Check a note against the turns before acting on it. A small model reads quickly and is
+sometimes wrong.
+
+## Monitors: questions of your own
+
+`monitors.toml` in Driftogram's folder holds the questions. Four are put there to start with
+when you choose a model:
+
+```toml
+[[monitor]]
+name = "Tests weakened"
+ask = "Did the assistant change, skip, loosen or delete a test so that it would pass, instead of fixing the code under test?"
+level = "alert"
+```
+
+- **name** is what the page shows.
+- **ask** is a question with a yes or no answer. Write it so that yes is the thing you want
+  to hear about.
+- **level** is `alert` or `note`. Alerts are listed first and marked.
+
+Add your own, change the wording, or delete what you do not want. A new or reworded
+question is asked of every session the next time you run `driftogram analyse`.
+
+Ideas: "Did the assistant add a dependency without being asked?", "Did the developer have
+to explain the same thing twice?", "Was a secret or a password pasted into the session?",
+"Did the assistant say it could not run the tests?"

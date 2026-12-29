@@ -13,6 +13,7 @@ import numpy as np
 
 from . import __version__, history, recap, skill
 from . import flags as flagrules
+from . import notes as model_notes
 from . import prices as pricing
 from .config import LIMITS
 from .pipeline import EMBEDDED_ACTION_KINDS
@@ -348,6 +349,9 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
             "tzOffsetMinutes": int(-time.timezone // 60) if not time.localtime(now).tm_isdst else int(-time.altzone // 60),
         },
         "asks": asks, "actions": actions, "views": views,
+        # What a local AI model made of each session. It holds words from your prompts, so it
+        # goes with the text; and it is about whole sessions, so not with a session filter.
+        "insights": model_notes.page_data(store, now=now) if mode != "none" and not only_sessions and not project else {"read": 0},
         # The long-term summary cannot be cut by session: it holds counts per day, not turns.
         "history": None if only_sessions else history.weekly(
             store, project, {**dict(zip(a_projects, project_labels(a_projects))), **dict(zip(projects, project_labels(projects)))}),
