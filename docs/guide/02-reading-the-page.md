@@ -4,7 +4,7 @@
 
 The page fills the window and does not scroll. Everything is one click away.
 
-![The whole page: the Views list on the left with Overview selected, the topic tree, the per-day chart and the Interesting list in the middle, and the Filters column with the topics on the right.](img/overview.webp "The Overview. Left: views. Middle: the panels of that view. Right: filters.")
+![The whole page: the Views list on the left with Topics selected, the topic tree, the per-day chart and the Interesting list in the middle, and the Filters column with the topics on the right.](img/overview.webp "The Topics view. Left: views. Middle: the panels of that view, under a sentence that says what it is for. Right: filters.")
 
 | Column | What it holds |
 |---|---|
@@ -33,7 +33,7 @@ Switch with the **Prompts** and **Actions** buttons at the top. **A selection on
 Select a topic on *Prompts*, switch to *Actions*, and you see what Claude did for that kind of
 request. A chip such as `from Prompts selection (49)` shows the link; remove it to see everything.
 
-![The Actions page: a tree of three kinds of work, Running commands, Reading and editing files and Database work, each with its parts inside.](img/actions-overview.webp "The Actions page. Its tree groups what Claude did into kinds of work.")
+![The Actions page on its Groups view: a tree of three kinds of work, Running commands, Reading and editing files and Database work, each with its parts inside.](img/actions-overview.webp "The Actions page. Its tree groups what Claude did into kinds of work.")
 
 ## The topic tree
 
@@ -72,7 +72,7 @@ The map is an optional panel: press **Customise**, then **Map**, to add it to a 
 is a turn (or an action). Similar ones sit close together, and the colour is the topic. The map
 is only a picture of the same topics; the topics come from the tree.
 
-![The Overview with the Map panel added below the tree: coloured groups of dots, each labelled with its topic name.](img/map-panel.webp "The Map panel added to the Overview.")
+![The Topics view with the row of panels opened by Customise and the Map panel added below the tree: coloured groups of dots, each labelled with its topic name.](img/map-panel.webp "The Map panel added to the Topics view.")
 
 | To do this | Do this |
 |---|---|
@@ -143,7 +143,7 @@ headed "N turns in this selection" shows under the other panels in every view, e
 its session, topic, tokens and a button that copies the command to resume that session.
 Clear the selection and the list goes away again.
 
-![The Overview filtered to one model. The chip reads model: opus-5-5, and the tree has reshaped to the topics that model worked on.](img/filter-by-model.webp "One filter, set from the Breakdown view: the turns answered by one model. The tree, the per-day chart and the Interesting list all follow it.")
+![The Topics view filtered to one model. The chip reads model: opus-5-5, and the tree has reshaped to the topics that model worked on.](img/filter-by-model.webp "One filter, set from the Breakdown view: the turns answered by one model. The tree, the per-day chart and the Interesting list all follow it.")
 
 Each active filter appears as a chip at the top of the Filters column, whichever chart you
 clicked. Remove one with its `×`, or all with **Clear all**. The address in your browser holds the filters, so reloading or going back
@@ -187,6 +187,10 @@ The page opens on **Highlights**. Each card is one finding and what to do about 
 
 Every card leads to the view that holds the detail.
 
+![Highlights: the search box with four things to try, four prompts typed again and again with how often, and cards for where the money went and what changed.](img/highlights.webp "Highlights, where the page opens.")
+
+![Further down Highlights: the monitors that said yes, four instructions to tell Claude once with a Copy for CLAUDE.md button, and what was left unfinished.](img/highlights-model.webp "The cards that come from a local AI model, once one has read your sessions.")
+
 Press **/** anywhere to go to the search.
 
 Highlights has the whole width: the Filters column and the panel chooser come back as soon
@@ -197,6 +201,8 @@ history a question** takes a question and answers it from the model's notes.
 
 The **Sessions** view has one row for each session, most recent first, with the topic tree
 under it.
+
+![The Sessions view: a sentence saying what the view is for, eight sessions listed most recent first with their dates, turns, tokens, cost, topics and failed actions, and the topic tree under them.](img/sessions.webp "The Sessions view.")
 
 | On a row | It means |
 |---|---|
@@ -237,7 +243,7 @@ Driftogram writes nothing itself and sends nothing anywhere: the request holds y
 prompts, and it goes only where you paste it. `driftogram skill "what you keep asking"` prints
 the same request in a terminal.
 
-![The Filters column after a search: 30 of 1,488 turns match, what they are made of, and a Copy a skill request button.](img/skill-request.webp "Copy a skill request appears in the Filters column whenever turns are selected.")
+![The bar above the panels after a search: 30 turns selected, the search as a chip, a Copy a skill request button and Clear.](img/skill-request.webp "The selection bar appears whenever turns are selected.")
 
 ## Where effort went
 

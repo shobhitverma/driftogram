@@ -2,7 +2,7 @@
 
 Nine questions people ask about their Claude Code sessions, and how to answer each one on
 the page. The pictures and numbers come from the example history used throughout this guide:
-a small shop team, 1,495 turns over 91 days.
+a small shop team, 1,472 turns over 90 days.
 
 | Question | Where to look |
 |---|---|
@@ -38,7 +38,7 @@ then shows only that stretch.
 2. Click a model. It becomes a filter, and the count beside every topic changes.
 3. Go back to **Topics**. The tree now shows what that model was used for.
 
-![The Overview filtered to one model: the chip reads model: opus-5-5 and the tree shows the topics that model worked on.](img/filter-by-model.webp "The turns one model answered, as a tree of topics.")
+![The Topics view filtered to one model: the chip reads model: opus-5-5 and the tree shows the topics that model worked on.](img/filter-by-model.webp "The turns one model answered, as a tree of topics.")
 
 The other way round also works: point at any tile and its figures include a **Model** line,
 such as `sonnet-5-5, 65% of its tokens, then haiku-5-5 25%`.
@@ -127,7 +127,7 @@ Claude did for that kind of request.
 - **The driftogram shows it.** In the **Over time** view, the grid has a row per topic and a column per day. The column on the right compares the last 7 days with everything before: `▲ +30 pts` means that topic's share of your turns rose by 30 percentage points.
 - **The longer view goes back a year**, by week, once you have more than 90 days of history.
 
-![The Over time view: turns per day, the longer view by week, and the driftogram grid.](img/over-time.webp "In the example, Payments and webhooks is up 32 points on the week and Database migrations is down 17.")
+![The Over time view: turns per day, the longer view by week, and the driftogram grid.](img/over-time.webp "In the example, Payments and webhooks is up 28 points on the week and Database migrations is down 17.")
 
 ## What about one project, or one session?
 

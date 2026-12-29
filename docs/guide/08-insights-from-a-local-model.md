@@ -27,6 +27,8 @@ progress bar and a **Stop** button; the page reloads with what was noted. The sa
 your monitors, with a form to add one and a button to remove one. From the page, only a model
 on this computer or your local network can be chosen.
 
+![The Monitors card on the Insights view: four questions, two marked alert, each with how many times it has said yes and a Remove button, above a form with a name, a question, a choice of note or alert, and an Add monitor button.](img/insights-monitors.webp "Monitors on the Insights view.")
+
 **From a terminal.**
 
 ```
@@ -102,6 +104,8 @@ The **Insights** view on the page shows what was noted:
   tests, tooling). Point at a row for examples.
 - **Left unfinished** and **Decided**, from the last 30 days.
 
+![The Insights view: an alert card for Tests weakened with the line that shows it, six sessions under Said done, was not, and a list of instructions said in more than one session with a Copy for CLAUDE.md button.](img/insights.webp "The Insights view on the example history, read by a model on this computer.")
+
 Click any row to see the sessions behind it. On the **Sessions** view, a session that has
 been read shows its one-line summary. When an alert-level monitor has said yes, the
 **Insights** button shows how many times.
@@ -125,6 +129,8 @@ Highlights view. The model answers from its notes on every session that has been
 sessions the answer rests on, each with the command that resumes it. It reads the notes, not
 the turns, so it knows what a note recorded: what was wanted, how it ended, what went wrong,
 what was decided and what was left. For the exact words of a prompt, use `driftogram find`.
+
+![The question what keeps going wrong with tests, the model's answer in a paragraph, and the sessions it rests on, each with its summary and name.](img/ask.webp "A question asked on the page, answered from the notes on 205 sessions.")
 
 ## Monitors: questions of your own
 

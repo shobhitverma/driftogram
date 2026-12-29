@@ -184,14 +184,14 @@ const PANELS = [
 ];
 const VIEWS = [
   { id: "home", title: "Highlights", panels: ["home"], about: "" },
-  { id: "sessions", title: "Sessions", panels: ["sessions", "tree"], about: "One row for each session. Click one to see its turns, or copy the command that resumes it." },
-  { id: "overview", title: "Topics", panels: ["tree", "day", "flags"], about: "What you asked for, grouped by meaning. Click a topic to open it and see its turns." },
+  { id: "sessions", title: "Sessions", panels: ["sessions", "tree"], about: "One row for each session. Click one to see its turns, or copy the command that resumes it.", aboutActions: "One row for each session. Click one to see what Claude did in it." },
+  { id: "overview", title: "Topics", panels: ["tree", "day", "flags"], about: "What you asked for, grouped by meaning. Click a topic to open it and see its turns.", aboutActions: "What Claude did, grouped by kind of work. Click a group to open it and see its actions." },
   { id: "time", title: "Over time", panels: ["day", "year", "heat"], about: "How the mix of topics moved. Drag across the chart to pick a stretch of days." },
   { id: "effort", title: "Effort", panels: ["effort", "list"], about: "Where turns, tokens and repeated work piled up. Click a bar to see what is behind it." },
   { id: "insights", title: "Insights", panels: ["insights"], about: "What a model on your own computer noted when it read your sessions, and the questions you have it ask." },
   { id: "breakdown", title: "Breakdown", panels: ["breakdown"], more: true, about: "The same history counted by project, model, tool and size. Each bar is also a filter." },
-  { id: "list", title: "List", panels: ["list"], more: true, about: "Every turn, newest first." },
-  { id: "flags", title: "Flags", panels: ["flags", "list"], more: true, about: "Everything Driftogram flagged. Click one to see the turns it is about." },
+  { id: "list", title: "List", panels: ["list"], more: true, about: "Every turn, newest first.", aboutActions: "Every action, newest first." },
+  { id: "flags", title: "Flags", panels: ["flags", "list"], more: true, about: "Everything Driftogram flagged. Click one to see what it is about." },
 ];
 const viewDef = () => VIEWS.find((v) => v.id === S.nav[S.page]) || VIEWS[0];
 const customKey = () => S.page + ":" + viewDef().id;
@@ -227,13 +227,15 @@ function layoutBoard() {
   const old = board.querySelector(".empty-view"); if (old) old.remove();
   if (!on.length) board.append(h("div", { class: "empty-view" }, "No panels in this view. Choose one above."));
 }
+const viewTitle = (v) => (S.page === "actions" && v.id === "overview" ? "Groups" : v.title); // actions are grouped by kind of work, not by topic
 function drawNav() {
   const p = PG(), cur = viewDef().id;
   const more = VIEWS.findIndex((v) => v.more);
   $("nav").replaceChildren(...VIEWS.flatMap((v, k) => [k === more ? h("div", { class: "rail-title more" }, "More") : null, h("button", { "aria-current": v.id === cur ? "page" : null, onclick: () => { S.nav[S.page] = v.id; changed(); } },
-    h("span", {}, v.title), v.id === "flags" && p.flagList.length ? h("span", { class: "n" }, fmt(p.flagList.length)) : v.id === "insights" && alertCount() ? h("span", { class: "n alert", title: "Sessions one of your alert monitors said yes to" }, fmt(alertCount())) : v.id === "list" ? h("span", { class: "n" }, fmt(count(M))) : null)]).filter(Boolean));
-  $("view-title").textContent = (S.page === "actions" ? "Actions · " : "") + viewDef().title;
-  $("view-about").textContent = viewDef().about || ""; $("view-about").hidden = !viewDef().about;
+    h("span", {}, viewTitle(v)), v.id === "flags" && p.flagList.length ? h("span", { class: "n" }, fmt(p.flagList.length)) : v.id === "insights" && alertCount() ? h("span", { class: "n alert", title: "Sessions one of your alert monitors said yes to" }, fmt(alertCount())) : v.id === "list" ? h("span", { class: "n" }, fmt(count(M))) : null)]).filter(Boolean));
+  $("view-title").textContent = (S.page === "actions" ? "Actions · " : "") + viewTitle(viewDef());
+  const about = (S.page === "actions" && viewDef().aboutActions) || viewDef().about || "";
+  $("view-about").textContent = about; $("view-about").hidden = !about;
 }
 function drawChooser() {
   const on = chosenPanels(), open = !!S.customising;
@@ -1082,7 +1084,7 @@ function aiCards() {
       h("span", { class: "hval" }, hits.get(m.name) ? fmt(hits.get(m.name)) + " yes" : "no yes yet"),
       h("button", { class: "small", "aria-label": "Remove the monitor " + m.name, title: "Remove this question and what it found", disabled: AI.busy, onclick: () => aiCall("/api/monitor/delete", { name: m.name }) }, "Remove"))),
     h("div", { class: "hsearch" }, h("div", { class: "hline" }, name, ask, level, h("button", { class: "small go", disabled: AI.busy, onclick: add }, "Add monitor"))),
-    h("p", { class: "hint" }, "Write the question so that yes is what you want to hear about. A new question is asked of every session at the next read. They are kept in ", code("monitors.toml"), " in " + st.folder + ".")));
+    h("p", { class: "hint" }, "Write the question so that yes is what you want to hear about. A new question is asked of every session at the next read. They are kept in ", code("monitors.toml"), " in Driftogram’s folder.")));
   return cards;
 }
 function drawInsights() {
