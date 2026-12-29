@@ -91,7 +91,7 @@ that exist. A turn that fits none of them is marked *unusual* and waits.
 
 | When | What happens |
 |---|---|
-| Eight or more recent unusual turns sit close together | They are flagged as a **possible new topic**, and the page offers a refit |
+| Eight or more recent unusual turns sit close together | They are flagged as a **possible new topic**, named by Claude from the first three things asked in it, and the page offers a refit |
 | Your history has doubled since the last fit | Topics are recomputed automatically |
 | You run `driftogram --refit` | Topics are recomputed now |
 | You dislike the result | `driftogram --undo-refit` returns to the previous topics |

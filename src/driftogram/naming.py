@@ -132,12 +132,13 @@ def name_groups(groups: list[dict], what: str, model_name: str) -> NameResult:
     return NameResult(names, "" if names else "the reply contained no usable names", cost)
 
 
-def _examples(store: Store, kind: str, model_id: int, topic_id: int, column: str) -> list[str]:
-    """Three members closest to the centre of a topic."""
+def _examples(store: Store, kind: str, model_id: int, topic_id: int, column: str, first: bool = False) -> list[str]:
+    """Three members closest to the centre of a topic. For a possible new topic, which has no
+    settled centre yet, the first three things asked in it."""
     if kind == "asks":
         rows = store.rows(
             f"SELECT t.prompt AS text FROM assignment a JOIN turn t ON t.id=a.item_id"
-            f" WHERE a.model_id=? AND a.{column}=? ORDER BY a.dist LIMIT 3", (model_id, topic_id))
+            f" WHERE a.model_id=? AND a.{column}=? ORDER BY {'t.ts, t.id' if first else 'a.dist'} LIMIT 3", (model_id, topic_id))
     else:
         rows = store.rows(
             f"SELECT MIN(c.tool || ': ' || c.description || ' ' || c.target) AS text FROM assignment a"
@@ -152,8 +153,8 @@ def name_topics(store: Store, kind: str, topic_ids: list[int] | None, model_name
     if active is None:
         return NameResult({})
     rows = store.rows(
-        "SELECT topic_id, parent_id, keywords, name FROM topic WHERE model_id=? AND name_source='keywords'"
-        " AND provisional=0", (active["id"],))
+        "SELECT topic_id, parent_id, keywords, name, provisional FROM topic WHERE model_id=? AND name_source='keywords'",
+        (active["id"],))
     if topic_ids is not None:
         rows = [r for r in rows if r["topic_id"] in set(topic_ids)]
     if not rows:
@@ -165,7 +166,7 @@ def name_topics(store: Store, kind: str, topic_ids: list[int] | None, model_name
         column = "topic_id" if r["parent_id"] == -1 else "sub_id"
         groups.append({
             "key": str(r["topic_id"]), "keywords": json.loads(r["keywords"] or "[]"),
-            "examples": _examples(store, kind, active["id"], r["topic_id"], column),
+            "examples": _examples(store, kind, active["id"], r["topic_id"], column, first=bool(r["provisional"])),
             "parent": parents.get(r["parent_id"]) if r["parent_id"] != -1 else None,
         })
     result = name_groups(groups, "requests" if kind == "asks" else "tool actions", model_name)

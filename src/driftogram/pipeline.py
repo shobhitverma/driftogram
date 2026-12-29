@@ -425,17 +425,24 @@ def update_repeats(store: Store) -> int:
     return number
 
 
-def find_provisional(store: Store, kind: str) -> None:
-    """Group unplaced items that arrived since the fit into possible new topics."""
+def find_provisional(store: Store, kind: str) -> list[int]:
+    """Group unplaced items that arrived since the fit into possible new topics.
+
+    Returns the groups that have no name yet, for Claude to name like any other topic.
+    """
     active = store.active_model(kind)
     if active is None:
-        return
+        return []
     mid = active["id"]
     tops = [t for t in load_topics(store, mid) if t.parent == -1 and not t.provisional]
     if not tops:
-        return
+        return []
     # Start again from the unplaced items each time, so groups follow the data.
     old = [r["topic_id"] for r in store.rows("SELECT topic_id FROM topic WHERE model_id=? AND provisional=1", (mid,))]
+    was: dict[int, set[str]] = {}  # what each group held, so a group found again keeps its number and name
+    for topic_id in old:
+        was[topic_id] = {r["item_id"] for r in store.rows(
+            "SELECT item_id FROM assignment WHERE model_id=? AND topic_id=?", (mid, topic_id))}
     for topic_id in old:
         store.db.execute("UPDATE assignment SET topic_id=-1 WHERE model_id=? AND topic_id=?", (mid, topic_id))
     kept_names = {r["topic_id"]: (r["name"], r["name_source"]) for r in store.rows(
@@ -452,10 +459,20 @@ def find_provisional(store: Store, kind: str) -> None:
         next_id = 1 + max([t.id for t in load_topics(store, mid)] + [r for r in old] + [0])
         found = sorted({int(g) for g in groups if g >= 0})
         if found:
-            labels = np.array([next_id + found.index(int(g)) if g >= 0 else model.UNPLACED for g in groups])
+            # A group that holds most of what an earlier group held is that group again.
+            number: dict[int, int] = {}
+            for g in found:
+                members = {ids[i] for i in np.flatnonzero(groups == g)}
+                same = max((t for t in was if t not in number.values()), key=lambda t: len(was[t] & members), default=None)
+                if same is not None and 2 * len(was[same] & members) > len(was[same]):
+                    number[g] = same
+                else:
+                    number[g] = next_id
+                    next_id += 1
+            labels = np.array([number[int(g)] if g >= 0 else model.UNPLACED for g in groups])
             keywords = model.class_keywords([texts.get(k, "") for k in ids], labels, keep_paths=(kind == "actions"))
             for g in found:
-                topic_id = next_id + found.index(g)
+                topic_id = number[g]
                 mask = labels == topic_id
                 centroid = X[mask].mean(axis=0)
                 centroid = centroid / max(float(np.linalg.norm(centroid)), 1e-9)
@@ -470,6 +487,8 @@ def find_provisional(store: Store, kind: str) -> None:
                     "UPDATE assignment SET topic_id=? WHERE model_id=? AND item_id=?",
                     [(topic_id, mid, ids[i]) for i in np.flatnonzero(mask)])
     store.db.commit()
+    return [r["topic_id"] for r in store.rows(
+        "SELECT topic_id FROM topic WHERE model_id=? AND provisional=1 AND name_source='keywords' ORDER BY topic_id", (mid,))]
 
 
 def undo_refit(store: Store) -> list[str]:
@@ -537,7 +556,9 @@ def refresh(store: Store, quiet: bool = False, allow_fit: bool = True, force_ref
                     if report:
                         report("Placing new turns" if kind == "asks" else "Placing new actions", 0, 0)
                     assign_new(store, kind)
-                    find_provisional(store, kind)
+                    unnamed = find_provisional(store, kind)
+                    if unnamed:
+                        summary.new_topics[kind] = unnamed
             if "fit" in stages:
                 update_repeats(store)
                 # Summarise first, with topics current, then drop the detail that has aged out.

@@ -251,3 +251,52 @@ def test_a_newer_reader_reads_everything_again_and_tidies_what_was_stored(transc
     assert "not-a-turn" not in prompts and "file-gone" in prompts  # only what can be checked against a transcript goes
     assert store.get("reader_version") == pipeline.READER_VERSION
     assert not store.missing_embeddings([first["id"]], store.get("embed_model") or pipeline.config.EMBED_MODEL)
+
+
+def test_a_possible_new_topic_is_named_by_claude_from_its_first_three_asks(history, isolated, monkeypatch):
+    """Turns that fit no topic yet gather into a possible new topic. It gets a name like the
+    others, from the first three things asked in it, not a row of keywords."""
+    import json
+
+    from driftogram import naming
+
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+
+    def embed(texts, model_name=None, progress=None, batch=None):
+        out = []
+        for text in texts:
+            if "kubernetes" in text:
+                v = np.zeros(384)
+                v[300:340] = 1
+                v += np.random.default_rng(abs(hash(text)) % 2**32).normal(0, 0.02, 384)
+                out.append((v / np.linalg.norm(v)).astype(np.float32))
+            else:
+                out.append(fake_vector(text))
+        return np.vstack(out)
+    monkeypatch.setattr("driftogram.pipeline.embed_texts", embed)
+    more = Transcript(isolated, session="s3")
+    for i in range(10):
+        more.turn(f"debug the kubernetes cluster ingress issue number {i}", reply="Looked at the cluster.")
+    more.write()
+    summary = pipeline.refresh(store, quiet=True)
+    model_id = store.active_model("asks")["id"]
+    group = store.rows("SELECT topic_id FROM topic WHERE model_id=? AND provisional=1", (model_id,))[0]["topic_id"]
+    assert summary.new_topics["asks"] == [group]  # the command is told there is something to name
+
+    sent = []
+
+    def claude(prompt, model, timeout=60):
+        sent.append(prompt)
+        return json.dumps({str(group): "Cluster ingress debugging"}), "", 0.0
+    monkeypatch.setattr(naming, "ask_claude", claude)
+    result = naming.name_topics(store, "asks", summary.new_topics["asks"], "haiku")
+    assert result.names == {str(group): "Cluster ingress debugging"}
+    for i in (0, 1, 2):
+        assert f"ingress issue number {i}</example>" in sent[0]
+    assert "issue number 3" not in sent[0]
+    row = store.rows("SELECT name, name_source FROM topic WHERE model_id=? AND topic_id=?", (model_id, group))[0]
+    assert (row["name"], row["name_source"]) == ("Cluster ingress debugging", "claude")
+    pipeline.refresh(store, quiet=True)  # the group is found again on every run and keeps its name
+    assert store.rows("SELECT name FROM topic WHERE model_id=? AND provisional=1", (model_id,))[0]["name"] == "Cluster ingress debugging"
+    assert pipeline.refresh(store, quiet=True).new_topics.get("asks", []) == []
