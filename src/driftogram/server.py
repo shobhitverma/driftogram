@@ -11,6 +11,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -117,6 +118,8 @@ class App:
         self._page_lock = threading.Lock()
         self.stats: dict[str, int] = {}
         self.model: Any = None  # the local AI model, kept ready between questions (made on first use)
+        self.kept_auto = False  # the choice to read by itself, carried over a change of model
+        self.auto_tried = 0.0  # when a read last started by itself; a user's Stop sets it far ahead
         self.reading: dict[str, Any] = {"running": False, "done": 0, "total": 0, "stopped": "", "read": 0, "stop": False, "started": 0.0}
         self._samples: list[str] = []
         self._samples_at = 0.0
@@ -334,6 +337,7 @@ class App:
         """What the Insights view needs to offer a model, monitors and a run."""
         from . import ai, notes
 
+        self.auto_read()
         # The run's state is taken first. Taken after the counts, a run that ended in between
         # would be reported as ended beside counts from before its last session was saved.
         run = {k: v for k, v in self.reading.items() if k != "stop"}
@@ -350,6 +354,7 @@ class App:
             "servers": [] if chosen else [{"id": name, "name": ai.NAMES[name], "url": url, "models": models[:30]} for name, url, models in ai.detect()],
             "monitors": [{"name": m.name, "ask": m.ask, "level": m.level} for m in monitors],
             "waiting": waiting, "read": int(read), "folder": str(config.home()),
+            "auto": bool(chosen and chosen.auto), "mains": ai.on_mains() if chosen and chosen.auto else None,
             "run": run,
         }
 
@@ -361,6 +366,15 @@ class App:
 
         if self.model is not None:
             self.model.stop(even_in_use=False)  # another model is about to be chosen: do not keep the old one loaded
+        if "auto" in body:  # read new sessions without being asked, or stop doing so
+            saved = ai.load()
+            if saved is None:
+                raise ValueError("No AI model is set")
+            ai.save(replace(saved, auto=bool(body["auto"])))
+            self.auto_tried = 0.0
+            return self.ai_state()
+        was = ai.load()
+        self.kept_auto = was.auto if was is not None else self.kept_auto
         if body.get("off"):
             ai.config_path().unlink(missing_ok=True)
             return self.ai_state()
@@ -386,7 +400,7 @@ class App:
             if not model or (offered and model not in offered):
                 raise ValueError("Say which model. The server has: " + ", ".join(offered[:12]))
             chosen = ai.Settings(url=url, model=model, context=context)
-        ai.save(chosen)
+        ai.save(replace(chosen, auto=self.kept_auto))  # changing the model keeps the choice to read by itself
         notes.write_default_monitors()
         return self.ai_state()
 
@@ -404,13 +418,39 @@ class App:
             notes.add_monitor(str(body.get("name") or ""), str(body.get("ask") or ""), str(body.get("level") or "note"))
         return self.ai_state()
 
-    def read_sessions(self, body: dict) -> dict:
+    def auto_read(self) -> bool:
+        """Start a read by itself when that was asked for, sessions wait and the computer is plugged in.
+
+        At most once every ten minutes, so a model that cannot start is not tried over and over,
+        and not again in this run of the page once the user has pressed Stop.
+        """
+        from . import ai, notes
+
+        chosen = ai.load()
+        with self.lock:  # the page and its Insights view may both ask at once: one of them starts it
+            if chosen is None or not chosen.auto or self.reading["running"] or time.time() - self.auto_tried < 600:
+                return False
+            if ai.on_mains() is False:
+                return False  # on battery: a model can drain a laptop. Not counted as a try, so it starts when plugged in.
+            self.auto_tried = time.time()
+        store = self.open_store()
+        try:
+            waiting = len(notes.waiting(store, notes.load_monitors()))
+        finally:
+            store.close()
+        if not waiting:
+            return False
+        self.read_sessions({}, by_itself=True)
+        return True
+
+    def read_sessions(self, body: dict, by_itself: bool = False) -> dict:
         """Have the model read the sessions it has not read, in the background. One run at a time."""
         from . import ai, notes
 
         run = self.reading
         if body.get("stop"):
             run["stop"] = True
+            self.auto_tried = time.time() + 10 * 365 * 86400.0  # stopped by hand: do not start again by itself
             return self.ai_state()
         chosen = ai.load()
         if chosen is None:
@@ -425,8 +465,11 @@ class App:
             try:
                 with self._model().use(chosen) as live:
                     report = notes.analyse(store, live, progress=lambda number, total, _session: run.update(done=number - 1, total=total),
-                                           stop=lambda: bool(run["stop"]))
-                run.update(read=report.read, stopped=report.stopped)
+                                           stop=lambda: bool(run["stop"]) or (by_itself and ai.on_mains() is False))
+                unplugged = by_itself and not run["stop"] and report.stopped == "it was stopped"
+                run.update(read=report.read, stopped="the computer was unplugged; it carries on when plugged in" if unplugged else report.stopped)
+                if unplugged:
+                    self.auto_tried = 0.0  # not a failed try: start again as soon as it is plugged in
                 if report.read:
                     try:
                         from .embed import embed_texts
@@ -444,7 +487,7 @@ class App:
                 run.update(running=False)
 
         threading.Thread(target=work, daemon=True).start()
-        return self.ai_state()
+        return {} if by_itself else self.ai_state()
 
     def rename(self, body: dict) -> dict:
         from .naming import clean_name
@@ -567,7 +610,10 @@ def make_handler(app: App, token: str, port_holder: list[int]):
             if url.path == "/":
                 if not self._allowed(query.get("t", [""])[0] or None):
                     return self._send(403, b"Forbidden", "text/plain")
-                return self._send(200, app.page(), "text/html; charset=utf-8")
+                self._send(200, app.page(), "text/html; charset=utf-8")
+                if app.progress.ready:  # the page is open: read new sessions now, if that was asked for
+                    threading.Thread(target=app.auto_read, daemon=True).start()
+                return None
             if url.path == "/api/progress":
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")

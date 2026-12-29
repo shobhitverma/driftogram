@@ -62,6 +62,7 @@ class Settings:
     gguf: str = ""  # a model file for Driftogram to serve with llama-server
     key_env: str = ""  # the name of an environment variable that holds an API key, if one is needed
     remote: bool = False  # the user has said an address off this computer is meant
+    auto: bool = False  # read new sessions without being asked, while the page is open
 
     @property
     def label(self) -> str:
@@ -85,7 +86,8 @@ def load() -> Settings | None:
     found = Settings(
         url=str(raw.get("url") or "").rstrip("/"), model=str(raw.get("model") or ""),
         context=int(context) if isinstance(context, int) and context >= 1024 else 8192,
-        gguf=str(raw.get("gguf") or ""), key_env=str(raw.get("key_env") or ""), remote=raw.get("remote") is True)
+        gguf=str(raw.get("gguf") or ""), key_env=str(raw.get("key_env") or ""), remote=raw.get("remote") is True,
+        auto=raw.get("auto") is True)
     return found if (found.url and found.model) or found.gguf else None
 
 
@@ -103,10 +105,27 @@ def save(settings: Settings) -> Path:
         lines.append(f"key_env = {quoted(settings.key_env)}")
     if settings.remote:
         lines.append("remote = true")
+    if settings.auto:
+        lines.append("auto = true  # read new sessions while the page is open and the computer is plugged in")
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
+
+
+def on_mains() -> bool | None:
+    """Whether the computer is plugged in. None when that cannot be told, as on a desktop."""
+    try:
+        if shutil.which("pmset"):  # macOS
+            out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout  # noqa: S603, S607
+            return "AC Power" in out if "Power" in out else None
+        supplies = list(Path("/sys/class/power_supply").glob("*"))  # Linux
+        mains = [p for p in supplies if (p / "type").read_text().strip() in ("Mains", "USB")]
+        if mains:
+            return any((p / "online").read_text().strip() == "1" for p in mains)
+        return None if not any((p / "type").read_text().strip() == "Battery" for p in supplies) else False
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def is_local(url: str) -> bool:

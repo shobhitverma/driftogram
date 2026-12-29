@@ -244,6 +244,15 @@ def _ai(args) -> int:
         ai.config_path().unlink(missing_ok=True)
         print("No AI model is set. The notes already made stay on the page.")
         return 0
+    if action == "auto":
+        saved = ai.load()
+        if saved is None or len(words) < 2 or words[1] not in ("on", "off"):
+            print("No AI model is set. See: driftogram ai" if saved is None else "Say which: driftogram ai auto on | off")
+            return 1 if saved is None else 2
+        ai.save(dataclasses.replace(saved, auto=words[1] == "on"))
+        print("New sessions are read by themselves while the page is open and the computer is plugged in." if words[1] == "on"
+              else "Sessions are read only when you ask: driftogram analyse, or the button on the page.")
+        return 0
     if action == "use":
         if len(words) < 2:
             print("Say which: driftogram ai use ollama MODEL | lmstudio MODEL | llamacpp | URL MODEL | /path/to/model.gguf")
@@ -277,7 +286,8 @@ def _ai(args) -> int:
             elif offered and name not in offered:
                 print(f"The server does not list {name}. It has: {', '.join(offered[:12])}")
                 return 1
-        path = ai.save(chosen)
+        before = ai.load()
+        path = ai.save(dataclasses.replace(chosen, auto=bool(before and before.auto)))
         print(f"Using {chosen.label}, reading {chosen.context:,} tokens at a time. Saved in {path}.")
         if notes.write_default_monitors():
             print(f"Four starter monitors are in {notes.monitors_path()}. Edit them, or add your own.")

@@ -1070,8 +1070,10 @@ function aiCards() {
         h("button", { class: "small", onclick: () => aiCall("/api/analyse", { stop: true }) }, "Stop"))]
       : h("p", { class: "hint" },
         st.waiting ? h("button", { class: "small go", disabled: AI.busy, onclick: () => aiCall("/api/analyse", {}) }, "Read " + (st.waiting === 1 ? "it" : "them") + " now") : null,
-        st.waiting ? " A few seconds to a minute for each, on this computer. " : " New sessions are read the next time you ask. ",
+        st.waiting ? " A few seconds to a minute for each, on this computer. " : st.auto ? " " : " New sessions are read the next time you ask. ",
         h("button", { class: "link", onclick: () => { AI.changing = true; aiCall("/api/ai/use", { off: true }); } }, "Change the model")),
+    h("label", { class: "hint check" }, h("input", { type: "checkbox", name: "read-by-itself", checked: st.auto ? "" : null, disabled: AI.busy, onchange: (e) => aiCall("/api/ai/use", { auto: e.target.checked }) }),
+      " Read new sessions by itself while this page is open", st.auto && st.mains === false && st.waiting ? h("span", { class: "warn" }, ". Waiting until the computer is plugged in.") : st.auto ? ", when the computer is plugged in." : "."),
     run.stopped && !run.running ? h("p", { class: "hint warn" }, "The last run ended early: " + run.stopped) : null, error));
   // Monitors: every question, with what it has found, and a form for one more.
   const hits = new Map((NOTED.monitors || []).map((m) => [m.name, m.hits.length]));

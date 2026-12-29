@@ -418,3 +418,82 @@ def test_the_pages_script_parses(tmp_path):
         copy.write_text((web / name).read_text(encoding="utf-8"), encoding="utf-8")
         done = subprocess.run([node, "--check", str(copy)], capture_output=True, text=True)  # noqa: S603
         assert done.returncode == 0, done.stderr[:600]
+
+
+def test_new_sessions_are_read_by_themselves_when_asked_and_plugged_in(history, transcript, monkeypatch, capsys):
+    import time as clock
+
+    from driftogram import ai, cli, notes
+
+    second = transcript(session="s-two")
+    second.turn("check the dns propagation for the new domain")
+    second.write()
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    store.close()
+    ai.save(ai.Settings(url="http://127.0.0.1:1/v1", model="small-model"))
+    assert "auto" not in ai.config_path().read_text() and ai.load().auto is False
+
+    def reply(settings, system, user, max_tokens=0, timeout=0):
+        return json.dumps({} if "Questions:" in user else {"summary": "Wanted something; got it.", "outcome": "done"})
+
+    monkeypatch.setattr(notes, "regroup", lambda store, embed: 0)
+    real = notes.analyse
+    monkeypatch.setattr(notes, "analyse", lambda store, live, **kw: real(store, live, ask=reply, **kw))
+    plugged = [False]
+    monkeypatch.setattr(ai, "on_mains", lambda: plugged[0])
+    app = App(Store, None, "keywords", "haiku")
+
+    def finish():
+        for _ in range(400):
+            if not app.reading["running"]:
+                return
+            clock.sleep(0.02)
+
+    assert app.auto_read() is False  # not asked for
+    assert cli.main(["ai", "auto", "on"]) == 0 and "plugged in" in capsys.readouterr().out and ai.load().auto is True
+    state = app.ai_state()
+    assert state["auto"] is True and state["mains"] is False and state["run"]["running"] is False  # on battery: it waits
+    plugged[0] = True
+    assert app.auto_read() is True  # plugged in: it starts, without the ten-minute wait a failed try would cost
+    finish()
+    assert app.reading["read"] > 0 and app.reading["stopped"] == ""
+    assert app.auto_read() is False  # nothing waits, and it has just tried
+
+    # Unplugged part-way: a read that started by itself stops, and may start again at once when plugged in.
+    store = Store()
+    store.db.execute("DELETE FROM session_note")
+    store.db.commit()
+    store.close()
+    app.auto_tried = 0.0
+    seen = []
+
+    def unplug_after_one(settings, system, user, max_tokens=0, timeout=0):
+        seen.append(user)
+        plugged[0] = False
+        return reply(settings, system, user)
+
+    monkeypatch.setattr(notes, "analyse", lambda store, live, **kw: real(store, live, ask=unplug_after_one, **kw))
+    assert app.auto_read() is True
+    finish()
+    assert "unplugged" in app.reading["stopped"] and app.reading["read"] == 1 and app.auto_tried == 0.0
+    plugged[0] = True
+    monkeypatch.setattr(notes, "analyse", lambda store, live, **kw: real(store, live, ask=reply, **kw))
+    assert app.auto_read() is True
+    finish()
+    assert app.reading["stopped"] == ""
+
+    # A change of model from the page keeps the choice; Stop means not again in this run of the page.
+    monkeypatch.setattr(ai, "models", lambda url, key="", timeout=3.0: ["other-model"])
+    app.ai_use({"off": True})
+    assert app.ai_use({"target": "ollama", "model": "other-model"})["auto"] is True
+    assert app.ai_use({"auto": False})["auto"] is False and ai.load().auto is False
+    app.ai_use({"auto": True})
+    app.read_sessions({"stop": True})
+    store = Store()
+    store.db.execute("DELETE FROM session_note")  # every session waits again
+    store.db.commit()
+    store.close()
+    assert app.auto_read() is False and app.reading["running"] is False
+    assert cli.main(["ai", "auto", "off"]) == 0 and ai.load().auto is False
+    assert cli.main(["ai", "auto"]) == 2

@@ -98,6 +98,19 @@ Claude did and what failed), not the transcripts, so it works on sessions older 
 days Claude Code keeps them. Expect a few seconds to a minute a session, depending on the
 model and your computer.
 
+### Reading by itself
+
+Tick **Read new sessions by itself while this page is open** on the Insights view, or run
+`driftogram ai auto on`. From then on, opening the page starts a read when there are sessions
+the model has not read. `driftogram ai auto off` turns it back off.
+
+- **Only when plugged in.** A model can drain a laptop, so on battery it waits and says so.
+  On a desktop it just reads.
+- **Only while Driftogram is running.** Nothing is started when you are not there, and stopping
+  Driftogram stops the model.
+- **Stop means stop.** Press Stop and it does not start again until you next open the page
+  with `driftogram`.
+
 ## The Insights view
 
 The **Insights** view on the page shows what was noted:
