@@ -27,7 +27,7 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="driftogram",
         description="A local picture of what you use Claude Code for: a tree of topics, with what changed flagged.")
-    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze", "ask"], help="optional sub-command")
+    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze", "ask", "brief"], help="optional sub-command")
     p.add_argument("query", nargs="*", help="find, skill: what to look for, in your own words. ask: a question about your history. ignore: how the prompts to leave out start")
     p.add_argument("--version", action="version", version=f"driftogram {__version__}")
     p.add_argument("--no-open", action="store_true", help="print the address instead of opening a browser")
@@ -384,6 +384,30 @@ def _analyse(store: Store, args) -> int:
     return 3 if args.check and alerts else 0
 
 
+def _brief(store: Store, days: int) -> int:
+    """The last few days, written up by the local model from its notes."""
+    from . import ai, notes
+
+    chosen = ai.load()
+    if chosen is None:
+        print("No AI model is set. Choose one first: driftogram ai")
+        return 1
+    try:
+        with ai.ready(chosen) as live:
+            found = notes.brief(store, live, days=days)
+    except ai.AIError as error:
+        say(f"Could not write it: {error}")
+        return 1
+    if not found.read:
+        print(f"No session from the last {days} days has been read. Read them first: driftogram analyse --days {days}")
+        return 1
+    if not any(found.parts.values()):
+        print("The model gave nothing usable. A larger or newer model usually does; see: driftogram ai")
+        return 1
+    print(found.markdown(chosen.label.split(" at ")[0]), end="")
+    return 0
+
+
 def _ask(store: Store, question: str) -> int:
     """Answer a question about the whole history, from the local model's notes on each session."""
     from . import ai, notes
@@ -570,6 +594,8 @@ def main(argv: list[str] | None = None) -> int:
             return _analyse(store, args)
         if args.command == "ask":
             return _ask(store, " ".join(args.query))
+        if args.command == "brief":
+            return _brief(store, args.days or 7)
         for flag, value in (("keep", args.keep), ("history", args.history)):
             if value:
                 if value != "forever" and not value.isdigit():

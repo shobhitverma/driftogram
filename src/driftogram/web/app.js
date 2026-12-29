@@ -1239,10 +1239,27 @@ function drawHome() {
   }
 
   // ---- take it with you
-  if (D.recap) cards.push(card("wide quiet", "Your week, written up", "",
+  if (D.recap) { const b = BRIEF.found; cards.push(card("wide quiet", "Your week, written up", "",
     h("p", { class: "hint" }, h("button", { class: "small go", onclick: () => copyText(D.recap, "Recap of the last 7 days copied as Markdown. Paste it into a note or a standup.") }, "Copy the recap"),
-      " Seven days as Markdown: topics, sessions, tokens and what is worth a look. For a note or a standup.")));
+      " Seven days as Markdown: topics, sessions, tokens and what is worth a look. For a note or a standup."),
+    LIVE && NOTED.read ? h("div", { "aria-live": "polite" },
+      b ? null : h("p", { class: "hint" }, h("button", { class: "small", disabled: BRIEF.busy ? "" : null, onclick: writeBrief }, BRIEF.busy ? "Writing…" : "Have your model write it up"),
+        BRIEF.busy ? " Reading its notes on the week… A model file is loaded first, which can take a minute." : " What got done, what is still open and what kept going wrong, in a few lines, from its notes on the week’s sessions."),
+      BRIEF.error ? h("p", { class: "hint warn" }, "Could not write it: " + BRIEF.error) : null,
+      b && !b.parts.length ? h("p", { class: "hint warn" }, "The model gave nothing usable. A larger or newer model usually does.") : null,
+      b ? b.parts.map((part) => [h("h3", { class: "hbrief" }, part.title), h("ul", { class: "hbrief" }, part.lines.map((text) => h("li", {}, text)))]) : null,
+      b && b.parts.length ? h("p", { class: "hint" }, h("button", { class: "small", onclick: () => copyText(b.markdown, "The brief is copied as Markdown.") }, "Copy the brief"),
+        " This is " + b.model + "’s reading of its notes on " + plural(b.read, "session") + ", not a count. ", h("button", { class: "link", onclick: () => { BRIEF.found = null; writeBrief(); } }, "Write it again")) : null) : null)); }
   box.replaceChildren(...cards);
+}
+
+// The week, written up by the local model from its notes. Kept until the page is reloaded.
+const BRIEF = { busy: false, found: null, error: "" };
+async function writeBrief() {
+  if (BRIEF.busy) return;
+  Object.assign(BRIEF, { busy: true, error: "" }); drawHome();
+  try { BRIEF.found = await api("/api/brief", {}); } catch (e) { BRIEF.error = String(e.message || e); }
+  BRIEF.busy = false; if (showing("home")) drawHome();
 }
 
 // A question of the whole history. The local model answers from its notes on every session

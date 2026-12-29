@@ -374,7 +374,17 @@ def test_a_model_monitors_and_a_reading_run_from_the_page(running, monkeypatch, 
         clock.sleep(0.05)
     assert state["run"] == {"running": False, "done": waiting - 1, "total": waiting, "stopped": "", "read": waiting, "started": state["run"]["started"]}, state
     assert state["waiting"] == 0 and state["read"] == waiting
+    real_brief = notes.brief
+    monkeypatch.setattr(notes, "brief", lambda store, live, **kw: real_brief(
+        store, live, ask=lambda settings, system, user, max_tokens=0, timeout=0: json.dumps({"done": ["Something was finished."], "open": []}), **kw))
+    assert call(base, "/api/brief", None, {})[0] == 403
+    status, body = call(base, "/api/brief", token, {})
+    assert status == 200, body
+    written = json.loads(body)
+    assert written["parts"] == [{"title": "Got done", "lines": ["Something was finished."]}] and written["read"] == waiting
+    assert written["model"] == "small-model" and written["markdown"].startswith("# The last 7 days in brief")
     assert json.loads(call(base, "/api/ai/use", token, {"off": True})[1])["chosen"] == ""
+    assert call(base, "/api/brief", token, {})[0] == 400
 
 
 def test_the_state_of_a_run_is_never_newer_than_the_counts_beside_it(history, monkeypatch):

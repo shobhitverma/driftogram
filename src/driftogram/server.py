@@ -320,6 +320,27 @@ class App:
             raise ValueError("No session has been read yet. In a terminal: driftogram analyse")
         return {"answer": found.text, "sessions": found.sessions, "read": found.read, "model": chosen.label.split(" at ")[0]}
 
+    def brief(self, body: dict) -> dict:
+        """The last seven days, written up by the local model from its notes."""
+        from . import ai, notes
+
+        chosen = ai.load()
+        if chosen is None:
+            raise ValueError("No AI model is set. In a terminal: driftogram ai")
+        store = self.open_store()
+        try:
+            with self._model().use(chosen) as live:
+                found = notes.brief(store, live, days=7)
+        except ai.AIError as error:
+            raise ValueError(str(error)) from error
+        finally:
+            store.close()
+        if not found.read:
+            raise ValueError("No session from the last 7 days has been read yet")
+        model = chosen.label.split(" at ")[0]
+        return {"parts": [{"title": title, "lines": found.parts[key]} for key, title, _ in notes.BRIEF_PARTS if found.parts[key]],
+                "read": found.read, "model": model, "markdown": found.markdown(model)}
+
     # ---- the local AI model, from the page
     def _model(self) -> Any:
         """One model for the whole server: a question asked during a reading run shares it."""
@@ -660,6 +681,8 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.search(body))
                 if path == "/api/ask":
                     return self._json(app.ask(body))
+                if path == "/api/brief":
+                    return self._json(app.brief(body))
                 if path == "/api/ai/use":
                     return self._json(app.ai_use(body))
                 if path == "/api/monitor":

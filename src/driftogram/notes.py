@@ -93,6 +93,23 @@ Reply with this JSON object: {{"answer": "the answer, in a few plain sentences"}
 
 {parts}"""
 
+_BRIEF_SYSTEM = (
+    "You write a short brief of a developer's last few days of work with an AI coding assistant, from notes on their sessions. "
+    "Use only the notes. Reply with one JSON object and nothing else."
+)
+_BRIEF_ASK = """Each line between <notes> tags is a note on one session from the last {days} days. It starts with the session's number in square brackets and its date.
+
+Reply with this JSON object. Each item is one plain sentence a busy person can act on. Leave a list empty when the notes say nothing for it.
+{{"done": ["what was finished, most important first, at most 5"],
+ "open": ["what was left unfinished or is still to do, at most 5"],
+ "trouble": ["what went wrong more than once, at most 3"],
+ "change": ["what to tell the assistant, or do differently, so the trouble stops, at most 3"]}}
+Never write a session's number. Do not repeat one thing in two lists. Do not give a cause or a reason the notes do not state.
+
+<notes>
+{text}
+</notes>"""
+
 DEFAULT_MONITORS = '''# Questions Driftogram asks of every session when you run: driftogram analyse
 # Each needs a local AI model (driftogram ai). Add your own, or delete what you do not want.
 # level = "alert" is listed first and makes `driftogram analyse --check` exit with an error.
@@ -460,10 +477,10 @@ def _without_numbers(text: str) -> str:
     return " ".join(text.split())
 
 
-def note_lines(store: Store) -> list[tuple[str, str]]:
+def note_lines(store: Store, since: float = 0.0) -> list[tuple[str, str]]:
     """Every note as one line a model can read, newest session first: (session, line)."""
     rows = store.rows("SELECT n.session, n.note, MAX(t.ts) AS last, MAX(t.project) AS project FROM session_note n"
-                      " JOIN turn t ON t.session = n.session GROUP BY n.session ORDER BY last DESC")
+                      " JOIN turn t ON t.session = n.session GROUP BY n.session HAVING last >= ? ORDER BY last DESC", (since,))
     out = []
     for number, r in enumerate(rows, 1):
         n = json.loads(r["note"])
@@ -503,6 +520,39 @@ def answer(store: Store, settings: ai.Settings, question: str, ask: Callable[...
         joined = _json(ask(settings, _ANSWER_SYSTEM, _ANSWER_JOIN.format(question=question, parts=parts), max_tokens=500))
         text = " ".join(str(joined.get("answer") or "").split()) or " ".join(said)
     return Answer(text=_without_numbers(text), sessions=cited[:8], read=len(lines))
+
+
+BRIEF_PARTS = (("done", "Got done", 5), ("open", "Still open", 5), ("trouble", "Kept going wrong", 3), ("change", "Worth changing", 3))
+
+
+@dataclass
+class Brief:
+    parts: dict[str, list[str]] = field(default_factory=dict)  # done, open, trouble, change
+    read: int = 0  # how many sessions' notes it was written from
+    days: int = 7
+
+    def markdown(self, model: str = "") -> str:
+        out = [f"# The last {self.days} days in brief", ""]
+        for key, title, _ in BRIEF_PARTS:
+            if self.parts.get(key):
+                out += [f"## {title}", ""] + [f"- {line}" for line in self.parts[key]] + [""]
+        out.append(f"_Written by {model or 'a local model'} from its notes on {self.read} session{'s' if self.read != 1 else ''}. It is a reading, not a count._")
+        return "\n".join(out) + "\n"
+
+
+def brief(store: Store, settings: ai.Settings, days: int = 7, ask: Callable[..., str] = ai.chat,
+          room: int | None = None, now: float | None = None) -> Brief:
+    """The last few days written up by the model, from its notes on the sessions of those days."""
+    lines = note_lines(store, since=(time.time() if now is None else now) - days * 86400.0)
+    found = Brief(read=len(lines), days=days, parts={key: [] for key, _, _ in BRIEF_PARTS})
+    for text in pieces([line for _, line in lines], room or ai.room(settings, reserve=1100)) if lines else []:
+        reply = _json(ask(settings, _BRIEF_SYSTEM, _BRIEF_ASK.format(days=days, text=text), max_tokens=700))
+        for key, _, most in BRIEF_PARTS:
+            for line in _lines(reply.get(key), limit=most, chars=220):
+                line = _without_numbers(line)
+                if line and line.lower() not in {x.lower() for x in found.parts[key]} and len(found.parts[key]) < most:
+                    found.parts[key].append(line)
+    return found
 
 
 def regroup(store: Store, embed: Callable[[list[str]], Any]) -> int:

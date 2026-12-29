@@ -156,6 +156,20 @@ what was decided and what was left. For the exact words of a prompt, use `drifto
 
 ![The question what keeps going wrong with tests, the model's answer in a paragraph, and the sessions it rests on, each with its summary and name.](img/ask.webp "A question asked on the page, answered from the notes on 205 sessions.")
 
+## The week, written up
+
+```
+driftogram brief
+```
+
+has the model write up the last seven days from its notes on that week's sessions, as
+Markdown you can paste into a note or a standup: what got done, what is still open, what kept
+going wrong and what is worth changing. `--days N` covers a different period. On the page,
+**Have your model write it up** on the Highlights card *Your week, written up* does the same.
+
+It is the model's reading of its own notes. `driftogram recap` is the counted version of the
+same week, with no model involved.
+
 ## Monitors: questions of your own
 
 `monitors.toml` in Driftogram's folder holds the questions. Four are put there to start with

@@ -438,3 +438,41 @@ def test_a_request_made_twice_is_not_an_instruction(transcript, isolated):
     kept = {g["text"]: g["sessions"] for g in json.loads(store.get("note_instructions"))}
     # said across different work, and said on its own: both are instructions
     assert kept == {"Use pnpm, not npm": ["s-c", "s-d"], "always use yarn": ["s-e", "s-f"]}
+
+
+def test_the_week_is_written_up_from_the_notes_of_its_sessions(transcript, isolated, server, capsys):
+    import time as clock
+
+    store = _noted(transcript)
+    asked = []
+
+    def ask(settings, system, user, max_tokens=0, timeout=0):
+        asked.append(user)
+        return json.dumps({"done": ["The index for orders was added (session 1).", "the index for orders was added (session 1)."],
+                           "open": ["Benchmark the index [2]."], "trouble": "not a list", "change": [], "extra": ["ignored"]})
+
+    roomy = ai.Settings(url="http://127.0.0.1:1/v1", model="m", context=8192)
+    found = notes.brief(store, roomy, ask=ask)
+    assert found.read == 2 and len(asked) == 1 and "left unfinished: benchmark the index" in asked[0] and "last 7 days" in asked[0]
+    # said once, without the notes' numbers, and only the lists that were asked for
+    assert found.parts == {"done": ["The index for orders was added."], "open": ["Benchmark the index."], "trouble": [], "change": []}
+    text = found.markdown("m")
+    assert text.startswith("# The last 7 days in brief") and "## Got done\n\n- The index for orders was added." in text
+    assert "## Kept going wrong" not in text and "Written by m from its notes on 2 sessions" in text
+
+    asked.clear()
+    assert notes.brief(store, roomy, ask=ask, room=120).parts["done"] == ["The index for orders was added."] and len(asked) == 2  # in two pieces
+    asked.clear()
+    assert notes.brief(store, roomy, ask=ask, now=clock.time() + 30 * 86400).read == 0 and asked == []  # nothing that recent: nothing asked
+
+    assert cli.main(["brief"]) == 1 and "No AI model is set" in capsys.readouterr().out
+    ai.save(ai.Settings(url=server["url"], model="small-model"))
+    server["replies"] = [json.dumps({"done": ["The index was added."], "open": ["Benchmark it."]})]
+    assert cli.main(["brief", "--days", "30"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("# The last 30 days in brief") and "## Still open\n\n- Benchmark it." in out and "Written by small-model" in out
+    server["replies"] = [json.dumps({})]
+    assert cli.main(["brief"]) == 1 and "nothing usable" in capsys.readouterr().out
+    store.db.execute("DELETE FROM session_note")
+    store.db.commit()
+    assert cli.main(["brief"]) == 1 and "driftogram analyse --days 7" in capsys.readouterr().out
