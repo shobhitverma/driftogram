@@ -476,3 +476,26 @@ def test_the_week_is_written_up_from_the_notes_of_its_sessions(transcript, isola
     store.db.execute("DELETE FROM session_note")
     store.db.commit()
     assert cli.main(["brief"]) == 1 and "driftogram analyse --days 7" in capsys.readouterr().out
+
+
+def test_a_linux_laptop_says_whether_it_is_plugged_in(tmp_path):
+    def supply(name, kind, **files):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "type").write_text(kind + "\n")
+        for key, value in files.items():
+            (folder / key).write_text(value + "\n")
+        return folder
+
+    assert ai._linux_mains(tmp_path) is None  # no power supplies listed at all
+    mouse = supply("hidpp_battery_0", "Battery", scope="Device", status="Discharging")
+    assert ai._linux_mains(tmp_path) is None  # a desktop with a wireless mouse is not a laptop on battery
+    battery = supply("BAT0", "Battery", status="Discharging")
+    assert ai._linux_mains(tmp_path) is False  # no charger listed: the battery's own word
+    (battery / "status").write_text("Charging\n")
+    assert ai._linux_mains(tmp_path) is True
+    charger = supply("AC", "Mains", online="0")
+    assert ai._linux_mains(tmp_path) is False  # the charger's word comes first
+    usb = supply("ucsi-source-psy-1", "USB", online="1")
+    assert ai._linux_mains(tmp_path) is True  # charging over USB-C
+    assert all(p.is_dir() for p in (mouse, charger, usb))

@@ -113,19 +113,28 @@ def save(settings: Settings) -> Path:
     return path
 
 
-def on_mains() -> bool | None:
+def on_mains(supplies: Path = Path("/sys/class/power_supply")) -> bool | None:
     """Whether the computer is plugged in. None when that cannot be told, as on a desktop."""
     try:
         if shutil.which("pmset"):  # macOS
             out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout  # noqa: S603, S607
             return "AC Power" in out if "Power" in out else None
-        supplies = list(Path("/sys/class/power_supply").glob("*"))  # Linux
-        mains = [p for p in supplies if (p / "type").read_text().strip() in ("Mains", "USB")]
-        if mains:
-            return any((p / "online").read_text().strip() == "1" for p in mains)
-        return None if not any((p / "type").read_text().strip() == "Battery" for p in supplies) else False
+        return _linux_mains(supplies)
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def _linux_mains(supplies: Path) -> bool | None:
+    """Linux lists each power supply as a folder: a charger says whether it is online, a battery says its status."""
+    kinds = {p: (p / "type").read_text().strip() for p in supplies.glob("*") if (p / "type").is_file()}
+    batteries = [p for p, kind in kinds.items() if kind == "Battery" and not (p / "scope").is_file()]  # scope: a mouse or keyboard's own battery
+    if not batteries:
+        return None  # a desktop: nothing to drain
+    chargers = [p for p, kind in kinds.items() if kind in ("Mains", "USB", "USB_C", "USB_PD", "Wireless") and (p / "online").is_file()]
+    if chargers:
+        return any((p / "online").read_text().strip() == "1" for p in chargers)
+    status = [(p / "status").read_text().strip() for p in batteries if (p / "status").is_file()]
+    return (not any(s == "Discharging" for s in status)) if status else None
 
 
 def is_local(url: str) -> bool:
