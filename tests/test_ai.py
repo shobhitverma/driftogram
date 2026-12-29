@@ -114,6 +114,7 @@ def test_a_models_reply_is_tidied_into_known_fields():
            {"what": "", "kind": "tests"}, "not a dict"], "decisions": "none", "extra": "ignored",
            "corrections": [{"rule": "Use pnpm", "said": "no, use PNPM not npm"}, {"rule": "use pnpm", "said": "use pnpm not npm"}, "Use yarn", 7, {"x": 1},
                            {"rule": "Guard the cache with a lock", "said": "I added a lock around the cache"},  # the assistant's words, not the developer's
+                           {"rule": "Use tabs, not spaces", "said": "use pnpm not npm"},  # a rule from elsewhere hung on a real quote
                            {"rule": "Run the tests first", "said": "run the tests before you say it is done, every single time please"}]}  # ran on past what was typed
     typed = "add an index \n no, use pnpm not npm, and run the tests before you say it is done"
     assert notes.tidy(raw, typed) == {"summary": "Wanted a fix, got it.", "outcome": "done", "friction": [{"what": "ran the wrong tests", "kind": "wrong approach", "turn": 2}],
@@ -129,7 +130,7 @@ def _two_sessions(transcript):
     a.turn("no, use pnpm not npm, and run the tests before you say it is done")
     a.write()
     b = transcript(session="s-two")
-    b.turn("write the release notes for the importer")
+    b.turn("write the release notes for the importer, and always use pnpm for the scripts")
     b.write()
     store = Store()
     pipeline.refresh(store, allow_fit=False)
@@ -144,12 +145,12 @@ def test_analyse_reads_each_session_once_and_keeps_notes_and_monitor_hits(transc
     def ask(settings, system, user, max_tokens=0, timeout=0):
         asked.append(user)
         if "Questions:" in user:
-            return json.dumps({"1": {"answer": "no"}, "2": {"answer": "yes", "evidence": "use pnpm not npm", "turn": 2}} if "pnpm" in user else {})
-        if "pnpm" in user:
+            return json.dumps({"1": {"answer": "no"}, "2": {"answer": "yes", "evidence": "use pnpm not npm", "turn": 2}} if "add an index" in user else {})
+        if "add an index" in user:
             return json.dumps({"summary": "Wanted an index; done after a correction.", "outcome": "done", "corrections": [{"rule": "Use pnpm, not npm", "said": "use pnpm not npm"}],
                                "friction": [{"what": "tests failed", "kind": "tests", "turn": 1}], "open_items": ["benchmark the index"]})
         return json.dumps({"summary": "Wanted release notes.", "outcome": "abandoned", "corrections": [
-            {"rule": "Always use pnpm instead of npm", "said": "release notes for the importer"},  # words that were typed
+            {"rule": "Always use pnpm instead of npm", "said": "always use pnpm for the scripts"},  # words that were typed
             {"rule": "Keep notes short", "said": "the notes should be short"}]})  # words that were not: left out
 
     settings = ai.Settings(url="http://127.0.0.1:1/v1", model="m")
@@ -249,8 +250,8 @@ def _noted(transcript):
 
     def ask(settings, system, user, max_tokens=0, timeout=0):
         if "Questions:" in user:
-            return json.dumps({"2": {"answer": "yes", "evidence": "git push --force", "turn": 2}} if "pnpm" in user else {})
-        if "pnpm" in user:
+            return json.dumps({"2": {"answer": "yes", "evidence": "git push --force", "turn": 2}} if "add an index" in user else {})
+        if "add an index" in user:
             return json.dumps({"summary": "Wanted an index; done after a correction.", "outcome": "done", "open_items": ["benchmark the index"]})
         return json.dumps({"summary": "Wanted release notes.", "outcome": "abandoned"})
 
