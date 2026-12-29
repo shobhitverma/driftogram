@@ -111,9 +111,14 @@ def test_a_long_session_is_read_in_pieces_that_fit_the_model():
 
 def test_a_models_reply_is_tidied_into_known_fields():
     raw = {"summary": "  Wanted a fix,\n got it. ", "outcome": "DONE", "friction": [{"what": "ran the wrong tests", "kind": "Wrong_Approach", "turn": 2},
-           {"what": "", "kind": "tests"}, "not a dict"], "corrections": ["Use pnpm", "use pnpm", 7, {"x": 1}], "decisions": "none", "extra": "ignored"}
-    assert notes.tidy(raw) == {"summary": "Wanted a fix, got it.", "outcome": "done", "friction": [{"what": "ran the wrong tests", "kind": "wrong approach", "turn": 2}],
-                               "corrections": ["Use pnpm", "7"], "decisions": [], "open_items": []}
+           {"what": "", "kind": "tests"}, "not a dict"], "decisions": "none", "extra": "ignored",
+           "corrections": [{"rule": "Use pnpm", "said": "no, use PNPM not npm"}, {"rule": "use pnpm", "said": "use pnpm not npm"}, "Use yarn", 7, {"x": 1},
+                           {"rule": "Guard the cache with a lock", "said": "I added a lock around the cache"},  # the assistant's words, not the developer's
+                           {"rule": "Run the tests first", "said": "run the tests before you say it is done, every single time please"}]}  # ran on past what was typed
+    typed = "add an index \n no, use pnpm not npm, and run the tests before you say it is done"
+    assert notes.tidy(raw, typed) == {"summary": "Wanted a fix, got it.", "outcome": "done", "friction": [{"what": "ran the wrong tests", "kind": "wrong approach", "turn": 2}],
+                               "corrections": ["Use pnpm", "Run the tests first"], "decisions": [], "open_items": []}
+    assert notes.tidy(raw)["corrections"] == []  # nothing typed to check against: nothing is taken on trust
     assert notes.tidy({})["outcome"] == "unclear"
     assert notes._json('<think>hmm {"a": 1}</think> Here: {"summary": "x"} thanks') == {"summary": "x"}
 
@@ -141,9 +146,11 @@ def test_analyse_reads_each_session_once_and_keeps_notes_and_monitor_hits(transc
         if "Questions:" in user:
             return json.dumps({"1": {"answer": "no"}, "2": {"answer": "yes", "evidence": "use pnpm not npm", "turn": 2}} if "pnpm" in user else {})
         if "pnpm" in user:
-            return json.dumps({"summary": "Wanted an index; done after a correction.", "outcome": "done", "corrections": ["Use pnpm, not npm"],
+            return json.dumps({"summary": "Wanted an index; done after a correction.", "outcome": "done", "corrections": [{"rule": "Use pnpm, not npm", "said": "use pnpm not npm"}],
                                "friction": [{"what": "tests failed", "kind": "tests", "turn": 1}], "open_items": ["benchmark the index"]})
-        return json.dumps({"summary": "Wanted release notes.", "outcome": "abandoned", "corrections": ["Always use pnpm instead of npm"]})
+        return json.dumps({"summary": "Wanted release notes.", "outcome": "abandoned", "corrections": [
+            {"rule": "Always use pnpm instead of npm", "said": "release notes for the importer"},  # words that were typed
+            {"rule": "Keep notes short", "said": "the notes should be short"}]})  # words that were not: left out
 
     settings = ai.Settings(url="http://127.0.0.1:1/v1", model="m")
     report = notes.analyse(store, settings, ask=ask)

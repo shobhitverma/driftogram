@@ -25,7 +25,7 @@ from . import ai
 from .config import home
 from .store import Store
 
-VERSION = 1  # raised when the questions change, so sessions are read again
+VERSION = 2  # raised when the questions change, so sessions are read again
 OUTCOMES = ("done", "partly", "abandoned", "unclear")
 KINDS = ("misunderstood", "wrong approach", "environment", "tests", "tooling", "other")
 
@@ -40,11 +40,12 @@ Reply with this JSON object:
  "summary": "one sentence: what the developer wanted and how it ended",
  "outcome": "done" | "partly" | "abandoned" | "unclear",
  "friction": [{{"what": "what went wrong, in a few words", "kind": "misunderstood" | "wrong approach" | "environment" | "tests" | "tooling" | "other", "turn": 3}}],
- "corrections": ["an instruction the developer gave about HOW the assistant should work, worded as a general rule, e.g. 'Run the tests before saying it is done'"],
+ "corrections": [{{"rule": "the instruction as a general rule, e.g. 'Use tabs, not spaces'", "said": "the developer's own words that gave it, copied exactly from a USER line"}}],
  "decisions": ["a choice that was made and why, in one sentence"],
  "open_items": ["something that was left unfinished or put off"]
 }}
-At most 4 items in each list. "corrections" are only standing preferences about ways of working, not the task itself.
+At most 4 items in each list.
+"corrections" are only instructions the DEVELOPER gave, in a USER line, about how the assistant should work from now on: a tool to use or avoid, a convention to follow, a step to always or never do. Leave out what the task was, what the assistant chose or fixed on its own, and anything the developer did not say. Most sessions have none: then use an empty list.
 
 <session>
 {text}
@@ -278,8 +279,32 @@ def _clip(text: str, limit: int) -> str:
     return text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
 
-def tidy(raw: dict) -> dict:
-    """A model's reply brought to the shape that is stored: known fields, known values, clipped."""
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _rules(value: Any, user: str) -> list[str]:
+    """The instructions that come with words the developer really typed.
+
+    A model asked what the developer told the assistant also reports what the assistant decided
+    and what the task was. So each instruction must quote the developer, and the quote must be
+    in what they typed: the whole of it, or its first or last six words for a quote the model
+    shortened or ran on.
+    """
+    typed, kept = _words(user), []
+    for item in value if isinstance(value, list) else []:
+        if not isinstance(item, dict):
+            continue
+        said = _words(str(item.get("said") or "")).split()
+        heard = len(said) >= 3 and any(" ".join(part) in typed for part in (said, said[:6], said[-6:]))
+        if heard:
+            kept.append(item.get("rule"))
+    return _lines(kept)
+
+
+def tidy(raw: dict, user: str = "") -> dict:
+    """A model's reply brought to the shape that is stored: known fields, known values, clipped.
+    ``user`` is everything the developer typed in the session, to check instructions against."""
     friction = []
     listed = raw.get("friction")
     for item in listed if isinstance(listed, list) else []:
@@ -292,7 +317,7 @@ def tidy(raw: dict) -> dict:
     return {
         "summary": _clip(str(raw.get("summary") or ""), 300),
         "outcome": outcome if outcome in OUTCOMES else "unclear",
-        "friction": friction[:4], "corrections": _lines(raw.get("corrections")),
+        "friction": friction[:4], "corrections": _rules(raw.get("corrections"), user),
         "decisions": _lines(raw.get("decisions")), "open_items": _lines(raw.get("open_items")),
     }
 
@@ -311,7 +336,8 @@ def merged(parts: list[dict]) -> dict:
 def read_session(settings: ai.Settings, blocks: list[str], ask: Callable[..., str] = ai.chat) -> dict:
     """The note for one session."""
     texts = pieces(blocks, ai.room(settings, reserve=1500))
-    parts = [tidy(_json(ask(settings, _NOTE_SYSTEM, _NOTE_ASK.format(text=text), max_tokens=700))) for text in texts]
+    typed = " \n ".join(line.split("USER:", 1)[1] for block in blocks for line in block.splitlines()[:1] if "USER:" in line)
+    parts = [tidy(_json(ask(settings, _NOTE_SYSTEM, _NOTE_ASK.format(text=text), max_tokens=800)), typed) for text in texts]
     if len(parts) == 1:
         return parts[0]
     note = merged(parts)

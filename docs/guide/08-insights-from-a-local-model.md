@@ -116,6 +116,10 @@ monitors found and what was left unfinished.
 Check a note against the turns before acting on it. A small model reads quickly and is
 sometimes wrong.
 
+One part is checked for you. A model asked what you told Claude also reports what Claude
+decided on its own. So each instruction must come with your own words, and it is kept only
+if those words are in what you typed in that session.
+
 ## Ask a question of your whole history
 
 ```
@@ -125,7 +129,8 @@ driftogram ask "what is still unfinished in the checkout work?"
 ```
 
 You can also type the question into **Ask your whole history a question** on the page's
-Highlights view. The model answers from its notes on every session that has been read, and lists the
+Highlights view. A model file takes about a minute to load for the first question; the page
+keeps it loaded for five minutes after, so the next one is quick. The model answers from its notes on every session that has been read, and lists the
 sessions the answer rests on, each with the command that resumes it. It reads the notes, not
 the turns, so it knows what a note recorded: what was wanted, how it ended, what went wrong,
 what was decided and what was left. For the exact words of a prompt, use `driftogram find`.

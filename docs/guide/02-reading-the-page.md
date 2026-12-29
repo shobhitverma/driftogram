@@ -312,7 +312,7 @@ the *Flagged* filter works as before.
 | Rough turn | Three or more failed actions in one turn | — |
 | Half of all tokens went to N sessions | The fewest sessions that together hold half of your tokens are 25 or fewer, and no more than a tenth of your sessions | 20 sessions, 100 turns with tokens |
 | Long session | The session grew long enough for Claude Code to compact it. One flag per session, saying how many times | — |
-| Asked again and again | Prompts that mean the same, typed three or more times in three or more sessions. Slash commands are not counted: they are already saved prompts. | — |
+| Asked again and again | Prompts that mean the same, typed three or more times in three or more sessions. Every prompt in a group is close to every other, so a group is one ask and its near variants, not a chain of loosely related ones. Slash commands are not counted: they are already saved prompts. | — |
 | Repeated action | The same action three or more times in one turn | — |
 | Heavy output | An action whose output is above the 95th percentile and above 20,000 characters | 200 actions |
 | Failure cluster | An action group or tool that fails at least twice as often as your overall rate, with at least 10 actions | 200 actions |

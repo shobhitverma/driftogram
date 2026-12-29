@@ -1318,10 +1318,10 @@ function effortCards(p) {
       h("p", { class: "hint" }, "A turn can be in more than one row. Click a row to see its turns.")));
     const again = p.flagList.filter((fl) => fl.type === "repeat").map((fl) => ({ fl, idxs: fl.items.filter((i) => M[i]) })).filter((g) => g.idxs.length > 1).sort((a, b) => b.idxs.length - a.idxs.length).slice(0, 6);
     if (again.length) {
-      const top = again[0].idxs.length, need = again.map((g) => g.idxs[0]).filter((i) => !textOf(p, i));
+      const top = again[0].idxs.length, need = again.map((g) => g.idxs[g.idxs.length - 1]).filter((i) => !textOf(p, i)); // the latest wording, as on Highlights
       if (need.length) fetchText(p, need, drawEffort);
       cards.push(h("section", { class: "panel hist" }, h("h2", {}, "Asked again and again", h("span", { class: "sub" }, "the same ask in several sessions")),
-        again.map((g) => { const t = textOf(p, g.idxs[0]), label = t && t.text ? t.text : "…", sessions = new Set(g.idxs.map((i) => p.session[i])).size;
+        again.map((g) => { const t = textOf(p, g.idxs[g.idxs.length - 1]), label = t && t.text ? t.text : "…", sessions = new Set(g.idxs.map((i) => p.session[i])).size;
           return row(label, g.idxs.length / top, g.idxs.length + "× · " + sessions + " sessions", label, () => pickItems(g.idxs, "asked again: " + label.slice(0, 30))); }),
         h("p", { class: "hint" }, "A skill, a slash command or a line in CLAUDE.md would save retyping these."),
         h("p", { class: "hint" }, "Not typed by you? A tool that wraps Claude Code may have sent it. Leave such prompts out with: ", h("code", {}, "driftogram ignore \"how it starts\""))));

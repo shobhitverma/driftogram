@@ -52,8 +52,8 @@ Claude Code and adds a summary or a handoff note. They often show up as one larg
 and later ones are left out as they arrive.
 
 The page writes the command for you: select those prompts (click the flag, or the row in
-*Asked again and again*), and when they all start the same way the Filters column offers
-**Not typed by you? Copy the command that leaves these out**.
+*Asked again and again*), and when they all start the same way the bar above the panels offers
+**Not typed by you? Leave these out**, which copies the command.
 
 An app built on Claude Code may also put its own instructions in front of what you type, as
 `<system_instruction>…</system_instruction>`. Driftogram takes that block off and keeps your
