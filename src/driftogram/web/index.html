@@ -47,9 +47,11 @@
 
   <main class="centre">
     <div class="viewbar">
-      <h1 id="view-title"></h1>
-      <div class="pchooser" id="pchooser" role="group" aria-label="Panels shown in this view"></div>
+      <div class="vhead"><h1 id="view-title"></h1><p id="view-about" class="vabout" hidden></p></div>
+      <button class="small" id="customise" aria-expanded="false" aria-controls="pchooser" title="Choose which panels this view shows">Customise</button>
     </div>
+    <div class="pchooser" id="pchooser" role="group" aria-label="Panels shown in this view" hidden></div>
+    <div class="selbar" id="selbar" role="status" hidden></div>
     <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
     <div class="board" id="board">
       <section class="pwrap" data-panel="home" aria-label="Highlights: what is worth acting on">

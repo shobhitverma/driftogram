@@ -8,8 +8,8 @@ The page fills the window and does not scroll. Everything is one click away.
 
 | Column | What it holds |
 |---|---|
-| **Left: views** | Ways to look at the same history. **Highlights**, where the page opens: the few findings worth acting on, each with the one thing to do about it. **Sessions**: one row for each session, above the topic tree. **Insights**: what a local AI model noted, when you use one. **Overview** (the topic tree, the per-day chart and what is interesting), **Over time** (per day, the longer view, the driftogram), **Effort**, **Breakdown** (bar charts), **List** and **Flags**. Views you saved are listed below them. |
-| **Middle: panels** | The reports of the view you chose. The **Panels** row above them adds a panel to the view or takes one out: click *List* on the Overview and the list appears beside the charts. **Reset** returns the view to its own panels. A panel that cannot be shown yet is greyed, and hovering it says why. |
+| **Left: views** | Ways to look at the same history. **Highlights**, where the page opens: the few findings worth acting on, each with the one thing to do about it. **Sessions**: one row for each session, above the topic tree. **Insights**: what a local AI model noted, when you use one. **Topics** (the topic tree, the per-day chart and what is interesting), **Over time** (per day, the longer view, the driftogram), **Effort**, **Breakdown** (bar charts), **List** and **Flags**. Views you saved are listed below them. |
+| **Middle: panels** | The reports of the view you chose, under one sentence that says what the view is for. **Customise** opens a row that adds a panel to the view or takes one out: click *List* on the Topics view and the list appears beside the charts. **Reset** returns the view to its own panels. A panel that cannot be shown yet is greyed, and hovering it says why. |
 | **Right: filters** | What is filtered now, how many items match, the topics, and a short list for each thing you can filter by. Clicking a chart in the middle changes this column, and clicking here changes the charts. |
 
 The page is light or dark with your system. The button at the right of the top bar switches
@@ -37,7 +37,7 @@ request. A chip such as `from Prompts selection (49)` shows the link; remove it 
 
 ## The topic tree
 
-The tree is the centre of the Overview. Each tile is a topic, and its area is that topic's
+The tree is the centre of the **Topics** view. Each tile is a topic, and its area is that topic's
 share of what is selected. A topic with room to spare shows its sub-topics inside it.
 
 | To do this | Do this |
@@ -68,7 +68,7 @@ of its own: a topic is at least 8 turns and 2% of your history.
 
 ## The map
 
-The map is an optional panel: press **Map** in the **Panels** row to add it to a view. Each dot
+The map is an optional panel: press **Customise**, then **Map**, to add it to a view. Each dot
 is a turn (or an action). Similar ones sit close together, and the colour is the topic. The map
 is only a picture of the same topics; the topics come from the tree.
 
@@ -187,6 +187,8 @@ The page opens on **Highlights**. Each card is one finding and what to do about 
 
 Every card leads to the view that holds the detail.
 
+Press **/** anywhere to go to the search.
+
 Highlights has the whole width: the Filters column and the panel chooser come back as soon
 as you select something or open another view. With a local model set up, **Ask your whole
 history a question** takes a question and answers it from the model's notes.
@@ -226,8 +228,9 @@ narrows the rows to the sessions that touched it, and the count then reads "2 tu
 
 ### A skill from what you found
 
-Whenever turns are selected (a search, a row of *Asked again and again*, a topic), the Filters
-column has **Copy a skill request**. It copies a request for Claude Code that lists up to
+Whenever turns are selected (a search, a row of *Asked again and again*, a topic), a bar
+appears above the panels. It says how many are selected and has **Copy a skill request**,
+**Copy resume command** when they are all one session, and **Clear**. It copies a request for Claude Code that lists up to
 twelve of the selected asks and tells Claude to write a skill from them, or a slash command or
 a line in `CLAUDE.md` if that fits better. Paste it into Claude Code in your project.
 Driftogram writes nothing itself and sends nothing anywhere: the request holds your own

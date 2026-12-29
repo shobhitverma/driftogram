@@ -163,6 +163,35 @@ def write_default_monitors() -> bool:
     return True
 
 
+def add_monitor(name: str, ask: str, level: str = "note") -> Monitor:
+    """Add a question to monitors.toml, keeping what is there. The starters are put in place first."""
+    name, ask = " ".join(name.split())[:60], " ".join(ask.split())[:600]
+    if not name or not ask:
+        raise ValueError("a monitor needs a name and a question")
+    write_default_monitors()
+    if any(m.name.lower() == name.lower() for m in load_monitors()):
+        raise ValueError(f"there is already a monitor called {name}")
+    level = "alert" if level == "alert" else "note"
+    path = monitors_path()
+    before = path.read_text(encoding="utf-8")
+    block = f"[[monitor]]\nname = {json.dumps(name, ensure_ascii=False)}\nask = {json.dumps(ask, ensure_ascii=False)}\nlevel = \"{level}\"\n"
+    path.write_text(before.rstrip("\n") + "\n\n" + block, encoding="utf-8")
+    return Monitor(name, ask, level)
+
+
+def remove_monitor(store: Store, name: str) -> bool:
+    """Take a question out of monitors.toml, and what it found with it."""
+    kept = [m for m in load_monitors() if m.name.lower() != name.strip().lower()]
+    if len(kept) == len(load_monitors()):
+        return False
+    head = DEFAULT_MONITORS.split("[[monitor]]")[0]
+    blocks = [f"[[monitor]]\nname = {json.dumps(m.name, ensure_ascii=False)}\nask = {json.dumps(m.ask, ensure_ascii=False)}\nlevel = \"{m.level}\"\n" for m in kept]
+    monitors_path().write_text(head + "\n".join(blocks), encoding="utf-8")
+    store.db.execute("DELETE FROM monitor_hit WHERE monitor=? COLLATE NOCASE", (name.strip(),))
+    store.db.commit()
+    return True
+
+
 # --------------------------------------------------------------------------- reading a session
 def session_blocks(store: Store, session: str) -> list[str]:
     """One block of text for each turn of a session, in order, from what the store holds."""
@@ -303,7 +332,7 @@ def waiting(store: Store, monitors: list[Monitor], days: int | None = None) -> l
 
 def analyse(store: Store, settings: ai.Settings, days: int | None = None, limit: int | None = None,
             minutes: float | None = None, progress: Callable[[int, int, str], None] | None = None,
-            ask: Callable[..., str] = ai.chat) -> Report:
+            ask: Callable[..., str] = ai.chat, stop: Callable[[], bool] | None = None) -> Report:
     """Read the sessions that are waiting. Each one is saved as it is finished, so a run can be stopped."""
     monitors = load_monitors()
     todo = waiting(store, monitors, days)
@@ -316,6 +345,9 @@ def analyse(store: Store, settings: ai.Settings, days: int | None = None, limit:
     for number, session in enumerate(todo, 1):
         if minutes and time.time() - started > minutes * 60:
             report.stopped = f"the {minutes:g} minutes were used up"
+            break
+        if stop and stop():
+            report.stopped = "it was stopped"
             break
         blocks = session_blocks(store, session)
         if progress:

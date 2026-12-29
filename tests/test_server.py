@@ -328,3 +328,49 @@ def test_a_question_can_be_asked_from_the_page(running, monkeypatch):
     status, body = call(base, "/api/ask", token, {"q": "what is unfinished?"})
     assert status == 200 and json.loads(body) == {"answer": "The benchmark.", "sessions": ["s-one"], "read": 2, "model": "small-model"}
     assert asked == ["what is unfinished?"]
+
+
+def test_a_model_monitors_and_a_reading_run_from_the_page(running, monkeypatch, tmp_path):
+    import time as clock
+
+    from driftogram import ai, notes
+
+    base, token = running
+    monkeypatch.setattr(ai, "detect", lambda timeout=0.6: [("ollama", "http://127.0.0.1:11434/v1", ["small-model"])])
+    assert call(base, "/api/ai")[0] == 403
+    state = json.loads(call(base, "/api/ai", token)[1])
+    assert state["chosen"] == "" and state["servers"][0]["name"] == "Ollama" and state["monitors"] == []
+
+    status, body = call(base, "/api/ai/use", token, {"target": "https://api.example.com/v1", "model": "m"})
+    assert status == 400 and "local network" in body  # the page never sends prompts off this computer
+    assert call(base, "/api/ai/use", token, {"target": str(tmp_path / "missing.gguf")})[0] == 400
+    monkeypatch.setattr(ai, "models", lambda url, key="", timeout=3.0: ["small-model", "big-model"])
+    assert call(base, "/api/ai/use", token, {"target": "ollama"})[0] == 400  # two models: say which
+    state = json.loads(call(base, "/api/ai/use", token, {"target": "ollama", "model": "small-model"})[1])
+    assert state["chosen"] == "small-model" and len(state["monitors"]) == 4 and state["waiting"] > 0
+    assert ai.load() == ai.Settings(url="http://127.0.0.1:11434/v1", model="small-model")
+
+    state = json.loads(call(base, "/api/monitor", token, {"name": "New dependency", "ask": "Was a dependency added without being asked?", "level": "alert"})[1])
+    assert state["monitors"][-1] == {"name": "New dependency", "ask": "Was a dependency added without being asked?", "level": "alert"}
+    assert call(base, "/api/monitor", token, {"name": "new dependency", "ask": "again?"})[0] == 400
+    assert call(base, "/api/monitor", token, {"name": "", "ask": ""})[0] == 400
+    state = json.loads(call(base, "/api/monitor/delete", token, {"name": "New dependency"})[1])
+    assert len(state["monitors"]) == 4 and "Tests weakened" in notes.monitors_path().read_text()
+
+    def reply(settings, system, user, max_tokens=0, timeout=0):
+        return json.dumps({} if "Questions:" in user else {"summary": "Wanted something; got it.", "outcome": "done"})
+
+    monkeypatch.setattr(ai, "chat", reply)
+    monkeypatch.setattr(notes, "regroup", lambda store, embed: 0)
+    real = notes.analyse
+    monkeypatch.setattr(notes, "analyse", lambda store, live, **kw: real(store, live, ask=reply, **kw))
+    waiting = state["waiting"]
+    assert call(base, "/api/analyse", token, {})[0] == 200
+    for _ in range(600):
+        state = json.loads(call(base, "/api/ai", token)[1])
+        if not state["run"]["running"]:
+            break
+        clock.sleep(0.05)
+    assert state["run"] == {"running": False, "done": waiting - 1, "total": waiting, "stopped": "", "read": waiting, "started": state["run"]["started"]}, state
+    assert state["waiting"] == 0 and state["read"] == waiting
+    assert json.loads(call(base, "/api/ai/use", token, {"off": True})[1])["chosen"] == ""

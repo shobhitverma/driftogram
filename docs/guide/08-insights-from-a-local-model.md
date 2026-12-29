@@ -20,6 +20,15 @@ cost: a note is a model's reading, and the page says so.
 Driftogram talks to any server that speaks the OpenAI chat API, which Ollama, LM Studio,
 llama.cpp's server, Jan and vLLM all do.
 
+**From the page.** Open the **Insights** view. It lists the model servers running on this
+computer with a button for each of their models, and takes a server address or the path to a
+GGUF file. Once a model is chosen, **Read them now** has it read your sessions, with a
+progress bar and a **Stop** button; the page reloads with what was noted. The same view lists
+your monitors, with a form to add one and a button to remove one. From the page, only a model
+on this computer or your local network can be chosen.
+
+**From a terminal.**
+
 ```
 driftogram ai
 ```

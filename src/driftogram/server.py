@@ -116,6 +116,7 @@ class App:
         self._page: tuple[tuple, bytes] | None = None
         self._page_lock = threading.Lock()
         self.stats: dict[str, int] = {}
+        self.reading: dict[str, Any] = {"running": False, "done": 0, "total": 0, "stopped": "", "read": 0, "stop": False, "started": 0.0}
         self._samples: list[str] = []
         self._samples_at = 0.0
         self._facts: dict[str, int] = {}
@@ -315,6 +316,118 @@ class App:
             raise ValueError("No session has been read yet. In a terminal: driftogram analyse")
         return {"answer": found.text, "sessions": found.sessions, "read": found.read, "model": chosen.label.split(" at ")[0]}
 
+    # ---- the local AI model, from the page
+    def ai_state(self) -> dict:
+        """What the Insights view needs to offer a model, monitors and a run."""
+        from . import ai, notes
+
+        chosen = ai.load()
+        store = self.open_store()
+        try:
+            monitors = notes.load_monitors()
+            waiting = len(notes.waiting(store, monitors)) if chosen else 0
+            read = store.db.execute("SELECT COUNT(*) FROM session_note").fetchone()[0]
+        finally:
+            store.close()
+        return {
+            "chosen": chosen.label.split(" at ")[0] if chosen else "", "context": chosen.context if chosen else 0,
+            "servers": [] if chosen else [{"id": name, "name": ai.NAMES[name], "url": url, "models": models[:30]} for name, url, models in ai.detect()],
+            "monitors": [{"name": m.name, "ask": m.ask, "level": m.level} for m in monitors],
+            "waiting": waiting, "read": int(read), "folder": str(config.home()),
+            "run": {k: v for k, v in self.reading.items() if k != "stop"},
+        }
+
+    def ai_use(self, body: dict) -> dict:
+        """Choose the model. From the page, only one on this computer or the local network."""
+        from pathlib import Path
+
+        from . import ai, notes
+
+        if body.get("off"):
+            ai.config_path().unlink(missing_ok=True)
+            return self.ai_state()
+        context = body.get("context")
+        context = context if isinstance(context, int) and 1024 <= context <= 1_000_000 else 8192
+        target, model = str(body.get("target") or "").strip(), str(body.get("model") or "").strip()[:200]
+        if target.lower().endswith(".gguf"):
+            chosen = ai.Settings(gguf=str(Path(target).expanduser().resolve()), context=context)
+            if not Path(chosen.gguf).is_file():
+                raise ValueError(f"No file at {chosen.gguf}")
+        else:
+            url = ai.PRESETS.get(target.lower(), target).rstrip("/")
+            if not url.startswith(("http://", "https://")):
+                raise ValueError("Give a server's address (http://…/v1) or the path to a .gguf file")
+            if not ai.is_local(url):
+                raise ValueError("From the page, only a model on this computer or your local network can be chosen. For another address, use the terminal: driftogram ai use URL MODEL --remote")
+            try:
+                offered = ai.models(url)
+            except ai.AIError as error:
+                raise ValueError(str(error)) from error
+            if not model and len(offered) == 1:
+                model = offered[0]
+            if not model or (offered and model not in offered):
+                raise ValueError("Say which model. The server has: " + ", ".join(offered[:12]))
+            chosen = ai.Settings(url=url, model=model, context=context)
+        ai.save(chosen)
+        notes.write_default_monitors()
+        return self.ai_state()
+
+    def monitor(self, body: dict, remove: bool = False) -> dict:
+        from . import notes
+
+        if remove:
+            store = self.open_store()
+            try:
+                notes.remove_monitor(store, str(body.get("name") or ""))
+            finally:
+                store.close()
+            self.invalidate()
+        else:
+            notes.add_monitor(str(body.get("name") or ""), str(body.get("ask") or ""), str(body.get("level") or "note"))
+        return self.ai_state()
+
+    def read_sessions(self, body: dict) -> dict:
+        """Have the model read the sessions it has not read, in the background. One run at a time."""
+        from . import ai, notes
+
+        run = self.reading
+        if body.get("stop"):
+            run["stop"] = True
+            return self.ai_state()
+        chosen = ai.load()
+        if chosen is None:
+            raise ValueError("No AI model is set")
+        with self.lock:
+            if run["running"]:
+                return self.ai_state()
+            run.update(running=True, done=0, total=0, stopped="", read=0, stop=False, started=time.time())
+
+        def work() -> None:
+            store = self.open_store()
+            try:
+                with ai.ready(chosen) as live:
+                    report = notes.analyse(store, live, progress=lambda number, total, _session: run.update(done=number - 1, total=total),
+                                           stop=lambda: bool(run["stop"]))
+                run.update(read=report.read, stopped=report.stopped)
+                if report.read:
+                    try:
+                        from .embed import embed_texts
+
+                        notes.regroup(store, embed_texts)
+                    except Exception:  # noqa: S110 - grouping repeated instructions is an extra; the notes stand without it
+                        pass
+            except ai.AIError as error:
+                run.update(stopped=str(error))
+            except Exception as error:  # the run is in the background: say what happened on the page
+                run.update(stopped=f"{type(error).__name__}: {error}")
+            finally:
+                store.close()
+                self.invalidate()
+                run.update(running=False)
+
+        threading.Thread(target=work, daemon=True).start()
+        return self.ai_state()
+
     def rename(self, body: dict) -> dict:
         from .naming import clean_name
 
@@ -441,6 +554,10 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")
                 return self._json(dict(app.progress.snapshot(), samples=app.samples(), facts=app.facts()))
+            if url.path == "/api/ai":
+                if not self._allowed(None):
+                    return self._send(403, b"Forbidden", "text/plain")
+                return self._json(app.ai_state())
             if url.path == "/api/text":
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")
@@ -479,6 +596,14 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.search(body))
                 if path == "/api/ask":
                     return self._json(app.ask(body))
+                if path == "/api/ai/use":
+                    return self._json(app.ai_use(body))
+                if path == "/api/monitor":
+                    return self._json(app.monitor(body))
+                if path == "/api/monitor/delete":
+                    return self._json(app.monitor(body, remove=True))
+                if path == "/api/analyse":
+                    return self._json(app.read_sessions(body))
                 self._send(404, b"Not found", "text/plain")
             except (ValueError, TypeError, KeyError) as exc:
                 self._send(400, str(exc).encode("utf-8", "replace")[:300], "text/plain; charset=utf-8")

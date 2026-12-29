@@ -183,15 +183,15 @@ const PANELS = [
   { id: "list", title: "List", grow: 2 },
 ];
 const VIEWS = [
-  { id: "home", title: "Highlights", panels: ["home"] },
-  { id: "sessions", title: "Sessions", panels: ["sessions", "tree"] },
-  { id: "overview", title: "Overview", panels: ["tree", "day", "flags"] },
-  { id: "time", title: "Over time", panels: ["day", "year", "heat"] },
-  { id: "effort", title: "Effort", panels: ["effort", "list"] },
-  { id: "insights", title: "Insights", panels: ["insights"] },
-  { id: "breakdown", title: "Breakdown", panels: ["breakdown"] },
-  { id: "list", title: "List", panels: ["list"] },
-  { id: "flags", title: "Flags", panels: ["flags", "list"] },
+  { id: "home", title: "Highlights", panels: ["home"], about: "" },
+  { id: "sessions", title: "Sessions", panels: ["sessions", "tree"], about: "One row for each session. Click one to see its turns, or copy the command that resumes it." },
+  { id: "overview", title: "Topics", panels: ["tree", "day", "flags"], about: "What you asked for, grouped by meaning. Click a topic to open it and see its turns." },
+  { id: "time", title: "Over time", panels: ["day", "year", "heat"], about: "How the mix of topics moved. Drag across the chart to pick a stretch of days." },
+  { id: "effort", title: "Effort", panels: ["effort", "list"], about: "Where turns, tokens and repeated work piled up. Click a bar to see what is behind it." },
+  { id: "insights", title: "Insights", panels: ["insights"], about: "What a model on your own computer noted when it read your sessions, and the questions you have it ask." },
+  { id: "breakdown", title: "Breakdown", panels: ["breakdown"], more: true, about: "The same history counted by project, model, tool and size. Each bar is also a filter." },
+  { id: "list", title: "List", panels: ["list"], more: true, about: "Every turn, newest first." },
+  { id: "flags", title: "Flags", panels: ["flags", "list"], more: true, about: "Everything Driftogram flagged. Click one to see the turns it is about." },
 ];
 const viewDef = () => VIEWS.find((v) => v.id === S.nav[S.page]) || VIEWS[0];
 const customKey = () => S.page + ":" + viewDef().id;
@@ -229,12 +229,16 @@ function layoutBoard() {
 }
 function drawNav() {
   const p = PG(), cur = viewDef().id;
-  $("nav").replaceChildren(...VIEWS.map((v) => h("button", { "aria-current": v.id === cur ? "page" : null, onclick: () => { S.nav[S.page] = v.id; changed(); } },
-    h("span", {}, v.title), v.id === "flags" && p.flagList.length ? h("span", { class: "n" }, fmt(p.flagList.length)) : v.id === "insights" && alertCount() ? h("span", { class: "n alert", title: "Sessions one of your alert monitors said yes to" }, fmt(alertCount())) : v.id === "list" ? h("span", { class: "n" }, fmt(count(M))) : null)));
-  $("view-title").textContent = PAGE_LABEL[S.page] + " · " + viewDef().title;
+  const more = VIEWS.findIndex((v) => v.more);
+  $("nav").replaceChildren(...VIEWS.flatMap((v, k) => [k === more ? h("div", { class: "rail-title more" }, "More") : null, h("button", { "aria-current": v.id === cur ? "page" : null, onclick: () => { S.nav[S.page] = v.id; changed(); } },
+    h("span", {}, v.title), v.id === "flags" && p.flagList.length ? h("span", { class: "n" }, fmt(p.flagList.length)) : v.id === "insights" && alertCount() ? h("span", { class: "n alert", title: "Sessions one of your alert monitors said yes to" }, fmt(alertCount())) : v.id === "list" ? h("span", { class: "n" }, fmt(count(M))) : null)]).filter(Boolean));
+  $("view-title").textContent = (S.page === "actions" ? "Actions · " : "") + viewDef().title;
+  $("view-about").textContent = viewDef().about || ""; $("view-about").hidden = !viewDef().about;
 }
 function drawChooser() {
-  const on = chosenPanels();
+  const on = chosenPanels(), open = !!S.customising;
+  $("customise").setAttribute("aria-expanded", String(open)); $("pchooser").hidden = !open;
+  if (!open) return;
   const reset = S.custom[customKey()] ? [h("button", { class: "link", title: "Back to this view's own panels", onclick: () => { delete S.custom[customKey()]; changed(); } }, "Reset")] : [];
   $("pchooser").replaceChildren(h("span", { class: "lbl" }, "Panels"),
     ...PANELS.map((d) => { const ok = available(d.id), held = d.id === "list" && isActive(F()) && !on.includes(d.id), is = ok && (on.includes(d.id) || held);
@@ -1025,14 +1029,76 @@ function turnsOf(ids) { // the turns of these sessions, on the Prompts page
   return out;
 }
 function alertCount() { return ((D.insights || {}).monitors || []).filter((m) => m.level === "alert").reduce((n, m) => n + m.hits.length, 0); }
+// The model, a reading run and the monitors, worked from the page. Fetched when the view opens.
+const AI = { state: null, busy: false, error: "", timer: null, changing: false, wasRunning: false };
+async function aiCall(path, body) {
+  AI.busy = true; AI.error = "";
+  try { AI.state = await api(path, body); AI.changing = false; } catch (e) { AI.error = String(e.message || e); }
+  AI.busy = false; aiWatch(); if (showing("insights")) drawInsights();
+}
+function aiWatch() { // while a run is going, look again every two seconds; reload when it has read something
+  const run = AI.state && AI.state.run;
+  clearTimeout(AI.timer);
+  if (run && run.running) { AI.wasRunning = true; AI.timer = setTimeout(() => aiCall("/api/ai"), 2000); }
+  else if (AI.wasRunning) { AI.wasRunning = false; if (run && run.read) { note("Read " + fmt(run.read) + (run.read === 1 ? " session" : " sessions") + ". Loading what was noted…"); setTimeout(() => location.reload(), 900); } }
+}
+function aiCards() {
+  const st = AI.state, code = (text) => h("code", {}, text), cards = [];
+  if (!LIVE) return cards;
+  if (!st) { if (!AI.busy && !AI.error) aiCall("/api/ai"); return [h("section", { class: "panel hist wide" }, h("p", { class: "hint" }, AI.error ? "Could not look for a model: " + AI.error : "Looking for model servers on this computer…"))]; }
+  const error = AI.error ? h("p", { class: "hint warn", role: "alert" }, AI.error) : null, run = st.run;
+  if (!st.chosen || AI.changing) {
+    const field = h("input", { class: "hfind", name: "model-target", placeholder: "http://127.0.0.1:11434/v1 or /path/to/model.gguf…", "aria-label": "A server address or the path to a GGUF model file", autocomplete: "off", spellcheck: "false" });
+    const named = h("input", { class: "hfind short", name: "model-name", placeholder: "model name, for a server…", "aria-label": "Model name", autocomplete: "off", spellcheck: "false" });
+    const use = () => { if (field.value.trim()) aiCall("/api/ai/use", { target: field.value.trim(), model: named.value.trim() }); else field.focus(); };
+    cards.push(h("section", { class: "panel hist wide setup" }, h("h2", {}, "Choose a model on your computer", h("span", { class: "sub" }, "your prompts are sent only to it")),
+      st.servers.length ? st.servers.map((sv) => h("div", { class: "hask" }, h("div", { class: "htext" }, h("b", {}, sv.name), h("div", { class: "hsub" }, sv.models.length ? "running here with " + sv.models.length + (sv.models.length === 1 ? " model" : " models") : "running here, but it lists no models")),
+        sv.models.slice(0, 6).map((m) => h("button", { class: "small go", disabled: AI.busy, onclick: () => aiCall("/api/ai/use", { target: sv.id, model: m }) }, "Use " + m))))
+        : h("p", { class: "hint" }, "No model server is running on this computer right now. Start Ollama, LM Studio, llama.cpp’s server, Jan or vLLM and open this view again, or give a model file below."),
+      h("div", { class: "hsearch" }, h("div", { class: "hline" }, field, named, h("button", { class: "small go", disabled: AI.busy, onclick: use }, AI.busy ? "Checking…" : "Use it"))),
+      h("p", { class: "hint" }, "A server address, or the path to a GGUF file, which Driftogram runs with llama.cpp for as long as it is reading. A model that follows instructions and can answer in JSON is enough. ",
+        AI.changing ? h("button", { class: "link", onclick: () => { AI.changing = false; drawInsights(); } }, "Keep " + st.chosen) : null), error));
+    return cards;
+  }
+  const left = run.running && run.done > 2 ? Math.max(1, Math.round(((Date.now() / 1000 - run.started) / run.done) * (run.total - run.done) / 60)) : 0;
+  cards.push(h("section", { class: "panel hist wide setup" },
+    h("h2", {}, run.running ? "Reading your sessions" : st.waiting ? fmt(st.waiting) + (st.waiting === 1 ? " session has" : " sessions have") + " not been read" : "Every session has been read", h("span", { class: "sub" }, "with " + st.chosen)),
+    run.running ? [h("div", { class: "rbar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(run.total || 1), "aria-valuenow": String(run.done) }, h("i", { style: "width:" + (run.total ? (run.done / run.total) * 100 : 2) + "%" })),
+      h("p", { class: "hint" }, run.total ? fmt(run.done) + " of " + fmt(run.total) + (left ? ", about " + left + " min left" : "") + ". " : "Starting the model… ", "Each note is saved as it is made, so this can be stopped and carried on later. ",
+        h("button", { class: "small", onclick: () => aiCall("/api/analyse", { stop: true }) }, "Stop"))]
+      : h("p", { class: "hint" },
+        st.waiting ? h("button", { class: "small go", disabled: AI.busy, onclick: () => aiCall("/api/analyse", {}) }, "Read " + (st.waiting === 1 ? "it" : "them") + " now") : null,
+        st.waiting ? " A few seconds to a minute for each, on this computer. " : " New sessions are read the next time you ask. ",
+        h("button", { class: "link", onclick: () => { AI.changing = true; aiCall("/api/ai/use", { off: true }); } }, "Change the model")),
+    run.stopped && !run.running ? h("p", { class: "hint warn" }, "The last run ended early: " + run.stopped) : null, error));
+  // Monitors: every question, with what it has found, and a form for one more.
+  const hits = new Map((NOTED.monitors || []).map((m) => [m.name, m.hits.length]));
+  const name = h("input", { class: "hfind short", name: "monitor-name", maxlength: 60, placeholder: "a short name…", "aria-label": "Monitor name", autocomplete: "off" });
+  const ask = h("input", { class: "hfind", name: "monitor-ask", maxlength: 600, placeholder: "Did the assistant add a dependency without being asked…", "aria-label": "A yes-or-no question to ask of every session", autocomplete: "off" });
+  const level = h("select", { class: "hfind short", "aria-label": "What a yes is" }, h("option", { value: "note" }, "a note"), h("option", { value: "alert" }, "an alert"));
+  const add = () => { if (name.value.trim() && ask.value.trim()) aiCall("/api/monitor", { name: name.value, ask: ask.value, level: level.value }); else (name.value.trim() ? ask : name).focus(); };
+  cards.push(h("section", { class: "panel hist wide setup" }, h("h2", {}, "Monitors", h("span", { class: "sub" }, "yes-or-no questions asked of every session")),
+    st.monitors.map((m) => h("div", { class: "hask" }, h("div", { class: "htext" }, h("div", {}, h("b", {}, m.name), m.level === "alert" ? h("span", { class: "badge alert" }, "alert") : null), h("div", { class: "hsub wrap" }, m.ask)),
+      h("span", { class: "hval" }, hits.get(m.name) ? fmt(hits.get(m.name)) + " yes" : "no yes yet"),
+      h("button", { class: "small", "aria-label": "Remove the monitor " + m.name, title: "Remove this question and what it found", disabled: AI.busy, onclick: () => aiCall("/api/monitor/delete", { name: m.name }) }, "Remove"))),
+    h("div", { class: "hsearch" }, h("div", { class: "hline" }, name, ask, level, h("button", { class: "small go", disabled: AI.busy, onclick: add }, "Add monitor"))),
+    h("p", { class: "hint" }, "Write the question so that yes is what you want to hear about. A new question is asked of every session at the next read. They are kept in ", code("monitors.toml"), " in " + st.folder + ".")));
+  return cards;
+}
 function drawInsights() {
-  const box = $("insights"), p = P.asks, cards = [];
+  const box = $("insights"), p = P.asks, setup = aiCards(), st = AI.state;
+  // What was found comes first. The model's card leads only while it needs you: no model, sessions waiting, or a run going.
+  const lead = !NOTED.read || !st || !st.chosen || AI.changing || st.waiting || st.run.running || st.run.stopped ? 1 : 0;
+  const cards = NOTED.read ? setup.slice(0, lead) : setup;
   const code = (text) => h("code", {}, text);
   if (!NOTED.read) {
     box.replaceChildren(h("section", { class: "panel hist wide" }, h("h2", {}, "Insights from a model on your own computer"),
-      h("p", { class: "hint" }, "A local AI model can read each session and note how it ended, where it went wrong, what you had to tell Claude more than once, and anything you ask it to watch for. It runs on this computer; nothing is sent anywhere."),
-      h("p", { class: "hint" }, "In a terminal: ", code("driftogram ai"), " shows the model servers running here (Ollama, LM Studio, llama.cpp and others) and how to choose one or point at a GGUF file. Then ", code("driftogram analyse"), " reads your sessions, newest first. It can be stopped and carried on later."),
-      h("p", { class: "hint" }, "Questions of your own are kept in ", code("monitors.toml"), " in Driftogram's folder: each is asked of every session, and a yes is listed here with the line that shows it.")));
+      h("ul", { class: "hlist" },
+        h("li", {}, h("b", {}, "How each session ended"), " and where it went wrong, with what it cost."),
+        h("li", {}, h("b", {}, "What you had to tell Claude more than once"), ", ready to paste into CLAUDE.md."),
+        h("li", {}, h("b", {}, "Monitors: questions of your own"), ", asked of every session, each yes listed with the line that shows it."),
+        h("li", {}, h("b", {}, "Ask anything"), " of your whole history, and get the sessions behind the answer.")),
+      h("p", { class: "hint" }, "The model runs on this computer, and nothing leaves it. ", LIVE ? "Choose one below, then have it read your sessions." : h("span", {}, "In a terminal: ", code("driftogram ai"), ", then ", code("driftogram analyse"), "."))), ...cards);
     return;
   }
   const pick = (ids, label) => { if (S.page !== "asks") { S.page = "asks"; } pickItems(turnsOf(ids), label); };
@@ -1071,6 +1137,7 @@ function drawInsights() {
     NOTED.open.slice(0, 10).map((o) => line(o.text, o.session, "left unfinished"))));
   if ((NOTED.decisions || []).length) cards.push(h("section", { class: "panel hist wide" }, h("h2", {}, "Decided", h("span", { class: "sub" }, "in the last 30 days")),
     NOTED.decisions.slice(0, 10).map((o) => line(o.text, o.session, "decision"))));
+  cards.push(...setup.slice(lead));
   cards.push(h("p", { class: "hint wide" }, "Read by " + NOTED.model + " on this computer: " + fmt(NOTED.read) + " of " + fmt(NOTED.sessions) + " sessions. This is a model's reading of your sessions, so check it against the turns before acting on it. ",
     NOTED.read < NOTED.sessions ? h("span", {}, "Read the rest with ", code("driftogram analyse"), ".") : null));
   box.replaceChildren(...cards);
@@ -1163,7 +1230,7 @@ function drawHome() {
         h("li", {}, h("b", {}, "What you had to tell Claude more than once"), ", ready to paste into CLAUDE.md."),
         h("li", {}, h("b", {}, "Monitors: questions of your own"), ", asked of every session. For example: did the assistant weaken a test to make it pass?"),
         h("li", {}, h("b", {}, "Ask anything"), " of your whole history, and get the sessions behind the answer.")),
-      h("p", { class: "hint" }, "Works with Ollama, LM Studio, llama.cpp or a GGUF file. In a terminal: ", code("driftogram ai"), " to choose a model, then ", code("driftogram analyse"), ".")));
+      h("p", { class: "hint" }, LIVE ? h("button", { class: "small go", onclick: () => go("insights") }, "Choose a model") : null, " Works with Ollama, LM Studio, llama.cpp or a GGUF file.", LIVE ? "" : h("span", {}, " In a terminal: ", code("driftogram ai"), ", then ", code("driftogram analyse"), "."))));
   }
 
   // ---- take it with you
@@ -1399,13 +1466,28 @@ function drawSummary(idxs) {
       if (D.meta.naming === "claude" && idxs.length >= 5) acts.append(h("button", { class: "small", id: "name-btn", title: "Sends this selection's keywords and three examples to Claude (" + (D.meta.nameModel || "cheapest model") + ")", onclick: () => saveView("", idxs, true) }, "Name this selection with Claude"));
     }
     if (acts.childNodes.length) lines.push(acts);
-    if (p.name === "asks" && p.text) lines.push(h("div", { class: "acts" }, h("button", { class: "small", title: "Copies a request for Claude Code: write a skill from the asks in this selection, so you do not have to type them again. Paste it into Claude Code in your project.",
-      onclick: () => copyText(skillPrompt(p, idxs, f.text || f.query || ""), "Skill request copied. Paste it into Claude Code in your project, and it writes the skill.") }, "Copy a skill request")));
-    const opening = p.name === "asks" && p.text ? sharedOpening(p, idxs) : "";
-    if (opening) lines.push(h("div", { class: "acts" }, h("button", { class: "small", title: "These " + idxs.length + " prompts all start the same way: \"" + opening + "\". If a tool sent them and you did not type them, this command leaves them out of your history, now and later. Undo it with driftogram ignore --mine.",
-      onclick: () => copyText(ignoreCommand(opening), "Command copied. Run it in a terminal to leave these prompts out. Undo with driftogram ignore --list.") }, "Not typed by you? Copy the command that leaves these out")));
   }
   box.replaceChildren(...lines);
+}
+// What is selected, and what can be done with it: in the middle of the page, where the eye is.
+function drawSelbar(idxs) {
+  const p = PG(), f = F(), bar = $("selbar"), active = isActive(f);
+  bar.hidden = !active; if (!active) return;
+  const word = WORDS[S.page][idxs.length === 1 ? 0 : 1], acts = [];
+  if (p.name === "asks" && p.text && idxs.length) {
+    acts.push(h("button", { class: "small go", title: "Copies a request for Claude Code: write a skill from the asks in this selection, so you do not have to type them again. Paste it into Claude Code in your project.",
+      onclick: () => fetchText(p, idxs.slice(0, 40).filter((i) => !textOf(p, i)), () => copyText(skillPrompt(p, idxs, f.text || f.query || ""), "Skill request copied. Paste it into Claude Code in your project, and it writes the skill.")) }, "Copy a skill request"));
+    const one = new Set(idxs.map((i) => p.session[i])), cmd = one.size === 1 ? resumeCommand(p, idxs[0]) : "";
+    if (cmd) acts.push(h("button", { class: "small", title: cmd, onclick: () => copyText(cmd, "Copied. Paste it in a terminal to carry on that session.") }, "Copy resume command"));
+    const opening = sharedOpening(p, idxs);
+    if (opening) acts.push(h("button", { class: "small", title: "These " + idxs.length + " prompts all start the same way: \"" + opening + "\". If a tool sent them and you did not type them, this command leaves them out of your history, now and later. Undo it with driftogram ignore --mine.",
+      onclick: () => copyText(ignoreCommand(opening), "Command copied. Run it in a terminal to leave these prompts out. Undo with driftogram ignore --list.") }, "Not typed by you? Leave these out"));
+  }
+  if (!showing("list") || viewDef().id === "home") acts.push(h("button", { class: "small", onclick: () => { S.nav[S.page] = "list"; changed(); } }, "See the " + word));
+  acts.push(h("button", { class: "small", onclick: reset }, "Clear"));
+  bar.replaceChildren(h("span", { class: "scount" }, h("b", {}, fmt(idxs.length)), " " + word + " selected"),
+    h("span", { class: "schips" }, [...$("crumbs").querySelectorAll(".chip span")].slice(0, 4).map((c) => h("span", { class: "chip" }, h("span", {}, c.textContent)))),
+    h("span", { class: "sacts" }, acts));
 }
 async function saveView(name, idxs, ask) {
   const f = F(), p = PG(), btn = $("name-btn");
@@ -1423,7 +1505,7 @@ function drawList() {
   const p = PG(), f = F(), box = $("list"), idxs = [];
   if (f.ranked && f.items) { for (const i of f.items) if (M[i]) idxs.push(i); } // search results: closest first
   else for (let i = p.n - 1; i >= 0; i--) if (M[i]) idxs.push(i);
-  drawSummary(idxs);
+  drawSummary(idxs); drawSelbar(idxs);
   if (!showing("list")) return;
   const page = idxs.slice(0, S.shown), missing = page.filter((i) => !textOf(p, i));
   if (missing.length) fetchText(p, missing);
@@ -1538,6 +1620,10 @@ let searchTimer = null;
 $("search").addEventListener("input", (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!PG().text) return; F().text = e.target.value; changed(); }, 120); });
 addEventListener("resize", () => requestAnimationFrame(() => { if (showing("tree")) drawTree(); if (showing("map")) drawMap(); if (showing("day")) drawTimeline(); if (showing("year")) drawYear(); }));
 $("clear-all").addEventListener("click", reset);
+$("customise").addEventListener("click", () => { S.customising = !S.customising; changed(); });
+// "/" goes to the search, from anywhere that is not already a text field.
+addEventListener("keydown", (e) => { if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) return;
+  const box = document.querySelector('body.landing input[name="find"]') || $("search"); if (box && !box.disabled) { e.preventDefault(); box.focus(); } });
 addEventListener("hashchange", () => { if (writingHash) return; loadHash(); applyTheme(); $("search").value = F().text; render(); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColours(); render(); });
 // Colour mode: Auto follows the system; Light and Dark hold it. Kept in the address with the rest.

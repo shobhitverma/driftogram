@@ -36,7 +36,7 @@ then shows only that stretch.
 
 1. Open the **Breakdown** view and find the **Model** card. Each bar is the turns answered by that model.
 2. Click a model. It becomes a filter, and the count beside every topic changes.
-3. Go back to **Overview**. The tree now shows what that model was used for.
+3. Go back to **Topics**. The tree now shows what that model was used for.
 
 ![The Overview filtered to one model: the chip reads model: opus-5-5 and the tree shows the topics that model worked on.](img/filter-by-model.webp "The turns one model answered, as a tree of topics.")
 
@@ -102,7 +102,7 @@ The recap goes on to list each session with its resume command, then what is wor
 1. Open the **Effort** view on *Prompts*.
 2. Read **Asked again and again**: asks that mean the same, typed three or more times in three or more sessions.
 3. Click a row to see every time you typed it.
-4. Press **Copy a skill request** in the Filters column and paste it into Claude Code in your project. Claude writes the skill from your own asks. From a terminal: `claude "$(driftogram skill "run the tests and fix what fails")"`.
+4. Press **Copy a skill request** in the bar above the panels and paste it into Claude Code in your project. Claude writes the skill from your own asks. From a terminal: `claude "$(driftogram skill "run the tests and fix what fails")"`.
 
 ![The Effort view with the Asked again and again card listing asks repeated across sessions.](img/effort.webp "Asks repeated across sessions, most repeated first.")
 
@@ -113,7 +113,7 @@ typing it. On most histories this is a short list.
 
 1. Switch to the **Actions** page. Each item is now one thing Claude did.
 2. Open **Breakdown**. The **Tool** card shows each tool with its failure rate, and **Outcome** splits succeeded from failed.
-3. Click **Failed**, then go to **Overview**: the tree shows which kinds of work the failures were in.
+3. Click **Failed**, then go to **Topics**: the tree shows which kinds of work the failures were in.
 4. Back on *Prompts*, the **Rough turn** flag marks turns where three or more actions failed.
 
 ![The Actions page: a tree of three kinds of work, each with its parts, above actions per day.](img/actions-overview.webp "The Actions page. The groups are kinds of work, not topics of conversation.")
