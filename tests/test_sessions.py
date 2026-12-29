@@ -1,7 +1,6 @@
 """Session titles, session filtering, and the --session option."""
 
 import json
-import sqlite3
 
 from driftogram import build, cli, pipeline
 from driftogram.reader import read_session
@@ -173,4 +172,4 @@ def test_older_store_gains_titles_on_the_next_run(isolated):
     assert store.get("schema_version") == str(SCHEMA_VERSION) and store.count("session") == 0
     assert pipeline.refresh(store, quiet=True).new_turns == 0  # nothing is duplicated
     assert {r["title"] for r in store.rows("SELECT title FROM session")} == {"Fix the video render pipeline", "My own name"}
-    assert sqlite3.connect(path).execute("SELECT COUNT(*) FROM turn").fetchone()[0] == 4
+    assert store.count("turn") == 4 and path.exists()

@@ -32,6 +32,32 @@ def fake_vector(text: str) -> np.ndarray:
 
 
 @pytest.fixture(autouse=True)
+def stores_are_closed(monkeypatch):
+    """Tests open stores and rarely close them. A warning fails the run, and newer Pythons warn
+    about a database left open, so every store a test opened is closed when the test ends."""
+    import gc
+    import sqlite3
+
+    from driftogram.store import Store
+
+    opened: list[Store] = []
+    real = Store.__init__
+
+    def remembered(self, *args, **kwargs):
+        real(self, *args, **kwargs)
+        opened.append(self)
+
+    monkeypatch.setattr(Store, "__init__", remembered)
+    yield
+    for store in opened:
+        try:
+            store.db.close()
+        except sqlite3.Error:
+            pass  # the test closed it itself
+    gc.collect()
+
+
+@pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     """Every test gets its own Driftogram home and Claude folder, and never loads the real model."""
     monkeypatch.setenv("DRIFTOGRAM_HOME", str(tmp_path / "dhome"))

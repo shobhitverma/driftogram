@@ -51,7 +51,8 @@ def call(base, path, token=None, body=None, headers=None):
         with urllib.request.urlopen(request, timeout=30) as response:
             return response.status, response.read().decode()
     except urllib.error.HTTPError as error:
-        return error.code, error.read().decode()
+        with error:  # a refusal holds its connection until it is closed
+            return error.code, error.read().decode()
 
 
 def test_page_needs_the_token(running):

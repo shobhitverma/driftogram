@@ -132,7 +132,11 @@ class Store:
         if fresh:
             _restrict(self.path, 0o600)
         self.rewritten = 0  # prompts whose text a newer reading replaced, in this run
-        self._migrate()
+        try:
+            self._migrate()
+        except BaseException:
+            self.db.close()  # a store that cannot be opened must not hold the file open
+            raise
 
     # ------------------------------------------------------------------ housekeeping
     def _migrate(self) -> None:
