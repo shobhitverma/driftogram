@@ -111,6 +111,8 @@ the model has not read. `driftogram ai auto off` turns it back off.
 - **Stop means stop.** Press Stop and it does not start again until you next open the page
   with `driftogram`.
 
+![A card headed Every session has been read, naming the model, with a Change the model link and an unticked box labelled Read new sessions by itself while this page is open.](img/insights-reading.webp "The reading card on the Insights view, with the box that turns this on.")
+
 ## The Insights view
 
 The **Insights** view on the page shows what was noted:
@@ -169,6 +171,8 @@ going wrong and what is worth changing. `--days N` covers a different period. On
 
 It is the model's reading of its own notes. `driftogram recap` is the counted version of the
 same week, with no model involved.
+
+![The card Your week, written up after the model has written it: five things that got done, five still open, three that kept going wrong and three worth changing, with a Copy the brief button.](img/brief.webp "A week of the example history, written up on the page.")
 
 ## Monitors: questions of your own
 
