@@ -180,13 +180,31 @@ def add_monitor(name: str, ask: str, level: str = "note") -> Monitor:
 
 
 def remove_monitor(store: Store, name: str) -> bool:
-    """Take a question out of monitors.toml, and what it found with it."""
-    kept = [m for m in load_monitors() if m.name.lower() != name.strip().lower()]
-    if len(kept) == len(load_monitors()):
+    """Take a question out of monitors.toml, and what it found with it. The rest of the file,
+    comments included, is left as it was."""
+    wanted = name.strip().lower()
+    try:
+        lines = monitors_path().read_text(encoding="utf-8").splitlines(keepends=True)
+    except OSError:
         return False
-    head = DEFAULT_MONITORS.split("[[monitor]]")[0]
-    blocks = [f"[[monitor]]\nname = {json.dumps(m.name, ensure_ascii=False)}\nask = {json.dumps(m.ask, ensure_ascii=False)}\nlevel = \"{m.level}\"\n" for m in kept]
-    monitors_path().write_text(head + "\n".join(blocks), encoding="utf-8")
+    starts = [k for k, line in enumerate(lines) if line.strip() == "[[monitor]]"]
+    kept, removed = lines[: starts[0]] if starts else lines, False
+    for at, start in enumerate(starts):
+        block = lines[start : starts[at + 1] if at + 1 < len(starts) else len(lines)]
+        try:
+            entry = (tomllib.loads("".join(block)).get("monitor") or [{}])[0]
+        except tomllib.TOMLDecodeError:
+            entry = {}
+        if str(entry.get("name") or "").strip().lower() == wanted and not removed:
+            removed = True
+            # Blank lines and comments after its last setting introduce the next question: keep them.
+            last = max((k for k, line in enumerate(block) if line.strip() and not line.lstrip().startswith("#")), default=0)
+            kept += [line for line in block[last + 1 :] if line.strip()]
+            continue
+        kept += block
+    if not removed:
+        return False
+    monitors_path().write_text("".join(kept), encoding="utf-8")
     store.db.execute("DELETE FROM monitor_hit WHERE monitor=? COLLATE NOCASE", (name.strip(),))
     store.db.commit()
     return True
@@ -252,6 +270,14 @@ def _lines(value: Any, limit: int = 4, chars: int = 200) -> list[str]:
     return out[:limit]
 
 
+def _clip(text: str, limit: int) -> str:
+    """The text within ``limit`` characters, cut at a word and marked when it was cut."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
 def tidy(raw: dict) -> dict:
     """A model's reply brought to the shape that is stored: known fields, known values, clipped."""
     friction = []
@@ -264,7 +290,7 @@ def tidy(raw: dict) -> dict:
                              "turn": int(turn) if isinstance(turn, int) and not isinstance(turn, bool) and turn > 0 else 0})
     outcome = str(raw.get("outcome") or "").lower()
     return {
-        "summary": " ".join(str(raw.get("summary") or "").split())[:240],
+        "summary": _clip(str(raw.get("summary") or ""), 300),
         "outcome": outcome if outcome in OUTCOMES else "unclear",
         "friction": friction[:4], "corrections": _lines(raw.get("corrections")),
         "decisions": _lines(raw.get("decisions")), "open_items": _lines(raw.get("open_items")),
@@ -291,7 +317,7 @@ def read_session(settings: ai.Settings, blocks: list[str], ask: Callable[..., st
     note = merged(parts)
     listed = "\n".join(f"Part {k}: {p['summary']} (outcome: {p['outcome']})" for k, p in enumerate(parts, 1))
     whole = _json(ask(settings, _NOTE_SYSTEM, _MERGE_ASK.format(parts=listed), max_tokens=200))
-    summary = " ".join(str(whole.get("summary") or "").split())[:240]
+    summary = _clip(str(whole.get("summary") or ""), 300)
     outcome = str(whole.get("outcome") or "").lower()
     note["summary"] = summary or note["summary"]
     note["outcome"] = outcome if outcome in OUTCOMES else note["outcome"]

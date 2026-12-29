@@ -25,6 +25,7 @@ import os
 import shutil
 import socket
 import subprocess
+import threading
 import time
 import tomllib
 import urllib.error
@@ -258,3 +259,64 @@ def ready(settings: Settings, wait: float = 180.0) -> Iterator[Settings]:
         except subprocess.TimeoutExpired:
             server.kill()
         log.close()
+
+
+class Kept:
+    """A model kept ready between the requests of one long-lived process (the page's server).
+
+    A model file takes about a minute to load. Without this, every question asked on the page
+    would load it again, and a question asked during a reading run would load a second copy.
+    The model is let go after ``idle`` seconds without use, and when the process ends.
+    """
+
+    def __init__(self, idle: float = 300.0) -> None:
+        self.idle = idle
+        self._lock = threading.Lock()
+        self._held: contextlib.AbstractContextManager[Settings] | None = None
+        self._live: Settings | None = None
+        self._chosen: Settings | None = None
+        self._users = 0
+        self._timer: threading.Timer | None = None
+
+    @contextlib.contextmanager
+    def use(self, settings: Settings) -> Iterator[Settings]:
+        with self._lock:
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
+            if self._live is None or self._chosen != settings:
+                self._stop()
+                held = ready(settings)
+                self._live = held.__enter__()  # may raise AIError: nothing is kept then
+                self._held, self._chosen = held, settings
+            self._users += 1
+            live = self._live
+        try:
+            yield live
+        finally:
+            with self._lock:
+                self._users -= 1
+                if self._users == 0 and self._held is not None:
+                    self._timer = threading.Timer(self.idle, self._expire)
+                    self._timer.daemon = True
+                    self._timer.start()
+
+    def _expire(self) -> None:
+        with self._lock:
+            if self._users == 0:
+                self._stop()
+
+    def _stop(self) -> None:
+        held, self._held, self._live, self._chosen = self._held, None, None, None
+        if held is not None:
+            held.__exit__(None, None, None)
+
+    def stop(self, even_in_use: bool = True) -> None:
+        """Let the model go now. With ``even_in_use`` false, only when nothing is using it."""
+        with self._lock:
+            if self._users and not even_in_use:
+                return
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
+            self._stop()

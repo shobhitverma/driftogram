@@ -116,3 +116,41 @@ def test_long_term_summary_carries_tokens_by_topic(history):
     weeks = build.build(store)["history"]["weeks"]
     assert sum(sum(w["topicTokens"].values()) for w in weeks) == sum(w["tokens"] for w in weeks) > 0
     assert all(set(w["topicTokens"]) == set(w["topics"]) for w in weeks)
+
+
+def test_a_repeated_ask_is_a_group_of_prompts_that_are_all_alike_not_a_chain(transcript, monkeypatch):
+    """A is like B and B is like C does not make A and C the same ask."""
+    import math
+
+    import numpy as np
+
+    angles = {"verify the signature on the payment webhook please": 0, "handle the payment webhook from the provider now": 20,
+              "notify support when a payment succeeded happens": 40}
+
+    def by_angle(texts, model_name="x", progress=None, batch=64):
+        out = np.zeros((len(texts), 384), dtype=np.float32)
+        for row, text in enumerate(texts):
+            deg = next((a for words, a in angles.items() if text.startswith(words)), None)
+            if deg is None:
+                out[row, 2 + row % 300] = 1.0  # unrelated to everything
+            else:
+                out[row, 0], out[row, 1] = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        return out
+
+    monkeypatch.setattr("driftogram.pipeline.embed_texts", by_angle)
+    verify, handle, notify = angles
+    for k, name in enumerate(("a", "b", "c")):
+        t = transcript(session=name)
+        t.turn(verify)
+        t.turn(notify)
+        if k == 0:
+            t.turn(handle)  # close to both, the link that used to chain them into one group of seven
+        t.write()
+    store = Store()
+    pipeline.refresh(store, quiet=True)
+    groups: dict[int, set[str]] = {}
+    for r in store.rows("SELECT prompt, repeat_id FROM turn WHERE repeat_id IS NOT NULL"):
+        groups.setdefault(r["repeat_id"], set()).add(r["prompt"])
+    assert sorted(len(g) for g in groups.values()) == [1, 2]  # two asks, and neither holds both ends
+    assert not any({verify, notify} <= g for g in groups.values())
+    assert sum(1 for g in groups.values() if handle in g) == 1  # the one in between joins one of them

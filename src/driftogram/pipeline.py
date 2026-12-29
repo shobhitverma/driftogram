@@ -372,6 +372,36 @@ def update_similarity(store: Store) -> None:
     store.db.commit()
 
 
+def _alike_groups(V: np.ndarray, alike: float, smallest: int, exact_up_to: int = 2000) -> list[list[int]]:
+    """Split linked vectors into groups whose members are all alike. Rows of V are unit vectors.
+
+    The prompt with the most near neighbours is taken as the centre, and the others join it
+    nearest first, each only if it is like everyone already in. What is left is split again.
+    A very large chain (thousands of near-identical prompts a tool sent) is split by likeness
+    to the centre alone, which needs no table of every pair.
+    """
+    left = list(range(len(V)))
+    out: list[list[int]] = []
+    while len(left) >= smallest:
+        if len(left) > exact_up_to:
+            to_centre = V[left] @ V[left[0]]
+            group = [left[k] for k in np.flatnonzero(to_centre >= alike)]
+        else:
+            S = V[left] @ V[left].T
+            centre = int(np.argmax((S >= alike).sum(axis=1)))
+            inside = [centre]
+            for k in np.argsort(-S[centre], kind="stable"):
+                k = int(k)
+                if k != centre and S[centre, k] >= alike and S[k, inside].min() >= alike:
+                    inside.append(k)
+            group = [left[k] for k in inside]
+        if len(group) >= smallest:
+            out.append(group)
+        gone = set(group)
+        left = [k for k in left if k not in gone]
+    return out
+
+
 def update_repeats(store: Store) -> int:
     """Mark asks that come back in several sessions. Returns the number of such asks.
 
@@ -408,15 +438,21 @@ def update_repeats(store: Store) -> int:
                     ra, rb = root(i), root(int(j))
                     if ra != rb:
                         parent[max(ra, rb)] = min(ra, rb)
-    groups: dict[int, list[int]] = {}
+    linked: dict[int, list[int]] = {}
     for i in range(n):
-        groups.setdefault(root(i), []).append(i)
+        linked.setdefault(root(i), []).append(i)
     updates: list[tuple[int, str]] = []
     number = 0
-    for members in groups.values():
-        if len(members) >= LIMITS.repeat_min and len({rows[i]["session"] for i in members}) >= LIMITS.repeat_sessions:
-            number += 1
-            updates += [(number, rows[i]["id"]) for i in members]
+    for chain in linked.values():
+        if len(chain) < LIMITS.repeat_min:
+            continue
+        # Linked prompts can form a chain: A is like B and B is like C, while A and C are
+        # different asks. A group is only the prompts that are all like each other.
+        for members in _alike_groups(X[chain], LIMITS.repeat_similarity, LIMITS.repeat_min):
+            found = [chain[k] for k in members]
+            if len({rows[i]["session"] for i in found}) >= LIMITS.repeat_sessions:
+                number += 1
+                updates += [(number, rows[i]["id"]) for i in sorted(found)]
     before = {r["id"]: r["repeat_id"] for r in store.rows("SELECT id, repeat_id FROM turn WHERE repeat_id IS NOT NULL")}
     if before != {turn_id: group for group, turn_id in updates}:
         store.db.execute("UPDATE turn SET repeat_id=NULL WHERE repeat_id IS NOT NULL")

@@ -304,3 +304,67 @@ def test_ask_command_answers_and_names_the_sessions(transcript, isolated, server
     store.db.execute("DELETE FROM session_note")
     store.db.commit()
     assert cli.main(["ask", "anything"]) == 1 and "driftogram analyse" in capsys.readouterr().out
+
+
+def test_a_model_is_kept_ready_between_uses_and_let_go_when_idle(monkeypatch):
+    import contextlib
+    import time as clock
+
+    events = []
+
+    @contextlib.contextmanager
+    def fake_ready(settings, wait=180.0):
+        events.append("start " + settings.model)
+        try:
+            yield settings
+        finally:
+            events.append("stop " + settings.model)
+
+    monkeypatch.setattr(ai, "ready", fake_ready)
+    kept = ai.Kept(idle=0.15)
+    small, big = ai.Settings(url="http://127.0.0.1:1/v1", model="small"), ai.Settings(url="http://127.0.0.1:1/v1", model="big")
+    with kept.use(small) as live:
+        assert live.model == "small"
+        with kept.use(small):  # a question asked during a reading run shares the one model
+            pass
+        kept.stop(even_in_use=False)  # asked to let go while in use: not yet
+    with kept.use(small):
+        pass
+    assert events == ["start small"]  # loaded once for all three
+    with kept.use(big):  # another model is chosen: the first is let go
+        pass
+    assert events == ["start small", "stop small", "start big"]
+    clock.sleep(0.5)
+    assert events[-1] == "stop big"  # idle: let go
+    with kept.use(big):
+        pass
+    kept.stop()
+    assert events[-2:] == ["start big", "stop big"]
+
+    def broken(settings, wait=180.0):
+        raise ai.AIError("no such server")
+
+    monkeypatch.setattr(ai, "ready", broken)
+    with pytest.raises(ai.AIError), kept.use(small):
+        pass
+    monkeypatch.setattr(ai, "ready", fake_ready)
+    with kept.use(small) as live:  # a failed start leaves nothing half-kept
+        assert live.model == "small"
+    kept.stop()
+
+
+def test_removing_a_monitor_keeps_the_rest_of_the_file_and_a_long_summary_ends_at_a_word(transcript, isolated):
+    store = _two_sessions(transcript)
+    notes.write_default_monitors()
+    path = notes.monitors_path()
+    path.write_text(path.read_text() + '\n# mine, asked since March\n[[monitor]]\nname = "Mine"\nask = "Was a release mentioned?"\n')
+    assert notes.remove_monitor(store, "scope creep") is True
+    text = path.read_text()
+    assert "Scope creep" not in text and "# mine, asked since March" in text and text.startswith("# Questions Driftogram asks")
+    assert [m.name for m in notes.load_monitors()] == ["Tests weakened", "Risky command", "Said done, was not", "Mine"]
+    assert notes.remove_monitor(store, "no such monitor") is False and path.read_text() == text
+
+    long = "The developer wanted the importer rewritten " + "and tested again " * 30
+    short = notes.tidy({"summary": long, "outcome": "done"})["summary"]
+    assert len(short) <= 301 and short.endswith("…") and not short[:-1].endswith(" ") and long.startswith(short[:-1])
+    assert notes.tidy({"summary": "Short enough.", "outcome": "done"})["summary"] == "Short enough."

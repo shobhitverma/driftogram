@@ -116,6 +116,7 @@ class App:
         self._page: tuple[tuple, bytes] | None = None
         self._page_lock = threading.Lock()
         self.stats: dict[str, int] = {}
+        self.model: Any = None  # the local AI model, kept ready between questions (made on first use)
         self.reading: dict[str, Any] = {"running": False, "done": 0, "total": 0, "stopped": "", "read": 0, "stop": False, "started": 0.0}
         self._samples: list[str] = []
         self._samples_at = 0.0
@@ -306,7 +307,7 @@ class App:
             raise ValueError("No AI model is set. In a terminal: driftogram ai")
         store = self.open_store()
         try:
-            with ai.ready(chosen) as live:
+            with self._model().use(chosen) as live:
                 found = notes.answer(store, live, question)
         except ai.AIError as error:
             raise ValueError(str(error)) from error
@@ -317,6 +318,18 @@ class App:
         return {"answer": found.text, "sessions": found.sessions, "read": found.read, "model": chosen.label.split(" at ")[0]}
 
     # ---- the local AI model, from the page
+    def _model(self) -> Any:
+        """One model for the whole server: a question asked during a reading run shares it."""
+        import atexit
+
+        from . import ai
+
+        with self.lock:
+            if self.model is None:
+                self.model = ai.Kept()
+                atexit.register(self.model.stop)  # a model file's server must not outlive the page
+        return self.model
+
     def ai_state(self) -> dict:
         """What the Insights view needs to offer a model, monitors and a run."""
         from . import ai, notes
@@ -346,6 +359,8 @@ class App:
 
         from . import ai, notes
 
+        if self.model is not None:
+            self.model.stop(even_in_use=False)  # another model is about to be chosen: do not keep the old one loaded
         if body.get("off"):
             ai.config_path().unlink(missing_ok=True)
             return self.ai_state()
@@ -408,7 +423,7 @@ class App:
         def work() -> None:
             store = self.open_store()
             try:
-                with ai.ready(chosen) as live:
+                with self._model().use(chosen) as live:
                     report = notes.analyse(store, live, progress=lambda number, total, _session: run.update(done=number - 1, total=total),
                                            stop=lambda: bool(run["stop"]))
                 run.update(read=report.read, stopped=report.stopped)
