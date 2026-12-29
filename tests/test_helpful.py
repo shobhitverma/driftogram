@@ -154,3 +154,20 @@ def test_a_repeated_ask_is_a_group_of_prompts_that_are_all_alike_not_a_chain(tra
     assert sorted(len(g) for g in groups.values()) == [1, 2]  # two asks, and neither holds both ends
     assert not any({verify, notify} <= g for g in groups.values())
     assert sum(1 for g in groups.values() if handle in g) == 1  # the one in between joins one of them
+
+
+def test_groups_of_alike_prompts_are_found_quickly_in_a_long_chain():
+    import time as clock
+
+    import numpy as np
+
+    rng = np.random.default_rng(3)
+    centres = rng.normal(size=(300, 64))
+    V = np.repeat(centres, 6, axis=0) + rng.normal(scale=0.02, size=(1800, 64))  # 300 asks, six close variants each
+    V = (V / np.linalg.norm(V, axis=1, keepdims=True)).astype(np.float32)
+    started = clock.time()
+    groups = pipeline._alike_groups(V, 0.9, 3)
+    assert clock.time() - started < 5
+    assert len(groups) == 300 and all(len(g) == 6 and len({k // 6 for k in g}) == 1 for g in groups)
+    huge = np.tile(V[:1], (2500, 1))  # thousands of identical prompts, as a tool sends: one group
+    assert [len(g) for g in pipeline._alike_groups(huge, 0.9, 3)] == [2500]

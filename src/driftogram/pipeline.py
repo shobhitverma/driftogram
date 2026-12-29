@@ -380,25 +380,34 @@ def _alike_groups(V: np.ndarray, alike: float, smallest: int, exact_up_to: int =
     A very large chain (thousands of near-identical prompts a tool sent) is split by likeness
     to the centre alone, which needs no table of every pair.
     """
-    left = list(range(len(V)))
     out: list[list[int]] = []
-    while len(left) >= smallest:
-        if len(left) > exact_up_to:
+    if len(V) > exact_up_to:
+        left = list(range(len(V)))
+        while len(left) >= smallest:
             to_centre = V[left] @ V[left[0]]
             group = [left[k] for k in np.flatnonzero(to_centre >= alike)]
-        else:
-            S = V[left] @ V[left].T
-            centre = int(np.argmax((S >= alike).sum(axis=1)))
-            inside = [centre]
-            for k in np.argsort(-S[centre], kind="stable"):
-                k = int(k)
-                if k != centre and S[centre, k] >= alike and S[k, inside].min() >= alike:
-                    inside.append(k)
-            group = [left[k] for k in inside]
+            if len(group) >= smallest:
+                out.append(group)
+            gone = set(group)
+            left = [k for k in left if k not in gone]
+        return out
+    S = V @ V.T
+    near = S >= alike
+    alive = np.ones(len(V), dtype=bool)
+    degree = near.sum(axis=1)  # near neighbours still unplaced, itself included
+    while int(alive.sum()) >= smallest:
+        centre = int(np.argmax(np.where(alive, degree, -1)))
+        group = [centre]
+        for k in np.argsort(-S[centre], kind="stable"):
+            k = int(k)
+            if S[centre, k] < alike:
+                break
+            if k != centre and alive[k] and near[k, group].all():
+                group.append(k)
         if len(group) >= smallest:
-            out.append(group)
-        gone = set(group)
-        left = [k for k in left if k not in gone]
+            out.append(sorted(group))
+        alive[group] = False
+        degree = degree - near[:, group].sum(axis=1)
     return out
 
 
