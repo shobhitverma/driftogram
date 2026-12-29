@@ -309,3 +309,22 @@ def test_the_waiting_page_is_told_what_has_been_found(history):
     facts = App(Store, None, "keywords", "haiku", Progress()).facts()
     assert facts["turns"] == 45 and facts["sessions"] == 1 and facts["actions"] == 90 and facts["since"] > 0
     assert App(Store, "/work/demo", "keywords", "haiku", Progress()).facts() == {}  # limited to a project: say nothing wider
+
+
+def test_a_question_can_be_asked_from_the_page(running, monkeypatch):
+    from driftogram import ai, notes
+
+    base, token = running
+    assert call(base, "/api/ask", None, {"q": "what is unfinished?"})[0] == 403
+    assert call(base, "/api/ask", token, {"q": " "})[0] == 400
+    status, body = call(base, "/api/ask", token, {"q": "what is unfinished?"})
+    assert status == 400 and "driftogram ai" in body  # no model has been chosen
+    ai.save(ai.Settings(url="http://127.0.0.1:1/v1", model="small-model"))
+    asked = []
+    monkeypatch.setattr(notes, "answer", lambda store, settings, question: asked.append(question) or notes.Answer())
+    status, body = call(base, "/api/ask", token, {"q": "what is unfinished?"})
+    assert status == 400 and "driftogram analyse" in body  # nothing has been read
+    monkeypatch.setattr(notes, "answer", lambda store, settings, question: notes.Answer("The benchmark.", ["s-one"], 2))
+    status, body = call(base, "/api/ask", token, {"q": "what is unfinished?"})
+    assert status == 200 and json.loads(body) == {"answer": "The benchmark.", "sessions": ["s-one"], "read": 2, "model": "small-model"}
+    assert asked == ["what is unfinished?"]

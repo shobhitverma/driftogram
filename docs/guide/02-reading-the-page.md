@@ -187,6 +187,10 @@ The page opens on **Highlights**. Each card is one finding and what to do about 
 
 Every card leads to the view that holds the detail.
 
+Highlights has the whole width: the Filters column and the panel chooser come back as soon
+as you select something or open another view. With a local model set up, **Ask your whole
+history a question** takes a question and answers it from the model's notes.
+
 ## Sessions
 
 The **Sessions** view has one row for each session, most recent first, with the topic tree

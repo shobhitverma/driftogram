@@ -1096,14 +1096,17 @@ function drawHome() {
   // ---- find: the search is the feature people come back for
   const examples = p.topics.filter((t) => t.parent !== -1 && t.name && !/·/.test(t.name)).sort((a, b) => b.size - a.size).slice(0, 4).map((t) => t.name.toLowerCase());
   const ask = (q) => { $("search").value = q; S.page = "asks"; searchByMeaning(); };
-  const input = h("input", { type: "search", class: "hfind", placeholder: "For example: where I fixed the webhook retries", "aria-label": "Find a session by what you remember", autocomplete: "off", spellcheck: "false",
+  const input = h("input", { type: "search", class: "hfind", placeholder: "where I fixed the webhook retries…", name: "find", "aria-label": "Find a session by what you remember", autocomplete: "off", spellcheck: "false",
     onkeydown: (e) => { if (e.key === "Enter" && e.target.value.trim()) ask(e.target.value.trim()); } });
-  cards.push(card("wide hero", plural(sessions.length, "session") + " in " + (days <= 1 ? "one day" : days + " days") + (spent >= 0.005 ? ", about " + money(spent) + " at list prices" : ""), "",
-    LIVE ? h("div", { class: "hsearch" }, h("label", {}, "Find a session by what you remember, in your own words"),
+  const facts = plural(sessions.length, "session") + " over " + (days <= 1 ? "one day" : days + " days") + ", " + plural(p.n, "turn") + (spent >= 0.005 ? ", about " + money(spent) + " at list prices" : "") + ".";
+  cards.push(h("section", { class: "hero wide" },
+    h("h2", {}, LIVE ? "Find a session by what you remember" : "What you used Claude Code for"),
+    LIVE ? h("div", { class: "hsearch" },
       h("div", { class: "hline" }, input, h("button", { class: "small go", onclick: () => { if (input.value.trim()) ask(input.value.trim()); else input.focus(); } }, "Find by meaning")),
-      examples.length ? h("div", { class: "hchips" }, h("span", {}, "Try:"), examples.map((q) => h("button", { class: "small", onclick: () => ask(q) }, q))) : null,
-      h("p", { class: "hint" }, "It matches meaning, not exact words, and each session comes with the command that resumes it."))
-      : h("p", { class: "hint" }, "Search by meaning works on the live page: run ", code("driftogram"), ".")));
+      examples.length ? h("div", { class: "hchips" }, h("span", {}, "Try"), examples.map((q) => h("button", { class: "small", onclick: () => ask(q) }, q))) : null,
+      h("p", { class: "hint" }, "Say it in your own words. It matches meaning, not exact words, and each session it finds comes with the command that resumes it."))
+      : h("p", { class: "hint" }, "Search by meaning works on the live page: run ", code("driftogram"), "."),
+    h("p", { class: "hfacts" }, facts)));
 
   // ---- asked again and again: each one is a skill waiting to be written
   const repeats = p.flagList.filter((fl) => fl.type === "repeat").sort((a, b) => b.items.length - a.items.length).slice(0, 4);
@@ -1152,8 +1155,7 @@ function drawHome() {
       h("p", { class: "hint" }, h("button", { class: "small go", onclick: () => copyText(NOTED.instructions.map((g) => "- " + g.text).join("\n"), "Copied as a list. Paste it into CLAUDE.md in your project.") }, "Copy for CLAUDE.md"))));
     if (open.length) cards.push(card("", "Left unfinished", "in the last 30 days", open.map((o) => line(o.text, o.session, "left unfinished")),
       h("p", { class: "hint" }, more("More in Insights", () => go("insights")))));
-    cards.push(card("wide quiet", "Ask your whole history a question", "",
-      h("p", { class: "hint" }, "In a terminal: ", code('driftogram ask "what keeps going wrong with the deploys?"'), " The model on your computer answers from its notes on " + plural(NOTED.read, "session") + " and names the sessions behind the answer.")));
+    cards.push(askCard(card, line, plural, code));
   } else if (!D.meta.project && p.text) {
     cards.push(card("wide quiet", "Have a model on your own computer read every session", "optional · nothing leaves this computer",
       h("ul", { class: "hlist" },
@@ -1169,6 +1171,32 @@ function drawHome() {
     h("p", { class: "hint" }, h("button", { class: "small go", onclick: () => copyText(D.recap, "Recap of the last 7 days copied as Markdown. Paste it into a note or a standup.") }, "Copy the recap"),
       " Seven days as Markdown: topics, sessions, tokens and what is worth a look. For a note or a standup.")));
   box.replaceChildren(...cards);
+}
+
+// A question of the whole history. The local model answers from its notes on every session
+// it has read; the answer stays on the card until another is asked.
+const ASKED = { q: "", busy: false, answer: null, error: "" };
+async function askHistory(q) {
+  if (ASKED.busy || !q.trim()) return;
+  Object.assign(ASKED, { q: q.trim(), busy: true, answer: null, error: "" }); drawHome();
+  try { ASKED.answer = await api("/api/ask", { q: ASKED.q }); } catch (e) { ASKED.error = String(e.message || e); }
+  ASKED.busy = false; if (showing("home")) drawHome();
+}
+function askCard(card, line, plural, code) {
+  const samples = ["What keeps going wrong, and what should I tell Claude so it stops?", "What did I leave unfinished this month?", "What did I decide, and why?"];
+  if (!LIVE) return card("wide quiet", "Ask your whole history a question", "", h("p", { class: "hint" }, "In a terminal: ", code('driftogram ask "what keeps going wrong with the deploys?"')));
+  const input = h("input", { type: "search", class: "hfind", name: "ask", value: ASKED.q, placeholder: "what keeps going wrong with the deploys…", "aria-label": "A question about your whole history", autocomplete: "off", disabled: ASKED.busy ? "" : null,
+    onkeydown: (e) => { if (e.key === "Enter") askHistory(e.target.value); } });
+  const a = ASKED.answer;
+  return card("wide", "Ask your whole history a question", "answered by the model on your computer, from its notes on " + plural(NOTED.read, "session"),
+    h("div", { class: "hsearch" }, h("div", { class: "hline" }, input, h("button", { class: "small go", disabled: ASKED.busy ? "" : null, onclick: () => { if (input.value.trim()) askHistory(input.value); else input.focus(); } }, ASKED.busy ? "Asking…" : "Ask")),
+      a || ASKED.busy ? null : h("div", { class: "hchips" }, h("span", {}, "Try"), samples.map((q) => h("button", { class: "small", onclick: () => askHistory(q) }, q)))),
+    h("div", { "aria-live": "polite" },
+      ASKED.busy ? h("p", { class: "hint" }, "Reading the notes… A model file is loaded first, which can take a minute.") : null,
+      ASKED.error ? h("p", { class: "hint warn" }, "Could not answer: " + ASKED.error) : null,
+      a ? h("p", { class: "hanswer" }, a.answer || "The model gave no answer.") : null,
+      a && a.sessions.length ? [h("p", { class: "hint" }, "It rests on these sessions:"), a.sessions.filter((id) => sessionAt.has(id)).map((id) => line(((NOTED.notes || {})[id] || {}).summary || sessionName(sessionAt.get(id)), id, "answer: " + ASKED.q.slice(0, 30)))] : null,
+      a ? h("p", { class: "hint" }, "This is " + a.model + "’s reading of its own notes, not a count. Check it against the sessions.") : null));
 }
 
 // ---------------------------------------------------------------- where effort went
@@ -1481,6 +1509,9 @@ function render() {
   $("search").disabled = !p.text && !meaning; $("search").placeholder = meaning ? "Search your history: type what you remember, then Enter" : p.text ? "Search text" : "Search needs text in the page";
   $("timeline-title").textContent = UNIT()[0].toUpperCase() + UNIT().slice(1) + " per " + (bins(p).width > 1 ? "week" : "day");
   $("meta").textContent = fmt(P.asks.n) + " turns · " + fmt(P.actions.n) + " actions · " + (Math.round(D.meta.spanDays) <= 1 ? "1 day" : Math.round(D.meta.spanDays) + " days") + (D.meta.project ? " · " + D.meta.project : "") + (D.meta.sessionFilter ? " · " + D.meta.sessionFilter + (D.meta.sessionFilter > 1 ? " sessions" : " session") + " only" : "");
+  // Highlights is the way in: one search, no filters and no panel chooser until something is selected.
+  const landing = S.page === "asks" && viewDef().id === "home" && !S.custom[customKey()] && !isActive(F());
+  document.body.classList.toggle("landing", landing);
   layoutBoard(); drawNav(); drawChooser(); drawCrumbs(); drawLegend(); drawFacets();
   if (showing("home")) drawHome();
   if (showing("sessions")) drawSessions();

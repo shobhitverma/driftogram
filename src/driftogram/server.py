@@ -293,6 +293,28 @@ class App:
 
         return {"hits": search_in_worker(query)}
 
+    def ask(self, body: dict) -> dict:
+        """A question about the whole history, answered by the local model from its notes."""
+        from . import ai, notes
+
+        question = str(body.get("q", ""))[:500]
+        if not question.strip():
+            raise ValueError("nothing was asked")
+        chosen = ai.load()
+        if chosen is None:
+            raise ValueError("No AI model is set. In a terminal: driftogram ai")
+        store = self.open_store()
+        try:
+            with ai.ready(chosen) as live:
+                found = notes.answer(store, live, question)
+        except ai.AIError as error:
+            raise ValueError(str(error)) from error
+        finally:
+            store.close()
+        if not found.read:
+            raise ValueError("No session has been read yet. In a terminal: driftogram analyse")
+        return {"answer": found.text, "sessions": found.sessions, "read": found.read, "model": chosen.label.split(" at ")[0]}
+
     def rename(self, body: dict) -> dict:
         from .naming import clean_name
 
@@ -455,6 +477,8 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.similar(body))
                 if path == "/api/search":
                     return self._json(app.search(body))
+                if path == "/api/ask":
+                    return self._json(app.ask(body))
                 self._send(404, b"Not found", "text/plain")
             except (ValueError, TypeError, KeyError) as exc:
                 self._send(400, str(exc).encode("utf-8", "replace")[:300], "text/plain; charset=utf-8")

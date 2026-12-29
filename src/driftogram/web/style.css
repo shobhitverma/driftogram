@@ -113,7 +113,7 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
 /* ---- the shell: views on the left, reports in the middle, filters on the right ---- */
 .app { display: grid; grid-template-columns: 168px minmax(0, 1fr) 316px; min-height: 0; }
 .rail { display: flex; flex-direction: column; gap: 2px; padding: 14px 10px 12px; background: var(--surface); border-right: 1px solid var(--line); min-height: 0; overflow-y: auto; }
-.rail-title { font-size: 11px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; padding: 0 10px 6px; }
+.rail-title { font-size: 11px; font-weight: 600; color: var(--text-2); padding: 0 10px 6px; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav button {
   display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; text-align: left;
@@ -192,7 +192,7 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
 .filters { display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 16px; background: var(--surface); border-left: 1px solid var(--line); min-height: 0; overflow-y: auto; }
 .fhead { display: flex; align-items: baseline; justify-content: space-between; }
 .fhead h2 { margin: 0; font: 480 19px/1.2 var(--serif); letter-spacing: -.01em; }
-.fsec h3, .facets summary { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .05em; }
+.fsec h3, .facets summary { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
 .fsec h3 { margin: 0 0 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .facets details { border-top: 1px solid var(--line); }
 .facets summary { display: flex; align-items: center; gap: 8px; padding: 9px 2px; cursor: pointer; list-style: none; }
@@ -337,16 +337,13 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
 .srow .snote b { font-weight: 600; }
 
 /* Highlights: the way in. One finding to a card, with the one thing to do about it. */
-.hists.home { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+.hists.home { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .hcard h2 { font-size: 15px; }
-.hcard.hero h2 { font-size: 20px; font-weight: 600; margin-bottom: 10px; }
 .hcard.quiet { background: transparent; border-style: dashed; }
 .hcard .hint { margin: 10px 0 0; }
 .hcard .hlead { margin: 0 0 6px; }
-.hsearch label { display: block; font-weight: 600; margin-bottom: 6px; }
 .hsearch .hline { display: flex; gap: 8px; }
 .hfind { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--page); color: inherit; }
-.hfind:focus { outline: 2px solid var(--text); outline-offset: 1px; }
 .hsearch .hline .small { font-size: 13.5px; padding: 0 16px; }
 .hchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; color: var(--text-2); font-size: 12px; }
 .hask { display: flex; gap: 8px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--line); }
@@ -358,3 +355,19 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
 .hlist { margin: 4px 0 0; padding-left: 18px; }
 .hlist li { margin: 3px 0; }
 .hcard code { font-size: .92em; padding: 1px 5px; border-radius: 4px; background: var(--page); border: 1px solid var(--line); }
+
+/* The landing: the middle column has the whole width, and the search is the one loud thing. */
+body.landing .app { grid-template-columns: 168px minmax(0, 1fr); }
+body.landing .filters, body.landing .pchooser, body.landing #measure, body.landing #search, body.landing #meaning, body.landing #recap-btn { display: none; }
+body.landing .hists.home { max-width: 1120px; margin: 0 auto; width: 100%; }
+.hero { padding: 18px 4px 14px; }
+.hero h2 { font: 480 30px/1.15 var(--serif); letter-spacing: -.015em; margin: 0 0 14px; text-wrap: balance; }
+.hero .hfind { font-size: 17px; padding: 12px 14px; background: var(--surface); }
+.hero .hline .small { font-size: 14.5px; padding: 0 20px; border-radius: 8px; }
+.hero .hfacts { margin: 14px 0 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.hcard .hint, .hero .hint { max-width: 76ch; }
+.hanswer { margin: 12px 0 4px; max-width: 76ch; font-size: 15px; line-height: 1.5; }
+.hint.warn { color: var(--critical); }
+h1, h2 { text-wrap: balance; }
+@media (max-width: 1040px) { body.landing .app { display: block; } .hask { flex-wrap: wrap; } .hask .htext { flex-basis: 100%; } .hask .quote { white-space: normal; } .hero h2 { font-size: 24px; } }
+@media (max-width: 760px) { .hists.home { grid-template-columns: minmax(0, 1fr); } .hsearch .hline { flex-wrap: wrap; } .hsearch .hline .hfind { flex-basis: 100%; } .hsearch .hline .small { padding: 9px 20px; } }

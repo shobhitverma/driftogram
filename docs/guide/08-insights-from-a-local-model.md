@@ -111,7 +111,8 @@ driftogram ask "what did I decide about the retry queue, and when?"
 driftogram ask "what is still unfinished in the checkout work?"
 ```
 
-The model answers from its notes on every session that has been read, and lists the
+You can also type the question into **Ask your whole history a question** on the page's
+Highlights view. The model answers from its notes on every session that has been read, and lists the
 sessions the answer rests on, each with the command that resumes it. It reads the notes, not
 the turns, so it knows what a note recorded: what was wanted, how it ended, what went wrong,
 what was decided and what was left. For the exact words of a prompt, use `driftogram find`.
