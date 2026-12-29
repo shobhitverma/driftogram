@@ -81,13 +81,14 @@ Each line between <notes> tags is a note on one session. It starts with the sess
 Reply with this JSON object:
 {{"answer": "the answer, in a few plain sentences; if the notes do not say, say so", "sessions": [3, 7]}}
 "sessions" holds the numbers of the sessions the answer rests on, at most 8, most useful first.
+The numbers mean nothing to the reader: never write a session's number in "answer". Say what the sessions were about instead.
 
 <notes>
 {text}
 </notes>"""
 _ANSWER_JOIN = """Question: {question}
 
-These are answers to that question from consecutive parts of the same history, oldest part last. Combine them into one answer and leave out parts that found nothing.
+These are answers to that question from consecutive parts of the same history, oldest part last. Combine them into one answer and leave out parts that found nothing. Do not mention part numbers or session numbers.
 Reply with this JSON object: {{"answer": "the answer, in a few plain sentences"}}
 
 {parts}"""

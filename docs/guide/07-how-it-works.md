@@ -126,7 +126,7 @@ Measured on an Apple-silicon laptop.
 | | |
 |---|---|
 | First run, about 60 turns and 530 actions, with the model download | About 70 seconds |
-| First run, 1,495 turns and 7,965 actions, model already downloaded | 45 seconds |
+| First run, 1,472 turns and 7,832 actions, model already downloaded | 40 seconds |
 | Later runs | 1 to 2 seconds |
 | Building the tree, topics and keywords for 10,000 items | 0.7 seconds |
 | Largest worker, on 10,200 turns and 61,000 actions | About 350 MB |

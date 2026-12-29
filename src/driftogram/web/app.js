@@ -1055,7 +1055,7 @@ function aiCards() {
     const use = () => { if (field.value.trim()) aiCall("/api/ai/use", { target: field.value.trim(), model: named.value.trim() }); else field.focus(); };
     cards.push(h("section", { class: "panel hist wide setup" }, h("h2", {}, "Choose a model on your computer", h("span", { class: "sub" }, "your prompts are sent only to it")),
       st.servers.length ? st.servers.map((sv) => h("div", { class: "hask" }, h("div", { class: "htext" }, h("b", {}, sv.name), h("div", { class: "hsub" }, sv.models.length ? "running here with " + sv.models.length + (sv.models.length === 1 ? " model" : " models") : "running here, but it lists no models")),
-        sv.models.slice(0, 6).map((m) => h("button", { class: "small go", disabled: AI.busy, onclick: () => aiCall("/api/ai/use", { target: sv.id, model: m }) }, "Use " + m))))
+        sv.models.slice(0, 6).map((m) => h("button", { class: "small go", disabled: AI.busy, title: m, onclick: () => aiCall("/api/ai/use", { target: sv.id, model: m }) }, "Use " + m.split(/[\\/]/).pop()))))
         : h("p", { class: "hint" }, "No model server is running on this computer right now. Start Ollama, LM Studio, llama.cpp’s server, Jan or vLLM and open this view again, or give a model file below."),
       h("div", { class: "hsearch" }, h("div", { class: "hline" }, field, named, h("button", { class: "small go", disabled: AI.busy, onclick: use }, AI.busy ? "Checking…" : "Use it"))),
       h("p", { class: "hint" }, "A server address, or the path to a GGUF file, which Driftogram runs with llama.cpp for as long as it is reading. A model that follows instructions and can answer in JSON is enough. ",
