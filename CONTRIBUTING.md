@@ -26,24 +26,33 @@ uv run driftogram            # run it on your own Claude Code history
 uv run pytest --cov=driftogram
 uv run ruff check src tests
 uv run mypy
+node --check src/driftogram/web/app.js     # if you touched the page
 ```
 
 If you touched the plugin: `claude plugin validate ./plugin && claude plugin validate .`
 
-All three must pass. Tests never read your real Claude Code history and never download the
-embedding model: `tests/conftest.py` gives every test a temporary folder and fake embeddings.
-Add a test for what you change.
+All of them must pass. Tests never read your real Claude Code history, never download the
+embedding model and never need a local AI model: `tests/conftest.py` gives every test a
+temporary folder and fake embeddings, and the tests for insights use a stand-in server.
+A warning fails the tests, so close what you open. Releases are tested on the newest Python
+too: `uv run --python 3.14 --isolated pytest`. Add a test for what you change, and look at
+any change to the page in a browser, in light and dark and at a phone's width.
 
 ## What a change must keep true
 
 These are the promises the tool makes to its users. A change that breaks one will not be merged.
 
-1. **Nothing leaves the machine** except the optional topic naming, which the user can turn off
-   with `--names keywords`. No telemetry, no analytics, no update checks.
+1. **Nothing leaves the machine** except two things the user chooses: topic naming through
+   their own `claude` command, which `--names keywords` turns off, and the insights, which
+   send session text only to the AI model they set with `driftogram ai use`. From the page,
+   that model can only be on this computer or the local network. No telemetry, no analytics,
+   no update checks.
 2. **Tool outputs are never stored**, only their size.
 3. **Text that looks like a secret is masked before it is stored** (`redact.py`).
-4. **The analysis uses no language model.** Topics and flags come from embeddings, counts and
-   plain rules. A model is used only to turn a topic's keywords into a short name.
+4. **Counts, topics and flags use no language model.** They come from embeddings, counts and
+   plain rules. A model is used only to turn a topic's keywords into a short name, and for
+   the optional insights, which are always labelled as a model's reading and never mixed
+   into the counts.
 5. **The page makes no outside request.** Fonts, scripts and styles are served from the package.
 6. **It stays small.** Heavy work runs in short-lived worker processes; the command that stays
    open holds only the finished page.
@@ -52,15 +61,26 @@ These are the promises the tool makes to its users. A change that breaks one wil
 
 | Path | What |
 |---|---|
-| `src/driftogram/reader.py` | Reads Claude Code's transcript files into turns and actions |
-| `src/driftogram/embed.py`, `model.py` | Embeddings, the topic tree and the optional map |
+| `src/driftogram/cli.py` | Every command and flag |
+| `src/driftogram/reader.py`, `redact.py` | Reads Claude Code's transcript files into turns and actions; masks what looks like a secret |
+| `src/driftogram/automatic.py` | Leaves out prompts a program sent in the user's place |
+| `src/driftogram/store.py`, `history.py` | The local SQLite store, its upgrades, and what is kept for how long |
+| `src/driftogram/embed.py`, `model.py`, `pipeline.py` | Embeddings, the topic tree, and the run that reads, embeds, fits and finds repeated asks |
+| `src/driftogram/worker.py`, `resources.py` | Heavy stages in a short-lived process; how hard to work on this machine |
+| `src/driftogram/naming.py` | Topic names from the user's own `claude` command |
 | `src/driftogram/flags.py` | The rules behind every flag |
-| `src/driftogram/store.py`, `history.py` | The local SQLite store and what is kept for how long |
-| `src/driftogram/build.py`, `render.py`, `server.py` | Builds the page data, renders and serves it |
+| `src/driftogram/prices.py`, `prices.json` | List prices and the cost estimate |
+| `src/driftogram/search.py`, `skill.py`, `recap.py`, `share.py` | Find by meaning, the skill request, the Markdown recap, the share card |
+| `src/driftogram/ai.py`, `notes.py` | The connection to a local AI model; what it is asked about each session, monitors, questions and the weekly brief |
+| `src/driftogram/build.py`, `render.py`, `server.py` | Builds the page data, renders it, serves it and answers the page's requests |
 | `src/driftogram/web/` | The page itself: plain HTML, CSS and JavaScript, no build step |
 | `src/driftogram/config.py` | Every threshold and default |
-| `plugin/` | The Claude Code plugin |
-| `docs/guide/` | The user guide. Update it when behaviour changes |
+| `plugin/`, `.claude-plugin/` | The Claude Code plugin and its marketplace entry |
+| `docs/guide/` | The user guide. Update it, and its pictures' captions, when behaviour changes |
+
+A run goes: transcripts → `reader` → `store` → `embed` → `model` (topics) → `naming` → `flags`
+→ `build` → `render` → `server`. The store is one SQLite file; a change to its tables needs a
+step in `store.py` that upgrades older files, and a test for it.
 
 ## Style
 
