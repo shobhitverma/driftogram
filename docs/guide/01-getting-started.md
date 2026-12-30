@@ -70,7 +70,7 @@ Working at the high tier (10 cores, 29.2 GB of 64 GB free). Change with --tier l
 Open this address in a browser on this computer:
   http://127.0.0.1:63195/?t=…
 
-1,472 turns and 7,832 actions (3300 new), read in 40s.
+1,472 turns and 8,054 actions (3300 new), read in 40s.
 8 topics.
 16 items flagged as interesting.
 Press Ctrl-C to stop. Nothing keeps running after that.
