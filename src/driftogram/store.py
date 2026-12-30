@@ -413,6 +413,7 @@ class Store:
                 self.db.execute(f"DELETE FROM {table}")
             self.set("forget_rules", "[]")
             self.set("note_instructions", "[]")  # what you told Claude, grouped from the notes
+            self.set("note_troubles", "[]")  # and the trouble that came back
             self.set("compacted_before", "")
             self._compacted = 0.0
             self.db.commit()

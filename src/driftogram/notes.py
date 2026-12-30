@@ -567,6 +567,17 @@ def regroup(store: Store, embed: Callable[[list[str]], Any]) -> int:
             found.append({"text": min((said[i][1] for i in group), key=len), "sessions": where})
     found.sort(key=lambda g: -len(g["sessions"]))
     store.set("note_instructions", json.dumps(found[:12]))
+    # The same trouble, noted in several sessions under slightly different words.
+    went = []
+    for r in store.rows("SELECT session, note FROM session_note"):
+        went += [(r["session"], f["what"]) for f in json.loads(r["note"]).get("friction", []) if f.get("what")]
+    again = []
+    for group in _alike([line for _, line in went], embed) if went else []:
+        where = sorted({went[i][0] for i in group})
+        if len(where) >= 2:
+            again.append({"text": min((went[i][1] for i in group), key=len), "sessions": where})
+    again.sort(key=lambda g: -len(g["sessions"]))
+    store.set("note_troubles", json.dumps(again[:12]))
     store.db.commit()
     return len(found)
 
@@ -645,6 +656,12 @@ def page_data(store: Store, embed: Callable[[list[str]], Any] | None = None, now
                     out["instructions"].append({"text": str(g.get("text") or ""), "sessions": left})
     except ValueError:
         out["instructions"] = []
+    try:
+        out["troubles"] = [{"text": str(g.get("text") or ""), "sessions": [s for s in g.get("sessions") or [] if s in notes]}
+                           for g in json.loads(store.get("note_troubles", "[]") or "[]") if isinstance(g, dict)]
+        out["troubles"] = [g for g in out["troubles"] if len(g["sessions"]) >= 2]
+    except ValueError:
+        out["troubles"] = []
     recent = [s for s in notes if last[s] >= now - 30 * 86400.0]
     out["open"] = [{"session": s, "text": line} for s in recent for line in notes[s]["open_items"]][:20]
     out["decisions"] = [{"session": s, "text": line} for s in recent for line in notes[s]["decisions"]][:20]

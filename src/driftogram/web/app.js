@@ -1139,6 +1139,12 @@ function drawInsights() {
       NOTED.friction.map((f) => row(f.kind[0].toUpperCase() + f.kind.slice(1), f.sessions.length / top, String(f.sessions.length), "For example: " + f.examples.join("; "), () => pick(f.sessions, "trouble: " + f.kind))),
       h("p", { class: "hint" }, "Point at a row for examples.")));
   }
+  if ((NOTED.troubles || []).length) {
+    const top = NOTED.troubles[0].sessions.length;
+    cards.push(h("section", { class: "panel hist wide told" }, h("h2", {}, "The same trouble, again", h("span", { class: "sub" }, "noted in more than one session")),
+      NOTED.troubles.slice(0, 8).map((g) => row(g.text, g.sessions.length / top, count(g.sessions.length), "Click to see those sessions", () => pick(g.sessions, "trouble: " + g.text.slice(0, 40)))),
+      h("p", { class: "hint" }, "Trouble that keeps coming back usually has one cause: a setting, a missing tool, a habit of the assistant. Fix it once.")));
+  }
   if ((NOTED.open || []).length) cards.push(h("section", { class: "panel hist wide" }, h("h2", {}, "Left unfinished", h("span", { class: "sub" }, "in the last 30 days")),
     NOTED.open.slice(0, 10).map((o) => line(o.text, o.session, "left unfinished"))));
   if ((NOTED.decisions || []).length) cards.push(h("section", { class: "panel hist wide" }, h("h2", {}, "Decided", h("span", { class: "sub" }, "in the last 30 days")),

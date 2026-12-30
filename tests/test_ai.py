@@ -427,7 +427,8 @@ def test_a_request_made_twice_is_not_an_instruction(transcript, isolated):
              "s-c": "Use pnpm, not npm", "s-d": "Use pnpm, not npm", "s-e": "always use yarn", "s-f": "always use yarn"}
     for session, line in noted.items():
         store.db.execute("INSERT INTO session_note VALUES (?,?,?,?,?,?,?)",
-                         (session, "m", notes.VERSION, 1, 1.0, "", json.dumps({"summary": "x", "outcome": "done", "corrections": [line]})))
+                         (session, "m", notes.VERSION, 1, 1.0, "", json.dumps({"summary": "x", "outcome": "done", "decisions": [], "open_items": [], "corrections": [line], "friction": [
+                             {"what": "pnpm was not installed" if session in ("s-a", "s-c", "s-e") else "the release script failed", "kind": "tooling", "turn": 1}]})))
 
     def embed(texts):
         words = ["reserve", "pnpm", "yarn", "release", "tests"]
@@ -438,6 +439,9 @@ def test_a_request_made_twice_is_not_an_instruction(transcript, isolated):
     kept = {g["text"]: g["sessions"] for g in json.loads(store.get("note_instructions"))}
     # said across different work, and said on its own: both are instructions
     assert kept == {"Use pnpm, not npm": ["s-c", "s-d"], "always use yarn": ["s-e", "s-f"]}
+    # the same trouble in several sessions is listed once, with the sessions it came up in
+    again = {g["text"]: g["sessions"] for g in notes.page_data(store)["troubles"]}
+    assert again == {"pnpm was not installed": ["s-a", "s-c", "s-e"], "the release script failed": ["s-b", "s-d", "s-f"]}
 
 
 def test_the_week_is_written_up_from_the_notes_of_its_sessions(transcript, isolated, server, capsys):
