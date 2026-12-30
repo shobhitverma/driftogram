@@ -498,8 +498,9 @@ def test_new_sessions_are_read_by_themselves_when_asked_and_plugged_in(history, 
     app.ai_use({"off": True})
     assert app.ai_use({"target": "ollama", "model": "other-model"})["auto"] is True
     assert app.ai_use({"auto": False})["auto"] is False and ai.load().auto is False
-    app.ai_use({"auto": True})
+    app.ai_use({"auto": True})  # turning it on may start a read at once
     app.read_sessions({"stop": True})
+    finish()
     store = Store()
     store.db.execute("DELETE FROM session_note")  # every session waits again
     store.db.commit()
