@@ -31,6 +31,7 @@ node --check src/driftogram/web/app.js     # if the page changed
   JavaScript. Look at any change in a browser, in light and dark, at desktop and phone width.
 - **A change in behaviour is a change in the guide.** Update `docs/guide/` and the README in
   the same change, in plain words for a user.
-- **User-facing text speaks to the user** about what the tool does now. It does not describe
-  how the tool was built or how it used to work.
+- **The project does not talk about itself.** User-facing text says what the tool does and
+  needs now. It does not describe how the tool was built, how it used to work, or what is
+  planned for it.
 - **Do not publish.** Releases are made by the maintainer.
