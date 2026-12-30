@@ -64,7 +64,7 @@ def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = Non
         words = tidy(p)
         if words and not all(w in _THANKS for w in re.findall(r"[a-z]+", words)):  # a thank-you is not a habit to automate
             groups.setdefault(words, []).append(i)
-    often = []
+    often: list[dict[str, Any]] = []
     for words, where in groups.items():
         in_sessions = len({sessions[i] for i in where})
         if len(where) >= LIMITS.habit_min and in_sessions >= LIMITS.habit_sessions:
@@ -82,7 +82,7 @@ def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = Non
         if len(words.split()) >= LIMITS.opener_words:  # a one-word opener is a habit, listed above
             opens.setdefault(words, []).append(i)
     listed = {i for g in often for i in g["items"]}  # an opener that is already a habit above is not said twice
-    openers = [{"n": len(where), "items": where, "text": " ".join(prompts[where[-1]].split())[:160] if with_text else ""}
+    openers: list[dict[str, Any]] = [{"n": len(where), "items": where, "text": " ".join(prompts[where[-1]].split())[:160] if with_text else ""}
                for where in opens.values() if len(where) >= LIMITS.opener_min and not all(i in listed for i in where)]
     openers.sort(key=lambda g: (-g["n"], g["items"][0]))
 
