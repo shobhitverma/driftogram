@@ -139,7 +139,8 @@ const FACETS = {
     { key: "cmd", title: "Shell command", values: (p, i) => p.cmdNames[p.cmd[i]] ? [p.cmd[i]] : [], label: (v) => P.actions.cmdNames[v] },
     { key: "ext", title: "File type", values: (p, i) => p.extNames[p.ext[i]] ? [p.ext[i]] : [], label: (v) => P.actions.extNames[v] },
     { key: "file", title: "Most-touched files", values: (p, i) => p.fileNames[p.file[i]] ? [p.file[i]] : [], label: (v) => P.actions.fileNames[v] },
-    { key: "outcome", title: "Outcome", ordered: true, values: (p, i) => [p.ok[i] ? 0 : 1], label: (v) => ["Succeeded", "Failed"][v] },
+    { key: "outcome", title: "Outcome", ordered: true, values: (p, i) => [p.cause && p.cause[i] === 1 ? 2 : p.ok[i] ? 0 : 1], label: (v) => ["Succeeded", "Failed", "You said no"][v] },
+    { key: "cause", title: "Why it failed", values: (p, i) => (p.cause && p.cause[i] > 1 ? [p.cause[i]] : []), label: (v) => P.actions.causeNames[v], skip: (p) => !p.cause || !p.cause.some((c) => c > 1) },
     { key: "size", title: "Output size (characters)", ordered: true, values: (p, i) => [sizeB(p.size[i])], label: (v) => SIZE_LABELS[v] },
     { key: "project", title: "Project", values: (p, i) => [p.project[i]], label: (v) => D.meta.actionProjects[v] },
     { key: "session", title: "Session", recent: true, values: (p, i) => p.session[i] >= 0 ? [p.session[i]] : [], label: (v) => sessionName(v) },
@@ -1216,10 +1217,39 @@ function drawHome() {
       h("p", { class: "hint" }, "Each one is a moment Claude stopped and waited for you. Where the answer is always yes, say so once: a line in CLAUDE.md about what needs no confirmation, or a permission setting in Claude Code. ",
         more("See all of them", () => seeTurns(HB.yes, "only a go-ahead")))));
   }
+  // ---- what you said no to, and why actions failed: read from the errors, no model
+  const A = P.actions, toActions = (set) => { S.page = "actions"; S.f.actions = newFilter(); $("search").value = ""; S.nav.actions = "list"; set(S.f.actions); changed(); };
+  if (A.cause) {
+    const said = [], why = new Map(); let plans = 0;
+    for (let i = 0; i < A.n; i++) { const c = A.cause[i]; if (c === 1) { said.push(i); if (A.toolNames[A.tool[i]] === "ExitPlanMode") plans++; } else if (c > 1) why.set(c, (why.get(c) || 0) + 1); }
+    if (said.length >= 5) {
+      const where = new Map(); for (let i = 0; i < p.n; i++) if (p.nDeclined && p.nDeclined[i] && p.topic[i] >= 0) where.set(p.topic[i], (where.get(p.topic[i]) || 0) + p.nDeclined[i]);
+      const top = [...where.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3), names = new Map(p.topics.map((t) => [t.id, t.name]));
+      cards.push(card("", "You said no " + fmt(said.length) + " times", plans ? "including " + plural(plans, "plan") + " you sent back" : "tools you declined or stopped",
+        top.map(([t, count]) => h("button", { class: "hrow", title: "Click to see those turns", onclick: () => { const items = []; for (let i = 0; i < p.n; i++) if (p.nDeclined[i] && p.topic[i] === t) items.push(i); seeTurns(items, "you said no"); } },
+          h("span", { class: "hlabel" }, names.get(t) || "a topic"), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (count / top[0][1]) * 100) + "%" })), h("span", { class: "hval" }, fmt(count)))),
+        h("p", { class: "hint" }, "A plan sent back, a tool refused, a turn stopped. These are your decisions, so they are not counted as failures. Where they pile up is where Claude misreads what you want. ",
+          more("See them all", () => toActions((f) => { f.facets.outcome = [2]; })))));
+    }
+    const total = [...why.values()].reduce((a, b) => a + b, 0);
+    if (total >= 10) {
+      const rows = [...why.entries()].sort((a, b) => b[1] - a[1]), fix = {
+        2: "A hook or a permission rule stopped these. If they should be allowed, allow them once in your settings; if not, tell Claude not to try.",
+        3: "Claude edited before reading, or the file changed under it. It happens most in long sessions and when a formatter runs on save.",
+        4: "A file, a command or a named agent was not there. A wrong name in a skill, a command or CLAUDE.md is a common cause, and quick to fix." };
+      const fixable = rows.find(([c, count]) => fix[c] && count >= total * 0.1);
+      cards.push(card("", "Why actions failed", fmt(total) + " of " + fmt(A.n) + " actions",
+        rows.map(([c, count]) => h("button", { class: "hrow", title: "Click to see these actions", onclick: () => toActions((f) => { f.facets.cause = [c]; }) },
+          h("span", { class: "hlabel" }, A.causeNames[c]), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (count / rows[0][1]) * 100) + "%" })), h("span", { class: "hval" }, fmt(count)))),
+        h("p", { class: "hint" }, fixable ? h("span", {}, h("b", {}, A.causeNames[fixable[0]] + ": "), fix[fixable[0]]) : "A command that ends with an error is often part of the work: a test that fails before it passes.")));
+    }
+  }
   // ---- sessions that start the same way: a template, or a program
-  if (HB.openers.length) {
-    cards.push(card("", fmt(HB.openerSessions) + " sessions start the same way", "",
-      HB.openers.slice(0, 3).map((g) => h("div", { class: "hask" },
+  // An opener the card above already lists as asked again and again is not said twice.
+  const openers = HB.openers.filter((g) => !g.items.every((i) => p.flags[i] & p.bits.repeat));
+  if (openers.length) {
+    cards.push(card("", fmt(openers.reduce((sum, g) => sum + g.n, 0)) + " sessions start the same way", "",
+      openers.slice(0, 3).map((g) => h("div", { class: "hask" },
         h("div", { class: "htext" }, h("div", { class: "quote" }, g.text ? "“" + g.text + "”" : "A prompt"), h("div", { class: "hsub" }, "opens " + plural(g.n, "session"))),
         h("button", { class: "small", onclick: () => seeTurns(g.items, "opens " + fmt(g.n) + " sessions") }, "See them"))),
       h("p", { class: "hint" }, "If you type it, it could be a slash command. If a program sends it, see them and the page writes the command that leaves them out of your history.")));

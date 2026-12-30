@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from . import __version__, habits, history, recap, skill
+from . import __version__, causes, habits, history, recap, skill
 from . import flags as flagrules
 from . import notes as model_notes
 from . import prices as pricing
@@ -201,7 +201,14 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
         cost[i], missing = pricing.cost(used.get(r["id"], ()), price_table)
         unpriced |= missing
         unpriced_turns += bool(missing)
-    n_failed = np.array([r["n_failed"] or 0 for r in rows], dtype=int)
+    # An action the person declined (a plan sent back, a tool refused, Escape) is recorded as an
+    # error, but it is their decision, not a failure. It is counted on its own.
+    said_no: Counter[str] = Counter()
+    for failed in store.rows("SELECT turn_id, tool, error_excerpt FROM action WHERE ok=0 AND turn_id IS NOT NULL"):
+        if causes.cause(failed["tool"] or "", failed["error_excerpt"] or "") == "declined":
+            said_no[failed["turn_id"]] += 1
+    n_declined = np.array([said_no.get(r["id"], 0) for r in rows], dtype=int)
+    n_failed = np.maximum(0, np.array([r["n_failed"] or 0 for r in rows], dtype=int) - n_declined)
     compacted = np.array([r["compacted"] or 0 for r in rows], dtype=int)
     radius = {t: info["radius"] for t, info in topics.items()}
 
@@ -235,7 +242,7 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
         "tokens": [int(v) for v in tokens], "flags": ask_bits.tolist(),
         "cost": [round(float(v), 4) if v else 0 for v in cost],
         "short": [int(k == "short") for k in kinds],
-        "nActions": [r["n_actions"] or 0 for r in rows], "nFailed": n_failed.tolist(),
+        "nActions": [r["n_actions"] or 0 for r in rows], "nFailed": n_failed.tolist(), "nDeclined": n_declined.tolist(),
         "nFiles": [r["files_touched"] or 0 for r in rows], "nSub": [r["n_subagents"] or 0 for r in rows],
         "tools": [[tool_lookup[t] for t in json.loads(r["tools"] or "[]")] for r in rows],
         "toolNames": tool_names,
@@ -283,7 +290,9 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
     ax = np.array([r["x"] or 0.0 for r in arows]) + jitter[:, 0] if m else np.zeros(0)
     ay = np.array([r["y"] or 0.0 for r in arows]) + jitter[:, 1] if m else np.zeros(0)
     a_ts = np.array([r["ts"] or 0.0 for r in arows], dtype=float)
-    a_ok = np.array([bool(r["ok"]) for r in arows], dtype=bool)
+    a_cause = np.array([0 if r["ok"] else causes.INDEX[causes.cause(r["tool"] or "", r["error_excerpt"] or "")] for r in arows], dtype=int)
+    a_ok = a_cause == 0
+    a_ok |= a_cause == causes.DECLINED  # what the person declined did not fail
     a_size = np.array([r["output_size"] or 0 for r in arows], dtype=float)
     a_turn = np.array([turn_index.get(r["turn_id"], -1) for r in arows], dtype=int)
     tools, tool_idx = _index([r["tool"] for r in arows])
@@ -312,6 +321,7 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
         "tool": tool_idx, "toolNames": tools, "toolFlags": tool_flags,
         "kind": [r["kind"] for r in arows],
         "ok": [int(v) for v in a_ok], "size": [int(v) for v in a_size],
+        "cause": a_cause.tolist(), "causeNames": [label for _, label in causes.CAUSES],
         "tokens": [r["tokens"] or 0 for r in arows],
         "model": a_model_idx, "modelNames": a_model_names,  # a subagent's own model, else its turn's
         "turn": a_turn.tolist(), "flags": a_bits.tolist(),

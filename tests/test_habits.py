@@ -24,10 +24,10 @@ def test_short_prompts_typed_again_and_again_are_found_word_for_word():
 
 
 def test_a_go_ahead_is_a_whole_prompt_that_only_says_go_on():
-    for said in ("yes", "Yes!", "ok", "go ahead", "Continue.", "ok do it", "2", "lgtm", "yes please", "ok sounds good", "ok ship it", "Yes, go for it"):
+    for said in ("yes", "Yes!", "ok", "go ahead", "Continue.", "ok do it", "2", "lgtm", "yes please", "ok sounds good", "ok ship it", "Yes, go for it", "do it", "do that"):
         assert habits.is_go_ahead(said), said
     for said in ("yes, but use the staging database", "no", "", "continue with the second plan and skip the tests", "ok so what about the retry",
-                 "try again", "do it", "12", "good"):  # no yes in them, or more than a yes
+                 "try again", "ship it", "12", "good", "do the second one"):  # no yes in them, or more than a yes
         assert not habits.is_go_ahead(said), said
 
 

@@ -16,7 +16,7 @@ from typing import Any
 from .config import LIMITS
 
 # A reply that only says "go on": a few words, all of them from this list, at least one of them a yes.
-_YES = frozenset("y ya yes yep yeah yup ok okay k sure go continue proceed lgtm approve approved agreed confirm confirmed correct".split())
+_YES = frozenset("y ya yes yep yeah yup ok okay k sure go do continue proceed lgtm approve approved agreed confirm confirmed correct".split())
 _FILLER = frozenset("ahead for it do that this please sounds looks good great perfect ship on keep going carry right then thanks thank you "
                     "and so now all both them fine nice cool".split())
 _THANKS = frozenset("thanks thank you a lot so much great nice awesome perfect cool good job work well done love it wow amazing excellent".split())
