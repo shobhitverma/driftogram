@@ -725,7 +725,8 @@ function drawTree() {
 
 // ---------------------------------------------------------------- time bins
 function bins(p) {
-  const d0 = dayOf(p.minTs), d1 = dayOf(Math.max(p.maxTs, D.meta.now)), days = d1 - d0 + 1;
+  // After a long break the chart ends at the last active day, so the history is not squeezed into one edge.
+  const d0 = dayOf(p.minTs), d1 = dayOf(D.meta.now - p.maxTs > 14 * DAY ? p.maxTs : Math.max(p.maxTs, D.meta.now)), days = d1 - d0 + 1;
   const width = days > 120 ? 7 : 1, n = Math.ceil(days / width);
   return { d0, width, n, of: (ts) => Math.floor((dayOf(ts) - d0) / width), start: (b) => (d0 + b * width) * DAY - TZ };
 }
@@ -1170,7 +1171,7 @@ function drawHome() {
   const ask = (q) => { $("search").value = q; S.page = "asks"; searchByMeaning(); };
   const input = h("input", { type: "search", class: "hfind", placeholder: "where I fixed the webhook retries…", name: "find", "aria-label": "Find a session by what you remember", autocomplete: "off", spellcheck: "false",
     onkeydown: (e) => { if (e.key === "Enter" && e.target.value.trim()) ask(e.target.value.trim()); } });
-  const facts = plural(sessions.length, "session") + " over " + (days <= 1 ? "one day" : days + " days") + ", " + plural(p.n, "turn") + (spent >= 0.005 ? ", about " + money(spent) + " at list prices" : "") + ".";
+  const facts = plural(sessions.length, "session") + (D.work && D.work.days ? " on " + plural(D.work.days, "active day") : " over " + (days <= 1 ? "one day" : days + " days")) + ", " + plural(p.n, "turn") + (spent >= 0.005 ? ", about " + money(spent) + " at list prices" : "") + ".";
   cards.push(h("section", { class: "hero wide" },
     h("h2", {}, LIVE ? "Find a session by what you remember" : "What you used Claude Code for"),
     LIVE ? h("div", { class: "hsearch" },
@@ -1269,6 +1270,20 @@ function drawHome() {
       top.slice(0, 4).map((g) => h("button", { class: "hrow", title: "Click to see this session", onclick: () => go("sessions", () => { S.f.asks.facets.session = [g.s]; }) },
         h("span", { class: "hlabel" }, (D.meta.sessions[g.s] || {}).name || "session"), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (g.cost / top[0].cost) * 100) + "%" })), h("span", { class: "hval" }, money(g.cost)))),
       h("p", { class: "hint" }, more("All sessions, costliest first", () => go("sessions", () => { S.order = "cost"; })), " · ", more("Cost by topic", () => go("overview", () => { S.measure = "cost"; })))));
+  }
+
+  // ---- how you work: hours, sessions side by side, and your own commands, skills and helpers
+  const W = D.work;
+  if (W && (W.hours >= 1 || W.tools.length)) {
+    const kinds = { command: "command", skill: "skill", helper: "helper" }, most = Math.max(1, ...W.tools.map((t) => t.n));
+    cards.push(card("", "How you work", "",
+      W.hours >= 1 ? h("p", { class: "hlead" }, h("b", {}, (W.timed < 0.8 ? "At least " : "About ") + fmt(Math.round(W.hours)) + " hours"), " of Claude working, on " + plural(W.days, "active day") + ".") : null,
+      W.sideDays >= 2 ? h("p", { class: "hint" }, "On " + fmt(W.sideDays) + " of those days you ran sessions side by side, up to " + W.peak + " at once: " + fmt(W.together) + " of " + plural(W.sessions, "session") + " overlapped another.") : null,
+      W.tools.length ? [h("h3", { class: "hbrief" }, "Your commands, skills and helpers"),
+        ["command", "skill", "helper"].flatMap((k) => W.tools.filter((t) => t.kind === k).slice(0, 2)).map((t) => h("button", { class: "hrow", title: "Click to see where it ran", onclick: () => toActions((f) => { const k = A.toolNames.indexOf(t.tool); if (k >= 0) f.facets.tool = [k]; }) },
+          h("span", { class: "hlabel" }, t.name), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (t.n / most) * 100) + "%" })),
+          h("span", { class: "hval" }, fmt(t.n) + " · " + kinds[t.kind] + (t.failed ? " · " + fmt(t.failed) + " failed" : "")))),
+        h("p", { class: "hint" }, ["command", "skill", "helper"].filter((k) => W.toolKinds[k]).map((k) => plural(W.toolKinds[k], kinds[k])).join(", ") + " used in all. A helper is a sub-agent Claude started.")] : null));
   }
 
   // ---- what changed, and what went badly

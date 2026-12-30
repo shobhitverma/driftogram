@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from . import __version__, causes, habits, history, recap, skill
+from . import __version__, causes, habits, history, recap, skill, work
 from . import flags as flagrules
 from . import notes as model_notes
 from . import prices as pricing
@@ -402,6 +402,7 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
     }
     # What is typed again and again, found by counting. It holds prompt text, so it goes with the text.
     data["habits"] = habits.find([r["prompt"] or "" for r in rows], sessions, [float(v) for v in cost], with_text=mode != "none")
+    data["work"] = work.summary(rows, arows, a_cause.tolist())
     # A ready-made recap of the last week, for the page's "Copy recap" button.
     data["recap"] = recap.markdown(data, [r["prompt"] for r in rows]) if mode != "none" else ""
     return data
