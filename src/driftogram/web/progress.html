@@ -21,9 +21,9 @@
   body { background: radial-gradient(70% 80% at 50% 42%, var(--glow) 0%, transparent 70%), var(--night); color: var(--star);
     font: 15px/1.5 "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   #sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  /* Prompt openings that fly in, get read, and shrink into dots. Filled with textContent only. */
+  /* Prompt openings that glide in, stay to be read, and shrink into dots. Filled with textContent only. */
   #words { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-  #words span { position: absolute; left: 0; top: 0; white-space: nowrap; max-width: 46ch; overflow: hidden; text-overflow: ellipsis;
+  #words span { position: absolute; left: 0; top: 0; white-space: nowrap; max-width: min(46ch, calc(100vw - 24px)); overflow: hidden; text-overflow: ellipsis;
     padding: 5px 12px 6px; border-radius: 999px; font-size: 14px; color: var(--star);
     background: linear-gradient(100deg, var(--pill) 0 42%, var(--sweep) 50%, var(--pill) 58% 100%) 0 0 / 300% 100%;
     box-shadow: inset 0 0 0 1px var(--line); will-change: transform, opacity; }
@@ -250,25 +250,33 @@ function frame(t) {
   if (!T.stopped && !document.hidden) requestAnimationFrame(frame);
 }
 
-// A prompt opening flies in from the edge, is swept by a highlight, and shrinks into a dot.
-let flying = 0, turn = 0;
+// A prompt opening glides in from the edge, stays still long enough to be read while a highlight
+// sweeps it, and shrinks into a dot. Each one has a row to itself, so two never overlap.
+const WORD = { every: 1700, glide: 800, hold: 4200, perChar: 45, leave: 1400, atOnce: 4, row: 44 };
+let flying = 0, turn = 0, lastWord = -1e9;
+const rows = new Set(), hud = document.querySelector(".hud");
 function fly() {
   if (T.stopped || document.hidden || still) return;
-  const busy = T.stage <= 1, text = T.samples.length ? T.samples[turn++ % T.samples.length] : "";
+  const busy = T.stage <= 1, text = T.samples.length ? T.samples[turn % T.samples.length] : "";
   if (dots.length < 560) for (let k = 0; k < (busy ? 5 : 2); k++) { const a = rnd() * 6.283; addDot(CX + Math.cos(a) * W * 0.6, CY + Math.sin(a) * H * 0.6); }
-  if (text && flying < 12) {
+  const room = Math.min(H - 400, hud.getBoundingClientRect().top - 70 - 6); // rows stay above the card
+  const count = Math.max(1, Math.floor(Math.max(60, room) / WORD.row)), free = [];
+  for (let r = 0; r < count; r++) if (!rows.has(r)) free.push(r);
+  if (text && flying < WORD.atOnce && free.length && performance.now() - lastWord >= WORD.every) {
+    const row = free[Math.floor(rnd() * free.length)]; rows.add(row); lastWord = performance.now(); turn++;
     const s = document.createElement("span"); s.textContent = text; words.append(s); flying++;
-    const w = s.offsetWidth, left = rnd() < 0.5, x0 = left ? -w - 20 : W + 20, y0 = 70 + rnd() * Math.max(60, H - 400);
+    const w = s.offsetWidth, left = rnd() < 0.5, x0 = left ? -w - 20 : W + 20, y0 = 70 + row * WORD.row;
+    const hold = WORD.hold + Math.min(text.length, 46) * WORD.perChar, total = WORD.glide + hold + WORD.leave;
     const c = CLUSTERS[Math.floor(rnd() * 8)], placed = rnd() < (T.overall - 0.16) / 0.68;
     const x1 = (placed ? CX + c[0] * R * 1.15 : CX + gauss() * R * 0.5) - w / 2, y1 = (placed ? CY + c[1] * R * 0.95 : CY + gauss() * R * 0.3) - 14;
-    const xm = left ? W * 0.08 + rnd() * W * 0.14 : W * 0.92 - rnd() * W * 0.14 - w;
+    const xm = Math.max(12, Math.min(W - w - 12, left ? W * 0.08 + rnd() * W * 0.14 : W * 0.92 - rnd() * W * 0.14 - w));
     const a = s.animate([
-      { transform: "translate(" + x0 + "px," + y0 + "px) scale(1)", opacity: 0, backgroundPosition: "100% 0" },
-      { transform: "translate(" + xm + "px," + y0 + "px) scale(1)", opacity: 1, backgroundPosition: "100% 0", offset: 0.22, easing: "ease-in-out" },
-      { transform: "translate(" + xm + "px," + y0 + "px) scale(1)", opacity: 1, backgroundPosition: "0% 0", offset: 0.6, easing: "cubic-bezier(.5,0,.2,1)" },
+      { transform: "translate(" + x0 + "px," + y0 + "px) scale(1)", opacity: 0, backgroundPosition: "100% 0", easing: "cubic-bezier(.2,.7,.2,1)" },
+      { transform: "translate(" + xm + "px," + y0 + "px) scale(1)", opacity: 1, backgroundPosition: "100% 0", offset: WORD.glide / total, easing: "ease-in-out" },
+      { transform: "translate(" + xm + "px," + y0 + "px) scale(1)", opacity: 1, backgroundPosition: "0% 0", offset: (WORD.glide + hold) / total, easing: "cubic-bezier(.5,0,.2,1)" },
       { transform: "translate(" + x1 + "px," + y1 + "px) scale(.12)", opacity: 0, backgroundPosition: "0% 0" },
-    ], { duration: 2600 + rnd() * 900, easing: "cubic-bezier(.2,.7,.2,1)", fill: "both" });
-    a.onfinish = () => { s.remove(); flying--; for (let k = 0; k < 3; k++) addDot(x1 + w / 2 + gauss() * 8, y1 + 14 + gauss() * 8); };
+    ], { duration: total, fill: "both" }); // no easing over the whole: it would cut the hold short
+    a.onfinish = () => { s.remove(); flying--; rows.delete(row); for (let k = 0; k < 3; k++) addDot(x1 + w / 2 + gauss() * 8, y1 + 14 + gauss() * 8); };
   }
   setTimeout(fly, busy ? 240 : 700);
 }
