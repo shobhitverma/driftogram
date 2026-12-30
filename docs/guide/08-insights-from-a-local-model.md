@@ -152,12 +152,21 @@ driftogram ask "what is still unfinished in the checkout work?"
 
 You can also type the question into **Ask your whole history a question** on the page's
 Highlights view. A model file takes about a minute to load for the first question; the page
-keeps it loaded for five minutes after, so the next one is quick. The model answers from its notes on every session that has been read, and lists the
-sessions the answer rests on, each with the command that resumes it. It reads the notes, not
-the turns, so it knows what a note recorded: what was wanted, how it ended, what went wrong,
-what was decided and what was left. For the exact words of a prompt, use `driftogram find`.
+keeps it loaded for five minutes after, so the next one is quick.
 
-![The question what keeps going wrong with tests, the model's answer in a paragraph, and the sessions it rests on, each with its summary and name.](img/ask.webp "A question asked on the page, answered from the notes on 205 sessions.")
+The model answers from two things:
+
+- **Its notes on every session that has been read.** A note says what was wanted, how the
+  session ended, what went wrong, what was decided and what was left.
+- **Your own prompts closest to the question.** Driftogram first searches your history by
+  meaning, the way the search box does, and gives the model the twelve prompts closest to
+  what you asked, word for word, each with the start of Claude's reply. They bring the
+  detail a note left out: the exact thing you asked for, a number, a name.
+
+Under the answer are the sessions it rests on, each with the command that resumes it, and
+the prompts of yours it used. Both are there so you can check the answer.
+
+![The question what keeps going wrong with tests, the model's answer in a paragraph, the prompts of the developer's it used, and the sessions it rests on, each with its summary and name.](img/ask.webp "A question asked on the page, answered from the notes on the sessions and the prompts closest to the question.")
 
 ## The week, written up
 

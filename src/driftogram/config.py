@@ -104,6 +104,10 @@ class Limits:
     own_tools_listed: int = 4  # commands, skills and helpers listed on the page: this many of each
     reread_min: int = 3  # a file read this many times in one session
     search_results: int = 30
+    ask_prompts: int = 12  # of your own prompts, the closest to a question, given to the model beside its notes
+    ask_prompt_chars: int = 500  # of each of those prompts
+    ask_reply_chars: int = 240  # and of the reply to it
+    ask_prompts_share: float = 0.35  # of the model's room they may take
 
     auto_rule_min_chars: int = 10  # the start of automatic prompts, as the user gives it, is at least this long
 

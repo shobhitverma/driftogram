@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ai, guard
+from .config import LIMITS
 from .store import Store
 
 VERSION = 2  # raised when the questions change, so sessions are read again
@@ -72,6 +73,29 @@ _ANSWER_SYSTEM = (
     "You answer a developer's question about their own history of sessions with an AI coding assistant, from notes on those sessions. "
     "Use only the notes. Reply with one JSON object and nothing else."
 )
+_ANSWER_SYSTEM_PROMPTS = (
+    "You answer a developer's question about their own history of sessions with an AI coding assistant, from notes on those sessions "
+    "and from prompts the developer typed in them. Use only the notes and the prompts. Reply with one JSON object and nothing else."
+)
+# With the prompts closest to the question: the developer's own words, for the detail a note left out.
+_ANSWER_ASK_PROMPTS = """Question: {question}
+
+Each line between <notes> tags is a note on one session. It starts with the session's number in square brackets and its date.
+Each line between <prompts> tags is something the developer typed, word for word, with the start of the assistant's reply. They were picked because they are close to the question. Each starts with P and a number in square brackets, and its date. Use them for details the notes leave out. Where a note and a prompt disagree, the prompt is what was really said.
+
+Reply with this JSON object:
+{{"answer": "the answer, in a few plain sentences; if neither the notes nor the prompts say, say so", "sessions": [3, 7], "prompts": [2, 5]}}
+"sessions" holds the numbers of the sessions the answer rests on, at most 8, most useful first.
+"prompts" holds the numbers of the prompts the answer rests on, at most 6, most useful first. Leave it empty if none helped.
+The numbers mean nothing to the reader: never write a session's or a prompt's number in "answer". Say what they were about instead.
+
+<notes>
+{text}
+</notes>
+
+<prompts>
+{prompts}
+</prompts>"""
 _ANSWER_ASK = """Question: {question}
 
 Each line between <notes> tags is a note on one session. It starts with the session's number in square brackets and its date.
@@ -404,12 +428,16 @@ class Answer:
     text: str = ""
     sessions: list[str] = field(default_factory=list)  # the sessions the answer rests on
     read: int = 0  # how many sessions' notes it was answered from
+    prompts: list[dict] = field(default_factory=list)  # the developer's own prompts it rests on
+    pulled: int = 0  # how many prompts, the closest to the question, the model was given
 
 
 def _without_numbers(text: str) -> str:
     """An answer without the notes' own numbering, which a smaller model quotes although asked not to."""
     text = re.sub(r"\s*[\[(]\s*(?:sessions?\s*)?#?\d+(?:\s*(?:,\s*and|,|and|&)\s*#?\d+)*\s*[\])]", "", text, flags=re.IGNORECASE)
     text = re.sub(r"\b(sessions?)\s+#?\d+(?:\s*(?:,\s*and|,|and|&)\s*#?\d+)*", lambda m: "Some sessions" if m.group(1)[0].isupper() else "some sessions", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*[\[(]\s*(?:prompts?\s*)?P\d+(?:\s*(?:,\s*and|,|and|&)\s*P\d+)*\s*[\])]", "", text)
+    text = re.sub(r"\b(prompts?)\s+P\d+(?:\s*(?:,\s*and|,|and|&)\s*P\d+)*", lambda m: "One prompt" if m.group(1)[0].isupper() else "one prompt", text, flags=re.IGNORECASE)
     return " ".join(text.split())
 
 
@@ -430,18 +458,67 @@ def note_lines(store: Store, since: float = 0.0) -> list[tuple[str, str]]:
     return out
 
 
-def answer(store: Store, settings: ai.Settings, question: str, ask: Callable[..., str] = ai.chat, room: int | None = None) -> Answer:
-    """Answer a question about the whole history from the notes on its sessions."""
+def passages(store: Store, hits: list[tuple[str, float]] | list[list] | None) -> list[dict]:
+    """The turns a search by meaning found for a question, as what a model can be shown: the
+    developer's own words and the start of the reply. The same prompt typed again is given once,
+    and no session gives more than three, so one long session does not crowd out the rest."""
+    out: list[dict] = []
+    seen: set[str] = set()
+    per_session: dict[str, int] = {}
+    for hit in hits or []:
+        if len(out) >= LIMITS.ask_prompts:
+            break
+        rows = store.rows("SELECT id, ts, project, session, prompt, reply_excerpt FROM turn WHERE id=?", (str(hit[0]),))
+        if not rows:
+            continue
+        r = rows[0]
+        prompt = " ".join((r["prompt"] or "").split())
+        key = prompt.lower()[:200]
+        if not prompt or key in seen or per_session.get(r["session"], 0) >= 3:
+            continue
+        seen.add(key)
+        per_session[r["session"]] = per_session.get(r["session"], 0) + 1
+        out.append({"id": r["id"], "session": r["session"], "ts": float(r["ts"] or 0), "project": Path(r["project"] or "").name,
+                    "prompt": _clip(prompt, LIMITS.ask_prompt_chars), "reply": _clip(" ".join((r["reply_excerpt"] or "").split()), LIMITS.ask_reply_chars)})
+    return out
+
+
+def _passage_line(number: int, p: dict) -> str:
+    where = f" {p['project']}" if p["project"] else ""
+    return (f"[P{number}] {time.strftime('%Y-%m-%d', time.localtime(p['ts']))}{where}: DEVELOPER: {p['prompt']}"
+            + (f" | ASSISTANT: {p['reply']}" if p["reply"] else ""))
+
+
+def answer(store: Store, settings: ai.Settings, question: str, ask: Callable[..., str] = ai.chat, room: int | None = None,
+           hits: list[tuple[str, float]] | list[list] | None = None) -> Answer:
+    """Answer a question about the whole history from the notes on its sessions, and from the
+    developer's own prompts closest to the question when ``hits`` (a search by meaning) is given.
+
+    The notes say what each session came to; the prompts bring the detail a note left out.
+    """
     lines = note_lines(store)
-    if not lines:
-        return Answer()
     question = " ".join(question.split())[:500]
     size = room or ai.room(settings, reserve=900 + len(question) // 3)
-    texts = pieces([line for _, line in lines], size)
+    given: list[dict] = []
+    quoted: list[str] = []
+    for p in passages(store, hits):  # as many as fit in their share of the model's room, closest first
+        line = _passage_line(len(given) + 1, p)
+        if given and sum(len(q) + 1 for q in quoted) + len(line) > size * LIMITS.ask_prompts_share:
+            break
+        given.append(p)
+        quoted.append(line)
+    if not lines and not given:
+        return Answer()
+    prompts_text = "\n".join(quoted)
+    texts = pieces([line for _, line in lines], max(120, size - len(prompts_text))) if lines else ["(no session has been read yet)"]
     said: list[str] = []
     cited: list[str] = []
+    used: list[dict] = []
     for text in texts:
-        found = _json(ask(settings, _ANSWER_SYSTEM, _ANSWER_ASK.format(question=question, text=text), max_tokens=500))
+        if given:
+            found = _json(ask(settings, _ANSWER_SYSTEM_PROMPTS, _ANSWER_ASK_PROMPTS.format(question=question, text=text, prompts=prompts_text), max_tokens=500))
+        else:
+            found = _json(ask(settings, _ANSWER_SYSTEM, _ANSWER_ASK.format(question=question, text=text), max_tokens=500))
         reply = " ".join(str(found.get("answer") or "").split())
         if reply:
             said.append(reply)
@@ -450,12 +527,23 @@ def answer(store: Store, settings: ai.Settings, question: str, ask: Callable[...
             if isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= len(lines) and f"[{number}] " in text:
                 if lines[number - 1][0] not in cited:
                     cited.append(lines[number - 1][0])
+        numbers = found.get("prompts")
+        for number in numbers if isinstance(numbers, list) else []:
+            if isinstance(number, str) and number.strip().lstrip("[Pp").rstrip("]").isdigit():
+                number = int(number.strip().lstrip("[Pp").rstrip("]"))  # a model may write "P2" for 2
+            if isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= len(given) and given[number - 1] not in used:
+                used.append(given[number - 1])
     text = said[0] if said else ""
     if len(said) > 1:
         parts = "\n".join(f"Part {k}: {reply}" for k, reply in enumerate(said, 1))
         joined = _json(ask(settings, _ANSWER_SYSTEM, _ANSWER_JOIN.format(question=question, parts=parts), max_tokens=500))
         text = " ".join(str(joined.get("answer") or "").split()) or " ".join(said)
-    return Answer(text=_without_numbers(text), sessions=cited[:8], read=len(lines))
+    used = used[:6]
+    for p in used:  # a session known only through a prompt is one the answer rests on too
+        if p["session"] not in cited:
+            cited.append(p["session"])
+    return Answer(text=_without_numbers(text), sessions=cited[:8], read=len(lines), pulled=len(given),
+                  prompts=[{"id": p["id"], "session": p["session"], "ts": p["ts"], "text": _clip(p["prompt"], 160)} for p in used])
 
 
 BRIEF_PARTS = (("done", "Got done", 5), ("open", "Still open", 5), ("trouble", "Kept going wrong", 3), ("change", "Worth changing", 3))

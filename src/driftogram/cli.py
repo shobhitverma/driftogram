@@ -508,9 +508,10 @@ def _brief(store: Store, days: int) -> int:
 
 
 def _ask(store: Store, question: str) -> int:
-    """Answer a question about the whole history, from the local model's notes on each session."""
+    """Answer a question about the whole history, from the local model's notes on each session and
+    from the prompts closest in meaning to the question."""
     from . import ai, notes
-    from .search import resume_command
+    from .search import by_meaning, resume_command
 
     if not question.strip():
         say('Ask something: driftogram ask "what keeps going wrong with the deploys?"')
@@ -522,9 +523,13 @@ def _ask(store: Store, question: str) -> int:
     if not store.db.execute("SELECT 1 FROM session_note LIMIT 1").fetchone():
         print("No session has been read yet. Read them first: driftogram analyse")
         return 1
+    try:  # your own prompts closest to the question, found the way `driftogram find` finds them
+        hits: list = by_meaning(store, question)
+    except Exception:  # the embedding model is not there: the answer still comes from the notes
+        hits = []
     try:
         with ai.ready(chosen) as live:
-            found = notes.answer(store, live, question)
+            found = notes.answer(store, live, question, hits=hits)
     except ai.AIError as error:
         say(f"Could not ask: {error}")
         return 1
@@ -537,10 +542,16 @@ def _ask(store: Store, question: str) -> int:
                              " WHERE n.session=? GROUP BY n.session", (session,))[0]
             print(f"  {time.strftime('%Y-%m-%d', time.localtime(row['last']))}  {json.loads(row['note'])['summary'][:110]}")
             print(f"              {resume_command(row['project'] or '', session)}")
+    if found.prompts:
+        print()
+        print("And on what you typed:")
+        for quoted in found.prompts:
+            print(f"  {time.strftime('%Y-%m-%d', time.localtime(quoted['ts']))}  “{quoted['text']}”")
     waiting = len(notes.waiting(store, notes.load_monitors()))
     print()
     print(f"Answered by {chosen.label} from its notes on {found.read:,} sessions"
-          + (f"; {waiting:,} more are not read yet (driftogram analyse)." if waiting else ".") + " A model's reading, not a count.")
+          + (f" and the {found.pulled} prompts of yours closest to the question" if found.pulled else "")
+          + (f"; {waiting:,} sessions are not read yet (driftogram analyse)." if waiting else ".") + " A model's reading, not a count.")
     return 0
 
 

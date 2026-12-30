@@ -1493,15 +1493,16 @@ function askCard(card, line, plural, code) {
   const input = h("input", { type: "search", class: "hfind", name: "ask", value: ASKED.q, placeholder: "what keeps going wrong with the deploys…", "aria-label": "A question about your whole history", autocomplete: "off", disabled: ASKED.busy ? "" : null,
     onkeydown: (e) => { if (e.key === "Enter") askHistory(e.target.value); } });
   const a = ASKED.answer;
-  return card("wide", "Ask your whole history a question", "answered by the model on your computer, from its notes on " + plural(NOTED.read, "session"),
+  return card("wide", "Ask your whole history a question", "answered by the model on your computer, from its notes on " + plural(NOTED.read, "session") + " and your own prompts closest to the question",
     h("div", { class: "hsearch" }, h("div", { class: "hline" }, input, h("button", { class: "small go", disabled: ASKED.busy ? "" : null, onclick: () => { if (input.value.trim()) askHistory(input.value); else input.focus(); } }, ASKED.busy ? "Asking…" : "Ask")),
       a || ASKED.busy ? null : h("div", { class: "hchips" }, h("span", {}, "Try"), samples.map((q) => h("button", { class: "small", onclick: () => askHistory(q) }, q)))),
     h("div", { "aria-live": "polite" },
-      ASKED.busy ? h("p", { class: "hint" }, "Reading the notes… A model file is loaded first, which can take a minute.") : null,
+      ASKED.busy ? h("p", { class: "hint" }, "Finding your prompts closest to the question, then reading them with the notes… A model file is loaded first, which can take a minute.") : null,
       ASKED.error ? h("p", { class: "hint warn" }, "Could not answer: " + ASKED.error) : null,
       a ? h("p", { class: "hanswer" }, a.answer || "The model gave no answer.") : null,
-      a && a.sessions.length ? [h("p", { class: "hint" }, "It rests on these sessions:"), a.sessions.filter((id) => sessionAt.has(id)).map((id) => line(((NOTED.notes || {})[id] || {}).summary || sessionName(sessionAt.get(id)), id, "answer: " + ASKED.q.slice(0, 30)))] : null,
-      a ? h("p", { class: "hint" }, "This is " + a.model + "’s reading of its own notes, not a count. Check it against the sessions.") : null));
+      a && (a.prompts || []).length ? [h("p", { class: "hint" }, "It rests on what you typed:"), a.prompts.filter((q) => sessionAt.has(q.session)).map((q) => line("“" + q.text + "”", q.session, "answer: " + ASKED.q.slice(0, 30)))] : null,
+      a && a.sessions.length ? [h("p", { class: "hint" }, (a.prompts || []).length ? "And on these sessions:" : "It rests on these sessions:"), a.sessions.filter((id) => sessionAt.has(id)).map((id) => line(((NOTED.notes || {})[id] || {}).summary || sessionName(sessionAt.get(id)), id, "answer: " + ASKED.q.slice(0, 30)))] : null,
+      a ? h("p", { class: "hint" }, "This is " + a.model + "’s reading of its own notes" + (a.pulled ? " and of " + plural(a.pulled, "prompt") + " of yours closest to the question" : "") + ", not a count. Check it against the sessions.") : null));
 }
 
 // ---------------------------------------------------------------- where effort went

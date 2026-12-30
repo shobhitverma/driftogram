@@ -73,7 +73,7 @@ These are the promises the tool makes to its users. A change that breaks one wil
 | `src/driftogram/habits.py`, `causes.py`, `work.py` | Counted findings for Highlights: prompts typed again and again, why actions failed and what the person declined, hours and side-by-side sessions |
 | `src/driftogram/prices.py`, `prices.json` | List prices and the cost estimate |
 | `src/driftogram/search.py`, `skill.py`, `recap.py`, `share.py` | Find by meaning, the skill request, the Markdown recap, the share card |
-| `src/driftogram/ai.py`, `notes.py` | The connection to a local AI model; what it is asked about each session, questions and the weekly brief |
+| `src/driftogram/ai.py`, `notes.py` | The connection to a local AI model; what it is asked about each session, the weekly brief, and answering a question from its notes plus the prompts a search by meaning finds for it |
 | `src/driftogram/guard.py` | Guardrails: the file, the starter set, the hook that checks an action before it runs, and the check over stored actions. Standard library only, because the hook imports it on every action |
 | `src/driftogram/build.py`, `render.py`, `server.py` | Builds the page data, renders it, serves it and answers the page's requests |
 | `src/driftogram/web/` | The page itself: plain HTML, CSS and JavaScript, no build step |

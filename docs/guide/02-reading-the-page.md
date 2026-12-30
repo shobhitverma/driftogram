@@ -67,7 +67,8 @@ Three things these cards rest on:
 
 Highlights has the whole width: the Filters column and the panel chooser come back as soon
 as you select something or open another view. With a local model set up, **Ask your whole
-history a question** takes a question and answers it from the model's notes.
+history a question** takes a question and answers it from the model's notes and from your
+own prompts closest to the question.
 
 ## Prompts and Actions
 

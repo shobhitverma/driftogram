@@ -312,7 +312,8 @@ class App:
         return {"hits": search_in_worker(query)}
 
     def ask(self, body: dict) -> dict:
-        """A question about the whole history, answered by the local model from its notes."""
+        """A question about the whole history, answered by the local model from its notes and from
+        the prompts closest to the question."""
         from . import ai, notes
 
         question = str(body.get("q", ""))[:500]
@@ -321,17 +322,22 @@ class App:
         chosen = ai.load()
         if chosen is None:
             raise ValueError("No AI model is set. In a terminal: driftogram ai")
+        try:  # your own prompts closest to the question, found the way the search box finds them
+            hits = self.search({"q": question})["hits"]
+        except Exception:  # noqa: BLE001 - without them the answer still comes from the notes
+            hits = []
         store = self.open_store()
         try:
             with self._model().use(chosen) as live:
-                found = notes.answer(store, live, question)
+                found = notes.answer(store, live, question, hits=hits)
         except ai.AIError as error:
             raise ValueError(str(error)) from error
         finally:
             store.close()
-        if not found.read:
+        if not found.read and not found.pulled:
             raise ValueError("No session has been read yet. In a terminal: driftogram analyse")
-        return {"answer": found.text, "sessions": found.sessions, "read": found.read, "model": chosen.label.split(" at ")[0]}
+        return {"answer": found.text, "sessions": found.sessions, "read": found.read, "model": chosen.label.split(" at ")[0],
+                "prompts": found.prompts, "pulled": found.pulled}
 
     def brief(self, body: dict) -> dict:
         """The last seven days, written up by the local model from its notes."""

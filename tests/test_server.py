@@ -324,13 +324,14 @@ def test_a_question_can_be_asked_from_the_page(running, monkeypatch):
     assert status == 400 and "driftogram ai" in body  # no model has been chosen
     ai.save(ai.Settings(url="http://127.0.0.1:1/v1", model="small-model"))
     asked = []
-    monkeypatch.setattr(notes, "answer", lambda store, settings, question: asked.append(question) or notes.Answer())
+    monkeypatch.setattr(notes, "answer", lambda store, settings, question, hits=None: asked.append((question, len(hits))) or notes.Answer())
     status, body = call(base, "/api/ask", token, {"q": "what is unfinished?"})
     assert status == 400 and "driftogram analyse" in body  # nothing has been read
-    monkeypatch.setattr(notes, "answer", lambda store, settings, question: notes.Answer("The benchmark.", ["s-one"], 2))
+    quoted = [{"id": "t1", "session": "s1", "ts": 5.0, "text": "benchmark the index"}]
+    monkeypatch.setattr(notes, "answer", lambda store, settings, question, hits=None: notes.Answer("The benchmark.", ["s-one"], 2, quoted, 12))
     status, body = call(base, "/api/ask", token, {"q": "what is unfinished?"})
-    assert status == 200 and json.loads(body) == {"answer": "The benchmark.", "sessions": ["s-one"], "read": 2, "model": "small-model"}
-    assert asked == ["what is unfinished?"]
+    assert status == 200 and json.loads(body) == {"answer": "The benchmark.", "sessions": ["s-one"], "read": 2, "model": "small-model", "prompts": quoted, "pulled": 12}
+    assert asked[0][0] == "what is unfinished?" and asked[0][1] > 0  # the prompts closest to the question came with it
 
 
 def test_a_model_monitors_and_a_reading_run_from_the_page(running, monkeypatch, tmp_path):

@@ -107,7 +107,7 @@ driftogram recap                a Markdown recap of the last 7 days (--days N, -
 driftogram ai                   choose a local AI model for insights (Ollama, LM Studio, llama.cpp, a GGUF file)
 driftogram analyse              have that model read your sessions and ask the guardrails that are a question
 driftogram guard                your guardrails and what they caught (check, add, test, live on|off)
-driftogram ask "a question"     have it answer from its notes on your whole history
+driftogram ask "a question"     have it answer from its notes and from your prompts closest to the question
 driftogram brief                have it write up the last 7 days: done, open, what kept going wrong
 driftogram prices               the price table behind the Cost measure (--update fetches the current one)
 driftogram --json               topics, counts, flags and examples as JSON

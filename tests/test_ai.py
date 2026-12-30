@@ -293,6 +293,68 @@ def test_a_question_is_answered_from_the_notes_on_every_session(transcript, isol
     assert notes.answer(empty, roomy, "anything?", ask=ask).read == 0
 
 
+def test_an_answer_also_draws_on_the_prompts_closest_to_the_question(transcript, isolated, capsys):
+    """The notes say what a session came to. The developer's own words bring the detail a note left out."""
+    store = _noted(transcript)
+    turns = {r["prompt"][:12]: r for r in store.rows("SELECT id, session, prompt FROM turn")}
+    index, pnpm, release = turns["add an index"], turns["no, use pnpm"], turns["write the re"]
+    hits = [(pnpm["id"], 0.9), (index["id"], 0.8), ("no-such-turn", 0.7), (release["id"], 0.6)]
+    found = notes.passages(store, hits)
+    assert [p["session"] for p in found] == ["s-one", "s-one", "s-two"] and found[0]["prompt"].startswith("no, use pnpm not npm") and found[0]["reply"] == "Done."
+    assert notes.passages(store, None) == [] and notes.passages(store, hits + hits) == found  # a prompt is given once
+    asked = []
+
+    def ask(settings, system, user, max_tokens=0, timeout=0):
+        asked.append((system, user))
+        return json.dumps({"answer": "You said to use pnpm (P1), in a session about an index [3].", "sessions": [], "prompts": ["P1", 3, 3, 9, "x"]})
+
+    roomy = ai.Settings(url="http://127.0.0.1:1/v1", model="m", context=8192)
+    got = notes.answer(store, roomy, "which package manager did I ask for?", ask=ask, hits=hits)
+    system, user = asked[0]
+    assert "prompts the developer typed" in system and "<prompts>" in user and "<notes>" in user
+    assert "[P1] " in user and "DEVELOPER: no, use pnpm not npm" in user and "| ASSISTANT: Done." in user and "[P3] " in user and "[P4]" not in user
+    assert got.text == "You said to use pnpm, in a session about an index."  # the numbers mean nothing to the reader
+    assert (got.read, got.pulled) == (2, 3) and [q["id"] for q in got.prompts] == [pnpm["id"], release["id"]]
+    assert got.prompts[0]["text"].startswith("no, use pnpm") and got.sessions == ["s-one", "s-two"]  # the sessions those prompts are from
+
+    asked.clear()
+    small = notes.answer(store, roomy, "which package manager?", ask=ask, hits=hits, room=260)  # room for one prompt, and the notes in pieces
+    assert small.pulled == 1 and "[P2]" not in asked[0][1] and len(asked) >= 2
+
+    asked.clear()
+    assert notes.answer(store, roomy, "which package manager?", ask=ask).pulled == 0  # no search: the notes alone, as before
+    assert "<prompts>" not in asked[0][1] and "Use only the notes." in asked[0][0]
+
+    store.db.execute("DELETE FROM session_note")  # nothing read yet: the prompts alone can still answer
+    alone = notes.answer(store, roomy, "which package manager?", ask=ask, hits=hits)
+    assert (alone.read, alone.pulled) == (0, 3) and "(no session has been read yet)" in asked[-1][1]
+    assert notes.answer(store, roomy, "which package manager?", ask=ask).text == ""
+
+
+def test_ask_in_the_terminal_searches_first_and_says_what_it_rests_on(transcript, isolated, capsys, monkeypatch):
+    _noted(transcript).close()
+    ai.save(ai.Settings(url="http://127.0.0.1:1/v1", model="m"))
+    seen = {}
+
+    def answer(store, settings, question, hits=None, **kw):
+        seen["hits"] = hits
+        first = store.rows("SELECT id, session, ts, prompt FROM turn WHERE id=?", (hits[0][0],))[0]
+        return notes.Answer("Use pnpm.", ["s-one"], 2, [{"id": first["id"], "session": first["session"], "ts": first["ts"], "text": first["prompt"]}], len(hits))
+
+    monkeypatch.setattr(notes, "answer", answer)
+    assert cli.main(["ask", "which package manager did I ask for?"]) == 0
+    out = capsys.readouterr().out
+    assert seen["hits"] and "Use pnpm." in out and "And on what you typed:" in out and "prompts of yours closest to the question" in out
+
+    from driftogram import search
+
+    monkeypatch.setattr(search, "by_meaning", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no embedding model")))
+    monkeypatch.setattr(notes, "answer", lambda store, settings, question, hits=None, **kw: notes.Answer("From the notes.", [], 2))
+    assert cli.main(["ask", "which package manager?"]) == 0  # the search failing does not stop the answer
+    out = capsys.readouterr().out
+    assert "From the notes." in out and "closest to the question" not in out
+
+
 def test_the_recap_lists_what_the_model_noted_in_the_period(transcript, isolated):
     from driftogram import build, recap
 
