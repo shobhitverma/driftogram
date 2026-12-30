@@ -78,8 +78,8 @@ These are the promises the tool makes to its users. A change that breaks one wil
 | `plugin/`, `.claude-plugin/` | The Claude Code plugin and its marketplace entry |
 | `docs/guide/` | The user guide. Update it, and its pictures' captions, when behaviour changes |
 
-A run goes: transcripts → `reader` → `store` → `embed` → `model` (topics) → `naming` → `flags`
-→ `build` → `render` → `server`. The store is one SQLite file; a change to its tables needs a
+A run goes: transcripts → `reader` (with `redact` and `automatic`) → `store` → `embed` →
+`model` (topics) → `naming` → `flags`, `history` and `prices` → `build` → `render` → `server`. The store is one SQLite file; a change to its tables needs a
 step in `store.py` that upgrades older files, and a test for it.
 
 ## Style
