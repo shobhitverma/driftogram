@@ -11,7 +11,7 @@ passes. You say what it is once. Driftogram then watches for it two ways:
 
 Everything is checked on your computer. Nothing is sent anywhere.
 
-![The Guardrails view: how many times something was caught in the last 30 days, the two ways guardrails are checked with real-time checking switched on, and the list of guardrails with Published or deployed opened to show the commands it caught.](img/guardrails.webp "The Guardrails view on the example history.")
+![The Guardrails view: how many times something was caught in the last 30 days, the two ways guardrails are checked with real-time checking switched on, and the list of guardrails with Published or deployed opened to show the commands it caught.](img/guardrails.webp "The Guardrails view on the example history. Every command and every catch in it is made up, including the one that asked first.")
 
 ## What a guardrail is made of
 
@@ -65,7 +65,7 @@ Open the **Guardrails** view and scroll to **New guardrail**.
    catches what you mean and nothing else.
 3. **Add guardrail** saves it. What it would have caught is listed under it straight away.
 
-![The New guardrail form: a sentence box with a Draft it button, a name, a choice of what happens, what it looks at, patterns to catch, an Unless box and a question for the AI model, with the result of trying it on the history listed below.](img/guardrails-new.webp "Writing a guardrail and trying it on the example history.")
+![The New guardrail form: a sentence box with a Draft it button, a name, a choice of what happens, what it looks at, patterns to catch, an Unless box and a question for the AI model, with the result of trying it on the history listed below.](img/guardrails-new.webp "Writing a guardrail and trying it on the example history. The commands it lists are made up.")
 
 A plain word works as a pattern: `terraform` catches any command with that word in it.
 Regular expressions work too, and capitals do not matter. One pattern goes on each line.

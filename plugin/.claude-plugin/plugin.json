@@ -1,6 +1,6 @@
 {
   "name": "driftogram",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Guardrails for Claude Code, and a local map of what it did. It keeps the data fresh, and checks each action against your guardrails once you turn that on. Run `uvx driftogram` in a terminal.",
   "author": { "name": "Shobhit Verma", "url": "https://driftogram.com" },
   "homepage": "https://driftogram.com",
