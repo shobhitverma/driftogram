@@ -29,8 +29,13 @@ The page opens on **Highlights**. Each card is one finding and what to do about 
 | Card | What it gives you |
 |---|---|
 | **Find a session by what you remember** | Type it in your own words. The sessions closest in meaning are listed, each with the command that resumes it. |
-| **You keep typing these** | The prompts you have asked again and again. **Copy a skill request** copies a request for Claude Code to write a skill from them; **See them** lists the turns. |
-| **Where the money went** | The costliest sessions, and how few of them took half the estimated cost. |
+| **You keep typing these** | The prompts you have asked again and again. **Copy a skill request** copies a request for Claude Code to write a skill from them; **See them** lists the turns. Under them, **Short ones, typed word for word**: a few words typed five or more times, such as a commit-and-push at the end of the work, or a command of your own. **Copy a request to automate it** asks Claude Code whether a line in CLAUDE.md, a slash command or a hook fits. |
+| **You said go ahead N times** | Turns that were only a yes, and the topics they come up in. Each is a moment Claude stopped and waited. |
+| **You said no N times** | Plans you sent back, tools you refused, turns you stopped, by topic. These are your decisions, so they are not counted as failed actions. |
+| **Why actions failed** | Failed actions by cause: a command that ended in an error, an edit before a read, a hook or permission, something that was not there, a timeout. Click a cause to see the actions. |
+| **N sessions start the same way** | A prompt that opens session after session: a template, or a program. **See them** selects them; if a program sends them, the page writes the command that leaves them out. |
+| **Where the money went** | The costliest sessions, how few of them took half the estimated cost, the cost per active day, and the share spent in sessions long enough to be compacted. **I pay a flat monthly fee** rewords the figures as what the work was worth at list prices, not a bill. |
+| **How you work** | Hours of Claude working, the days you ran sessions side by side and how many at once, and your own commands, skills and helpers (sub-agents) with how often each ran and failed. |
 | **What changed, and what went badly** | Topics that surged or went quiet, rough turns and runs of near-identical prompts. |
 | **Your monitors said yes**, **Tell Claude once**, **Left unfinished** | From a local AI model, when one has read your sessions. Without one, a card says what it would add and how to turn it on. See [Insights from a local AI model](08-insights-from-a-local-model.md). |
 | **Your week, written up** | Copies the recap of the last seven days as Markdown. |
@@ -42,6 +47,20 @@ Every card leads to the view that holds the detail.
 ![Further down Highlights: the monitors that said yes, each with the line that shows it, three things said in more than one session with a Copy for CLAUDE.md button, what was left unfinished, and a box to ask a question of the whole history.](img/highlights-model.webp "The cards that come from a local AI model, once one has read your sessions.")
 
 Press **/** anywhere to go to the search.
+
+Three things these cards rest on:
+
+- **Habits are matched word for word.** A prompt of twelve words or fewer counts when it was
+  typed five or more times in three or more sessions, whatever its capitals and punctuation.
+  A thank-you is left out, and a bare yes is counted under *You said go ahead*.
+- **What you declined did not fail.** When you send a plan back, refuse a tool or stop a
+  turn, Claude Code records an error. Driftogram tells those apart by the error's own words
+  and leaves them out of every failure count, on this view and the others. On the *Actions*
+  page, the **Outcome** filter has *You said no* and the **Why it failed** filter has the
+  causes.
+- **A worktree counts as its repository.** If you give each session its own copy of a
+  repository (`repo/.worktrees/name`, `worktrees/repo/name` or `workspaces/repo/name`), the
+  **Project** filter lists the repository once. The resume command still goes to the copy.
 
 Highlights has the whole width: the Filters column and the panel chooser come back as soon
 as you select something or open another view. With a local model set up, **Ask your whole

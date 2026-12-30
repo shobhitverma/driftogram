@@ -123,6 +123,8 @@ The **Insights** view on the page shows what was noted:
 - **How sessions ended**, with what each kind cost.
 - **Where it went wrong**: kinds of trouble (misunderstood, wrong approach, environment,
   tests, tooling). Point at a row for examples.
+- **The same trouble, again**: trouble the model noted in more than one session, said once,
+  with the sessions it came up in.
 - **Left unfinished** and **Decided**, from the last 30 days.
 
 ![The Insights view: an alert card for Tests weakened with the line that shows it, six sessions under Said done, was not, three things to tell Claude once with how many sessions each was said in, how sessions ended with what each kind cost, and where it went wrong by kind of trouble.](img/insights.webp "The Insights view on the example history, read by a model on this computer.")

@@ -379,6 +379,7 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
         "meta": {
             "version": __version__, "generated": int(now), "now": int(now), "textMode": mode,
             "theme": store.get("theme", "auto") or "auto",
+            "pays": "flat" if store.get("pays", "") == "flat" else "usage",  # a flat fee: cost is worth, not a bill
             "naming": store.get("names", "ask") or "ask", "nameModel": store.get("name_model", "") or "",
             "minTurns": LIMITS.min_turns_for_topics, "spanDays": round(span_days, 1),
             "compare": span_days >= LIMITS.now_days + 1, "nowDays": LIMITS.now_days,

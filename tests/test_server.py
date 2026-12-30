@@ -219,6 +219,8 @@ def test_colour_mode_is_kept_for_the_waiting_page_and_the_next_run(history):
         assert call(base, "/api/theme", None, {"theme": "dark"})[0] == 403
         assert call(base, "/api/theme", token, {"theme": "purple"})[0] == 400
         assert json.loads(call(base, "/api/theme", token, {"theme": "dark"})[1]) == {"theme": "dark"}
+        assert call(base, "/api/pays", None, {"pays": "flat"})[0] == 403 and call(base, "/api/pays", token, {"pays": "nothing"})[0] == 400
+        assert json.loads(call(base, "/api/pays", token, {"pays": "flat"})[1]) == {"pays": "flat"}
         assert '<html lang="en" data-theme="dark">' in call(base, f"/?t={token}")[1]
         pipeline.refresh(Store(), quiet=True)
         progress.finish()

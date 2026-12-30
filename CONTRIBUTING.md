@@ -69,6 +69,7 @@ These are the promises the tool makes to its users. A change that breaks one wil
 | `src/driftogram/worker.py`, `resources.py` | Heavy stages in a short-lived process; how hard to work on this machine |
 | `src/driftogram/naming.py` | Topic names from the user's own `claude` command |
 | `src/driftogram/flags.py` | The rules behind every flag |
+| `src/driftogram/habits.py`, `causes.py`, `work.py` | Counted findings for Highlights: prompts typed again and again, why actions failed and what the person declined, hours and side-by-side sessions |
 | `src/driftogram/prices.py`, `prices.json` | List prices and the cost estimate |
 | `src/driftogram/search.py`, `skill.py`, `recap.py`, `share.py` | Find by meaning, the skill request, the Markdown recap, the share card |
 | `src/driftogram/ai.py`, `notes.py` | The connection to a local AI model; what it is asked about each session, monitors, questions and the weekly brief |

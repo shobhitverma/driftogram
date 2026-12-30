@@ -238,6 +238,19 @@ class App:
             return "auto"
         return value if value in ("light", "dark") else "auto"
 
+    def set_pays(self, body: dict) -> dict:
+        """Keep how the person pays: a flat monthly fee, or for what they use. It changes only how cost is worded."""
+        how = body.get("pays")
+        if how not in ("flat", "usage"):
+            raise ValueError("pays must be flat or usage")
+        store = self.open_store()
+        try:
+            store.set("pays", how)
+        finally:
+            store.close()
+        self.invalidate()
+        return {"pays": how}
+
     def set_theme(self, body: dict) -> dict:
         """Keep the colour mode, so the waiting page and the next run open in it."""
         mode = body.get("theme")
@@ -671,6 +684,8 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.delete_view(body))
                 if path == "/api/refit":
                     return self._json(app.refit())
+                if path == "/api/pays":
+                    return self._json(app.set_pays(body))
                 if path == "/api/theme":
                     return self._json(app.set_theme(body))
                 if path == "/api/naming":

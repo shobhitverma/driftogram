@@ -8,7 +8,8 @@ Driftogram reads the Claude Code session history that is already on your compute
 one interactive page:
 
 - **Find a session by what you remember.** Type it in your own words; the sessions closest in meaning are listed, each with the command that resumes it.
-- **The prompts you keep typing**, each with a ready-made request for Claude Code to write a skill from them.
+- **The prompts you keep typing**, long and short, each with a ready-made request for Claude Code to turn it into a skill, a command or a line in CLAUDE.md.
+- **How you work with it**: how often you only said yes, what you said no to, why actions failed, the hours Claude worked, and the sessions you ran side by side.
 - **Where the cost went.** An estimate at list prices by session, topic and model, and how few sessions took half of it.
 - **A tree of topics.** Every topic is a tile sized by its share of your turns, tokens or cost, with its sub-topics inside. Click to open one.
 - **What changed, flagged**: surges, topics gone quiet, possible new topics, expensive turns, turns where many tool calls failed, prompts going in circles.

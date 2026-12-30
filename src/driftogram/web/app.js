@@ -1177,7 +1177,7 @@ function drawHome() {
   const ask = (q) => { $("search").value = q; S.page = "asks"; searchByMeaning(); };
   const input = h("input", { type: "search", class: "hfind", placeholder: "where I fixed the webhook retries…", name: "find", "aria-label": "Find a session by what you remember", autocomplete: "off", spellcheck: "false",
     onkeydown: (e) => { if (e.key === "Enter" && e.target.value.trim()) ask(e.target.value.trim()); } });
-  const facts = plural(sessions.length, "session") + (D.work && D.work.days ? " on " + plural(D.work.days, "active day") : " over " + (days <= 1 ? "one day" : days + " days")) + ", " + plural(p.n, "turn") + (spent >= 0.005 ? ", about " + money(spent) + " at list prices" : "") + ".";
+  const facts = plural(sessions.length, "session") + (D.work && D.work.days ? " on " + plural(D.work.days, "active day") : " over " + (days <= 1 ? "one day" : days + " days")) + ", " + plural(p.n, "turn") + (spent >= 0.005 ? (D.meta.pays === "flat" ? ", worth about " : ", about ") + money(spent) + " at list prices" : "") + ".";
   cards.push(h("section", { class: "hero wide" },
     h("h2", {}, LIVE ? "Find a session by what you remember" : "What you used Claude Code for"),
     LIVE ? h("div", { class: "hsearch" },
@@ -1266,7 +1266,8 @@ function drawHome() {
   if (spent >= 0.005) {
     const top = sessions.slice().sort((a, b) => b.cost - a.cost);
     let half = 0, sum = 0; while (half < top.length && sum < spent / 2) sum += top[half++].cost;
-    cards.push(card("", "Where the money went", "estimated, at list prices",
+    const flat = D.meta.pays === "flat", setPays = (how) => api("/api/pays", { pays: how }).then(() => location.reload()).catch(() => {});
+    cards.push(card("", flat ? "What your plan was used for" : "Where the money went", flat ? "worth at list prices · you pay a flat fee" : "estimated, at list prices",
       h("p", { class: "hlead" }, h("b", {}, plural(half, "session")), " of " + fmt(sessions.length) + " took half of it."),
       (() => { const day = new Set(); for (let i = 0; i < p.n; i++) day.add(Math.floor((p.ts[i] + (D.meta.tzOffsetMinutes || 0) * 60) / 86400));
         const long = new Set(); for (let i = 0; i < p.n; i++) if (p.flags[i] & p.bits.long_session) long.add(p.session[i]);
@@ -1275,7 +1276,9 @@ function drawHome() {
           share >= 0.25 ? h("span", {}, h("b", {}, Math.round(share * 100) + "%"), " of it was in " + plural(long.size, "session") + " long enough to be compacted: a new session for new work costs less.") : null); })(),
       top.slice(0, 4).map((g) => h("button", { class: "hrow", title: "Click to see this session", onclick: () => go("sessions", () => { S.f.asks.facets.session = [g.s]; }) },
         h("span", { class: "hlabel" }, (D.meta.sessions[g.s] || {}).name || "session"), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (g.cost / top[0].cost) * 100) + "%" })), h("span", { class: "hval" }, money(g.cost)))),
-      h("p", { class: "hint" }, more("All sessions, costliest first", () => go("sessions", () => { S.order = "cost"; })), " · ", more("Cost by topic", () => go("overview", () => { S.measure = "cost"; })))));
+      h("p", { class: "hint" }, more("All sessions, costliest first", () => go("sessions", () => { S.order = "cost"; })), " · ", more("Cost by topic", () => go("overview", () => { S.measure = "cost"; })),
+        LIVE ? [" · ", flat ? more("I pay for what I use", () => setPays("usage")) : more("I pay a flat monthly fee", () => setPays("flat"))] : null,
+        flat ? " These figures are what the same work would cost at list prices, not what you paid." : "")));
   }
 
   // ---- how you work: hours, sessions side by side, and your own commands, skills and helpers
