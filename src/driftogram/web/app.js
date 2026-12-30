@@ -358,7 +358,7 @@ async function copyText(text, done) {
 function resumeCommand(p, i) {
   const s = p.session[i] >= 0 ? D.meta.sessions[p.session[i]] : null;
   if (!s || !s.id) return "";
-  const path = p.name === "asks" ? (D.meta.projectPaths || [])[p.project[i]] : "";
+  const path = p.name === "asks" ? (D.meta.projectPaths || [])[p.path ? p.path[i] : p.project[i]] : "";
   const quoted = path && /[^\w\/.\-]/.test(path) ? "'" + path.replace(/'/g, "'\\''") + "'" : path;
   return (quoted ? "cd " + quoted + " && " : "") + "claude --resume " + s.id;
 }

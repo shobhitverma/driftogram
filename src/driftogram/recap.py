@@ -120,7 +120,7 @@ def markdown(data: dict[str, Any], prompts: list[str] | None = None, days: int =
     def session_line(s: int, idxs: list[int]) -> str:
         info = sessions[s] if 0 <= s < len(sessions) else {"name": "unknown session", "id": ""}
         project = meta["projects"][a["project"][idxs[0]]]
-        path = paths[a["project"][idxs[0]]] if paths else ""
+        path = paths[a.get("path", a["project"])[idxs[0]]] if paths else ""
         topics = Counter(topic_of(i) for i in idxs).most_common(1)[0][0] if a["hasTopics"] else ""
         text = f"- **{_clip(info['name'], 70)}** ({project}): {len(idxs)} turns"
         if tokens(idxs):

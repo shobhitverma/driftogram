@@ -24,6 +24,25 @@ _ENV_PREFIX = re.compile(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+")
 _FILE_TOOLS = ("Read", "Edit", "Write", "NotebookEdit", "MultiEdit")
 
 
+def repository(path: str) -> str:
+    """The folder a worktree or a workspace copy belongs to; any other folder is itself.
+
+    People who run several sessions at once give each its own copy of the repository. Three
+    layouts cover nearly all of them: ``repo/.worktrees/name`` (and ``repo/.claude/worktrees/name``),
+    ``worktrees/repo/name`` and ``workspaces/repo/name``. Listed one by one, they bury the
+    project they all are.
+    """
+    parts = (path or "").rstrip("/").split("/")
+    for k, part in enumerate(parts):
+        if part == ".worktrees" and k > 0:
+            return "/".join(parts[:k])
+        if part == "worktrees" and k > 1 and parts[k - 1] == ".claude":
+            return "/".join(parts[: k - 1])
+        if part in ("worktrees", "workspaces") and k == len(parts) - 3:
+            return "/".join(parts[: k + 2])
+    return path or ""
+
+
 def project_labels(paths: list[str]) -> list[str]:
     """Folder names, with the parent added when two projects share a name."""
     names = [os.path.basename(p.rstrip("/")) or p for p in paths]
@@ -35,6 +54,19 @@ def project_labels(paths: list[str]) -> list[str]:
             name = f"{parent}/{name}" if parent else name
         out.append(name)
     return out
+
+
+class _RepositoryNames(dict):
+    """Names by repository, asked for by folder: a worktree's days are counted under its repository."""
+
+    def get(self, key, default=None):  # type: ignore[override]
+        return super().get(repository(key), default)
+
+    def __getitem__(self, key):  # type: ignore[override]
+        return super().__getitem__(repository(key))
+
+    def __contains__(self, key) -> bool:  # type: ignore[override]
+        return super().__contains__(repository(key))
 
 
 def command_word(command: str) -> str:
@@ -221,7 +253,9 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
         if t in topics:
             topics[t]["flags"] = names
 
-    projects, project_idx = _index([r["project"] for r in rows])
+    # A worktree counts as its repository. The folder itself is kept for the resume command.
+    projects, project_idx = _index([repository(r["project"]) for r in rows])
+    paths, path_idx = _index([r["project"] or "" for r in rows])
     tool_names, _ = _index([t for r in rows for t in json.loads(r["tools"] or "[]")])
     model_names, model_idx = _index([r["model"] or "" for r in rows])
     tool_lookup = {t: i for i, t in enumerate(tool_names)}
@@ -237,7 +271,7 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
         "x": [round(float(v), 4) for v in x], "y": [round(float(v), 4) for v in y],
         "placed": [int(v) for v in placed],
         "topic": topic.tolist(), "sub": sub.tolist(),
-        "ts": [int(v) for v in ts], "project": project_idx,
+        "ts": [int(v) for v in ts], "project": project_idx, "path": path_idx,
         "session": [session_index.get(r["session"], -1) for r in rows],
         "tokens": [int(v) for v in tokens], "flags": ask_bits.tolist(),
         "cost": [round(float(v), 4) if v else 0 for v in cost],
@@ -306,7 +340,7 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
     exts, ext_idx = _index([
         (os.path.splitext(r["target"])[1].lower() or "(none)") if r["tool"] in _FILE_TOOLS else "" for r in arows])
     files, file_idx = _index([r["target"] if r["tool"] in _FILE_TOOLS else "" for r in arows])
-    a_projects, a_project_idx = _index([r["project"] or "" for r in arows])
+    a_projects, a_project_idx = _index([repository(r["project"] or "") for r in arows])
     a_model_names, a_model_idx = _index([
         r["model"] or (rows[a_turn[k]]["model"] if a_turn[k] >= 0 else "") or "" for k, r in enumerate(arows)])
 
@@ -351,7 +385,7 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
             "maxColours": LIMITS.max_colours, "project": project or "",
             "projects": project_labels(projects), "actionProjects": project_labels(a_projects),
             # Full paths are for the "resume" command. They are left out with the text.
-            "projectPaths": projects if mode != "none" else [],
+            "projectPaths": paths if mode != "none" else [],
             "sessions": all_sessions, "sessionFilter": len(only_sessions),
             "prices": {"fetched": str(price_table.get("fetched") or ""), "ageDays": pricing.age_days(price_table, now),
                        "unpriced": sorted(unpriced), "unpricedTurns": int(unpriced_turns)},
@@ -363,8 +397,8 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
         # goes with the text; and it is about whole sessions, so not with a session filter.
         "insights": model_notes.page_data(store, now=now) if mode != "none" and not only_sessions and not project else {"read": 0},
         # The long-term summary cannot be cut by session: it holds counts per day, not turns.
-        "history": None if only_sessions else history.weekly(
-            store, project, {**dict(zip(a_projects, project_labels(a_projects))), **dict(zip(projects, project_labels(projects)))}),
+        "history": None if only_sessions else history.weekly(store, project, _RepositoryNames(
+            {**dict(zip(a_projects, project_labels(a_projects))), **dict(zip(projects, project_labels(projects)))})),
     }
     # What is typed again and again, found by counting. It holds prompt text, so it goes with the text.
     data["habits"] = habits.find([r["prompt"] or "" for r in rows], sessions, [float(v) for v in cost], with_text=mode != "none")

@@ -173,3 +173,15 @@ def test_older_store_gains_titles_on_the_next_run(isolated):
     assert pipeline.refresh(store, quiet=True).new_turns == 0  # nothing is duplicated
     assert {r["title"] for r in store.rows("SELECT title FROM session")} == {"Fix the video render pipeline", "My own name"}
     assert store.count("turn") == 4 and path.exists()
+
+
+def test_a_worktree_is_counted_under_its_repository_and_resumed_in_its_own_folder(isolated):
+    from driftogram import build
+
+    assert build.repository("/Users/a/src/shop/.worktrees/fix-cart") == "/Users/a/src/shop"
+    assert build.repository("/Users/a/src/shop/.claude/worktrees/fix-cart") == "/Users/a/src/shop"
+    assert build.repository("/Users/a/code/worktrees/shop/fix-cart") == "/Users/a/code/worktrees/shop"
+    assert build.repository("/Users/a/conductor/workspaces/shop/lisbon") == "/Users/a/conductor/workspaces/shop"
+    assert build.repository("/Users/a/src/shop") == "/Users/a/src/shop"
+    assert build.repository("/Users/a/src/workspaces/notes.md") == "/Users/a/src/workspaces/notes.md"  # not a copy of anything
+    assert build.project_labels([build.repository(p) for p in ("/Users/a/src/shop/.worktrees/x", "/Users/a/conductor/workspaces/api/rome")]) == ["shop", "api"]
