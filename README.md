@@ -26,7 +26,7 @@ acting on. Nothing leaves your machine, there is no account, and it is free and 
 <p align="center">
   <a href="https://driftogram.com/#video"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/preview.gif" alt="A short preview of Driftogram: 7,937 actions Claude Code took, 44 deployed something, 1 asked you first; a guardrail asking first and another stopping a command; then the page, with what the guardrails caught and a new guardrail tried on the history" width="760"></a>
   <br>
-  <a href="https://driftogram.com/#video"><b>Watch the video (1:09)</b></a> · <a href="https://driftogram.com">Website</a> · <a href="https://driftogram.com/docs/">Documentation</a>
+  <a href="https://driftogram.com/#video"><b>Watch the video (1:13)</b></a> · <a href="https://driftogram.com">Website</a> · <a href="https://driftogram.com/docs/">Documentation</a>
 </p>
 
 ## What it shows you
