@@ -24,7 +24,7 @@ One command reads the session history Claude Code keeps, and opens a page on wha
 acting on. Nothing leaves your machine, there is no account, and it is free and open source.
 
 <p align="center">
-  <a href="https://driftogram.com/#video"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/preview.gif" alt="A short preview of Driftogram: 7,937 actions Claude Code took, 44 deployed something, 1 asked you first; a guardrail asking first and another stopping a command; then the page, with what the guardrails caught and a new guardrail tried on the history" width="760"></a>
+  <a href="https://driftogram.com/#video"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/preview.gif?v=2" alt="A short preview of Driftogram: 7,937 actions Claude Code took, 44 deployed something, 1 asked you first; a guardrail asking first and another stopping a command; then the page, with what the guardrails caught and a new guardrail tried on the history; and a question about the history answered from your own prompts." width="760"></a>
   <br>
   <a href="https://driftogram.com/#video"><b>Watch the video (1:13)</b></a> · <a href="https://driftogram.com">Website</a> · <a href="https://driftogram.com/docs/">Documentation</a>
 </p>
