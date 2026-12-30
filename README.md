@@ -118,7 +118,7 @@ To remove everything: `driftogram forget --all`, and uninstall the plugin.
 - Topics need about 30 turns. With fewer, the tree shows your projects instead.
 - Several flags need weeks of history before they can appear.
 - The default embedding model is English-only. For other languages use `--embed-model` with a multilingual fastembed model.
-- Needs Python 3.11 or newer (uv provides it). Runs on macOS. Linux should work; Windows is untested.
+- Needs Python 3.11 or newer (uv provides it). Runs on macOS and Linux; the tests run on both. Windows is untested.
 
 ## Run from source
 

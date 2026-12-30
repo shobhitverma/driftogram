@@ -111,11 +111,11 @@ After `forget --all`, only what Claude Code still has on disk (30 days by defaul
 | What a model file's server printed | `~/.driftogram/llama-server.log` |
 | Claude Code's session files | `~/.claude/projects/` |
 
-## Known limits
+## Worth knowing
 
 - Claude Code's session file format is internal and can change. Driftogram skips what it does not recognise, so a format change shows up as missing data, not a crash.
 - The default embedding model is for English. For other languages use `--embed-model` with a multilingual fastembed model.
-- Driftogram runs on macOS. Linux should work; Windows is untested.
-- History from several computers is not merged.
+- Driftogram runs on macOS and Linux.
+- Each computer keeps its own history.
 
 Next: [Worked examples](06-worked-examples.md).

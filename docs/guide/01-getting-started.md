@@ -9,7 +9,7 @@ computer and opens a page like this one in your browser.
 
 - **Claude Code**, used at least a little. Driftogram reads the sessions it has already saved.
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/).** You do not need Python; uv brings its own (3.11 or newer).
-- macOS or Linux. Windows is untested.
+- macOS or Linux.
 
 About 30 finished turns are needed before topics appear. With fewer you still get the page;
 the tree shows your projects instead of topics.
