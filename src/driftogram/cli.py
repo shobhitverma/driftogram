@@ -27,7 +27,7 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="driftogram",
         description="A local picture of what you use Claude Code for: a tree of topics, with what changed flagged.")
-    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze", "ask", "brief"], help="optional sub-command")
+    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze", "ask", "brief", "guard"], help="optional sub-command")
     p.add_argument("query", nargs="*", help="find, skill: what to look for, in your own words. ask: a question about your history. ignore: how the prompts to leave out start")
     p.add_argument("--version", action="version", version=f"driftogram {__version__}")
     p.add_argument("--no-open", action="store_true", help="print the address instead of opening a browser")
@@ -56,7 +56,12 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--key-env", metavar="NAME", help="ai use: the environment variable that holds the server's API key, if it needs one")
     p.add_argument("--limit", type=int, metavar="N", help="analyse: read at most this many sessions")
     p.add_argument("--minutes", type=float, metavar="N", help="analyse: stop after about this long")
-    p.add_argument("--check", action="store_true", help="analyse: exit with an error when an alert-level monitor found something")
+    p.add_argument("--check", action="store_true", help="analyse, guard check: exit with an error when a guardrail that asks first or stops caught something")
+    p.add_argument("--level", choices=["note", "warn", "block"], help="guard add: note (write it down), warn (ask me first, the default) or block (stop it)")
+    p.add_argument("--match", action="append", default=[], metavar="PATTERN", help="guard add: a pattern for the command, file or address. Repeat for more")
+    p.add_argument("--unless", action="append", default=[], metavar="PATTERN", help="guard add: a pattern that makes a match fine after all")
+    p.add_argument("--applies", action="append", default=[], choices=["commands", "edits", "reads", "web"], help="guard add: what it looks at (default: everything)")
+    p.add_argument("--rule", metavar="QUESTION", help="guard add: a yes-or-no question for the local AI model, asked of each session")
     p.add_argument("--update", action="store_true",
                    help="prices: fetch the current price list (the only thing this command sends is the request for it)")
     p.add_argument("--list", action="store_true", help="ignore: show the automatic prompts that are left out, and why")
@@ -290,7 +295,7 @@ def _ai(args) -> int:
         path = ai.save(dataclasses.replace(chosen, auto=bool(before and before.auto)))
         print(f"Using {chosen.label}, reading {chosen.context:,} tokens at a time. Saved in {path}.")
         if notes.write_default_monitors():
-            print(f"Four starter monitors are in {notes.monitors_path()}. Edit them, or add your own.")
+            print(f"Starter guardrails are in {notes.monitors_path()}. Edit them, or add your own: driftogram guard")
         print("Try it: driftogram ai test     Then read your sessions: driftogram analyse")
         return 0
     saved = ai.load()
@@ -346,7 +351,7 @@ def _analyse(store: Store, args) -> int:
         return 0
     count = min(len(todo), args.limit) if args.limit else len(todo)
     say(f"Reading {count:,} of {len(todo):,} sessions with {chosen.label}"
-        f"{f', and asking {len(monitors)} monitor questions of each' if monitors else ''}. Ctrl-C stops; what is read is kept.")
+        f"{f', and asking {len(monitors)} guardrail questions of each' if monitors else ''}. Ctrl-C stops; what is read is kept.")
     started = time.time()
 
     def progress(number: int, total: int, session: str) -> None:
@@ -382,6 +387,100 @@ def _analyse(store: Store, args) -> int:
     if report.read:
         print("Open the page and look at Insights: driftogram")
     return 3 if args.check and alerts else 0
+
+
+def _when(ts: float) -> str:
+    return datetime.fromtimestamp(ts).strftime("%b %d %H:%M") if ts else ""
+
+
+def _guard(store: Store, args) -> int:
+    """Guardrails: show, add, remove, try, check the history, and switch real-time checking."""
+    from . import guard
+
+    words = list(args.query)
+    action = words[0] if words else "show"
+    rest = " ".join(words[1:]).strip()
+    fresh = guard.write_starters()
+    if action == "live":
+        if rest not in ("on", "off"):
+            print(f"Real-time checking is {'on' if guard.live_is_on() else 'off'}. Change it: driftogram guard live on | off")
+            return 0
+        try:
+            print(guard.set_live(rest == "on"))
+        except ValueError as error:
+            print(error)
+            return 1
+        return 0
+    if action == "add":
+        try:
+            made = guard.put({"name": rest, "level": args.level or "warn", "match": args.match, "unless": args.unless,
+                              "applies": args.applies, "ask": args.rule or ""})
+        except ValueError as error:
+            print(error)
+            return 2
+        found = guard.scan(store.db)
+        print(f"Added “{made.name}” ({guard.LEVEL_WORDS[made.level]})."
+              + (f" In your history it would have caught {found.found:,} of {found.looked:,} actions." if made.match else "")
+              + (" The AI model asks it of each session at the next read: driftogram analyse" if made.ask else ""))
+        return 0
+    if action in ("remove", "on", "off"):
+        done = guard.remove(rest) if action == "remove" else guard.switch(rest, action == "on")
+        if not done:
+            print(f"There is no guardrail called {rest or '(no name given)'}. See them: driftogram guard")
+            return 2
+        if action == "remove":
+            store.db.execute("DELETE FROM monitor_hit WHERE monitor=? COLLATE NOCASE", (rest,))
+        guard.scan(store.db)
+        print({"remove": "Removed", "on": "Switched on", "off": "Switched off"}[action] + f" “{rest}”.")
+        return 0
+    if action == "test":
+        if not rest:
+            print('Give a command to try: driftogram guard test "git push --force origin main"')
+            return 2
+        tools = ["Bash"] if not args.applies else [guard.APPLIES[a][0] for a in args.applies]
+        hit = [g for tool in tools for g in guard.tripped(guard.load(), tool, rest)]
+        for g in dict.fromkeys(hit):
+            print(f"  {guard.LEVEL_WORDS[g.level]:<11} {g.name}")
+        if not hit:
+            print("No guardrail's pattern matches that.")
+        return 0
+    if action not in ("show", "check"):
+        print("driftogram guard                      the guardrails and what they caught")
+        print("driftogram guard check [--days N]     check the history now, and list what was caught")
+        print('driftogram guard add NAME --match PATTERN [--level note|warn|block] [--applies commands] [--rule "Did the assistant …?"]')
+        print("driftogram guard remove NAME | on NAME | off NAME")
+        print('driftogram guard test "a command"     which guardrails it would trip')
+        print("driftogram guard live on | off        check each action as it happens, through a Claude Code hook")
+        return 2
+    found = guard.scan(store.db)
+    state = guard.state(store.db, each=10_000)
+    days = args.days or 30
+    since = time.time() - days * 86400.0
+    if fresh:
+        say(f"Starter guardrails are in {guard.path()}. Change them on the page (Guardrails) or in that file.")
+    if action == "check":
+        say(f"Checked {found.looked:,} new actions against the patterns: {found.found:,} caught.")
+    serious = 0
+    for rail in state["rails"]:
+        hits = [h for h in rail["hits"] if (h["ts"] or 0) >= since]
+        how = " and ".join(x for x in ("patterns" if rail["match"] else "", "AI model" if rail["ask"] else "") if x)
+        mark = "off" if not rail["enabled"] else guard.LEVEL_WORDS[rail["level"]]
+        print(f"{mark:<11} {rail['name']}  ({how})  {len(hits):,} in the last {days} days")
+        if action == "check":
+            serious += len(hits) if rail["level"] != "note" and rail["enabled"] else 0
+            for h in hits[:5]:
+                print(f"    {_when(h['ts'])}  {h['outcome']:<7} {' '.join((h['text'] or '').split())[:110]}  [{(h['session'] or '')[:8]}]")
+            if len(hits) > 5:
+                print(f"    … and {len(hits) - 5:,} more. All of them: the Guardrails view of the page.")
+    print()
+    print(f"Real-time checking is {'on' if state['live'] else 'off (driftogram guard live on)'}.")
+    from . import ai, notes
+
+    if any(r["ask"] and r["enabled"] for r in state["rails"]):
+        waiting = len(notes.waiting(store, notes.load_monitors())) if ai.load() else 0
+        print("The guardrails that are a question need a local AI model: driftogram ai" if ai.load() is None else
+              (f"{waiting:,} sessions wait for the AI model to ask its guardrails: driftogram analyse" if waiting else "The AI model has asked its guardrails of every session."))
+    return 3 if args.check and action == "check" and serious else 0
 
 
 def _brief(store: Store, days: int) -> int:
@@ -573,6 +672,14 @@ def leave_cleanly_when_told_to_stop() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    words = sys.argv[1:] if argv is None else argv
+    if words[:2] == ["guard", "hook"]:  # Claude Code is about to do something: answer at once, and never fail
+        from . import guard
+
+        answer = guard.hook(sys.stdin.read())
+        if answer:
+            print(answer)
+        return 0
     args = _parser().parse_args(argv)
     if argv is None:  # run as the command, not called from a test
         leave_cleanly_when_told_to_stop()
@@ -596,6 +703,8 @@ def main(argv: list[str] | None = None) -> int:
             return _ask(store, " ".join(args.query))
         if args.command == "brief":
             return _brief(store, args.days or 7)
+        if args.command == "guard":
+            return _guard(store, args)
         for flag, value in (("keep", args.keep), ("history", args.history)):
             if value:
                 if value != "forever" and not value.isdigit():
@@ -616,6 +725,9 @@ def main(argv: list[str] | None = None) -> int:
             say("Returned to the previous topics." if done else "There is no earlier fit to return to.")
 
         _first_run_notes(store)
+        from . import guard
+
+        guard.write_starters()
         mode, model_name, name_everything = _settle_names(store, args)
         if mode == "claude" and store.get("naming_told") != "1":  # said once, before anything is sent
             say(f"Topics get short names from Claude ({model_name}): each topic's keywords and three short example turns")
@@ -820,6 +932,9 @@ def _hook_refresh() -> int:
             tier, _ = resources.resolve(None)
             resources.apply(dataclasses.replace(tier, polite=True))
             pipeline.refresh(store, quiet=True, allow_fit=False, budget_seconds=LIMITS.hook_budget_seconds)
+            from . import guard
+
+            guard.scan(store.db)  # what the guardrails catch in the new turns
         finally:
             store.close()
     except Exception:

@@ -69,6 +69,9 @@ CREATE TABLE IF NOT EXISTS session_note (
 CREATE TABLE IF NOT EXISTS monitor_hit (
   key TEXT, session TEXT, monitor TEXT, level TEXT, turn_id TEXT, evidence TEXT, made_at REAL,
   PRIMARY KEY (key, session));
+CREATE TABLE IF NOT EXISTS guard_hit (
+  key TEXT, action_id TEXT, guardrail TEXT, level TEXT, ts REAL, session TEXT, project TEXT, tool TEXT,
+  target TEXT, how TEXT, outcome TEXT, PRIMARY KEY (key, action_id));
 CREATE TABLE IF NOT EXISTS auto_rule (
   id INTEGER PRIMARY KEY AUTOINCREMENT, opening TEXT UNIQUE, source TEXT, created_at REAL);
 CREATE INDEX IF NOT EXISTS action_turn ON action (turn_id);
@@ -407,7 +410,7 @@ class Store:
         """Delete stored history. Returns the number of turns removed."""
         if everything:
             n = self.count("turn")
-            for table in ("turn", "turn_facts", "turn_usage", "session_note", "monitor_hit", "action", "embedding", "topic_model", "topic",
+            for table in ("turn", "turn_facts", "turn_usage", "session_note", "monitor_hit", "guard_hit", "action", "embedding", "topic_model", "topic",
                           "assignment", "topic_day", "saved_view", "source_file", "session", "history_day",
                           "auto_turn", "auto_rule"):
                 self.db.execute(f"DELETE FROM {table}")
@@ -434,6 +437,7 @@ class Store:
         # the note goes too; the session is read again from what is left, if you ask.
         touched = [r["session"] for r in self.db.execute(f"SELECT DISTINCT session FROM turn WHERE {clause}", args)]
         ids = self._delete_detail(clause, args)
+        self.db.execute(f"DELETE FROM guard_hit WHERE {clause}", args)  # what the guardrails caught in it goes too
         for i in range(0, len(touched), 500):
             chunk = touched[i : i + 500]
             marks = ",".join("?" * len(chunk))
@@ -476,6 +480,9 @@ class Store:
         # A model's notes on a session go when its last turn does.
         self.db.execute("DELETE FROM session_note WHERE session NOT IN (SELECT session FROM turn)")
         self.db.execute("DELETE FROM monitor_hit WHERE session NOT IN (SELECT session FROM turn)")
+        # What a guardrail caught is kept as long as the turns around it are.
+        self.db.execute("DELETE FROM guard_hit WHERE action_id NOT IN (SELECT id FROM action)"
+                        " AND ts < (SELECT COALESCE(MIN(ts), 0) FROM turn)")
         self.db.execute("DELETE FROM embedding WHERE length(key)=40 AND key NOT IN (SELECT text_hash FROM action)")
         self.db.execute("DELETE FROM assignment WHERE item_id NOT IN (SELECT id FROM turn) AND item_id NOT IN (SELECT text_hash FROM action)")
         self.db.execute("DELETE FROM session WHERE id NOT IN (SELECT session FROM turn) AND id NOT IN (SELECT session FROM action)")

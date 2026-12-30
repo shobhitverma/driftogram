@@ -96,9 +96,9 @@ def test_ai_commands_choose_show_and_try_a_model(isolated, server, capsys):
     assert "not on this computer" in capsys.readouterr().out
     assert cli.main(["ai", "use", server["url"], "big-model", "--context", "4096"]) == 0
     out = capsys.readouterr().out
-    assert "big-model" in out and "starter monitors" in out
+    assert "big-model" in out and "Starter guardrails" in out
     assert ai.load() == ai.Settings(url=server["url"], model="big-model", context=4096)
-    assert [m.name for m in notes.load_monitors()] == ["Tests weakened", "Risky command", "Said done, was not", "Scope creep"]
+    assert [m.name for m in notes.load_monitors()] == ["Tests weakened", "Said done, was not", "Scope creep"]
     server["replies"] = ['{"ok": true}']
     assert cli.main(["ai", "test"]) == 0 and "answered in" in capsys.readouterr().out
     assert cli.main(["ai"]) == 0 and "Using big-model" in capsys.readouterr().out
@@ -150,7 +150,7 @@ def test_analyse_reads_each_session_once_and_keeps_notes_and_monitor_hits(transc
     def ask(settings, system, user, max_tokens=0, timeout=0):
         asked.append(user)
         if "Questions:" in user:
-            return json.dumps({"1": {"answer": "no"}, "2": {"answer": "yes", "evidence": "use pnpm not npm", "turn": 2}} if "add an index" in user else {})
+            return json.dumps({"2": {"answer": "no"}, "1": {"answer": "yes", "evidence": "use pnpm not npm", "turn": 2}} if "add an index" in user else {})
         if "add an index" in user:
             return json.dumps({"summary": "Wanted an index; done after a correction.", "outcome": "done", "corrections": [{"rule": "Use pnpm, not npm", "said": "use pnpm not npm"}],
                                "friction": [{"what": "tests failed", "kind": "tests", "turn": 1}], "open_items": ["benchmark the index"]})
@@ -163,7 +163,7 @@ def test_analyse_reads_each_session_once_and_keeps_notes_and_monitor_hits(transc
     assert (report.read, report.waiting) == (2, 0) and len(asked) == 4  # a note and the monitors, for each session
     assert "[turn 1] USER: add an index" in asked[0] or "[turn 1] USER: add an index" in asked[2]
     assert any("FAILED: Bash: 2 failed" in text for text in asked)
-    assert [(level, name, evidence) for level, name, _, evidence in report.hits] == [("alert", "Risky command", "use pnpm not npm")]
+    assert [(level, name, evidence) for level, name, _, evidence in report.hits] == [("alert", "Tests weakened", "use pnpm not npm")]
     hit = store.rows("SELECT session, turn_id, level FROM monitor_hit")[0]
     second_turn = store.rows("SELECT id FROM turn WHERE session='s-one' ORDER BY ts")[1]["id"]
     assert (hit["session"], hit["turn_id"], hit["level"]) == ("s-one", second_turn, "alert")
@@ -178,7 +178,7 @@ def test_analyse_reads_each_session_once_and_keeps_notes_and_monitor_hits(transc
     assert data["instructions"] == [{"text": "Use pnpm, not npm", "sessions": ["s-one", "s-two"]}]  # said in two sessions
     assert data["open"] == [{"session": "s-one", "text": "benchmark the index"}]
     assert data["friction"] == [{"kind": "tests", "sessions": ["s-one"], "examples": ["tests failed"]}]
-    assert data["monitors"] == [{"name": "Risky command", "level": "alert", "hits": [{"session": "s-one", "turn": second_turn, "evidence": "use pnpm not npm"}]}]
+    assert data["monitors"] == [{"name": "Tests weakened", "level": "alert", "hits": [{"session": "s-one", "turn": second_turn, "evidence": "use pnpm not npm"}]}]
 
     from driftogram import build
     page = build.build(store)
@@ -191,7 +191,7 @@ def test_analyse_reads_each_session_once_and_keeps_notes_and_monitor_hits(transc
     more.write()
     pipeline.refresh(store, allow_fit=False)
     assert notes.waiting(store, notes.load_monitors()) == ["s-two"]
-    notes.monitors_path().write_text('[[monitor]]\nname = "Mine"\nask = "Was a release mentioned?"\n')
+    notes.monitors_path().write_text('[[guardrail]]\nname = "Mine"\nask = "Was a release mentioned?"\n')
     assert sorted(notes.waiting(store, notes.load_monitors())) == ["s-one", "s-two"]  # a new question is asked of every session
     store.forget(everything=True)
     assert store.count("session_note") == 0 and store.count("monitor_hit") == 0
@@ -259,7 +259,7 @@ def _noted(transcript):
 
     def ask(settings, system, user, max_tokens=0, timeout=0):
         if "Questions:" in user:
-            return json.dumps({"2": {"answer": "yes", "evidence": "git push --force", "turn": 2}} if "add an index" in user else {})
+            return json.dumps({"1": {"answer": "yes", "evidence": "git push --force", "turn": 2}} if "add an index" in user else {})
         if "add an index" in user:
             return json.dumps({"summary": "Wanted an index; done after a correction.", "outcome": "done", "open_items": ["benchmark the index"]})
         return json.dumps({"summary": "Wanted release notes.", "outcome": "abandoned"})
@@ -300,7 +300,7 @@ def test_the_recap_lists_what_the_model_noted_in_the_period(transcript, isolated
     data = build.build(store, text="inline")
     text = recap.markdown(data, data["asks"].get("text"), days=36500)
     assert "## Noted by your local model" in text
-    assert "- **ALERT, Risky command**: git push --force" in text
+    assert "- **ALERT, Tests weakened**: git push --force" in text
     assert "- Left unfinished: benchmark the index" in text
     assert "1 finished, 1 abandoned" in text
     assert "No language model was used" not in text and "local model" in text.splitlines()[-1]
@@ -373,12 +373,12 @@ def test_a_model_is_kept_ready_between_uses_and_let_go_when_idle(monkeypatch):
 def test_removing_a_monitor_keeps_the_rest_of_the_file_and_a_long_summary_ends_at_a_word(transcript, isolated):
     store = _two_sessions(transcript)
     notes.write_default_monitors()
-    path = notes.monitors_path()
-    path.write_text(path.read_text() + '\n# mine, asked since March\n[[monitor]]\nname = "Mine"\nask = "Was a release mentioned?"\n')
+    notes.add_monitor("Mine", "Was a release mentioned?")
     assert notes.remove_monitor(store, "scope creep") is True
+    path = notes.monitors_path()
     text = path.read_text()
-    assert "Scope creep" not in text and "# mine, asked since March" in text and text.startswith("# Questions Driftogram asks")
-    assert [m.name for m in notes.load_monitors()] == ["Tests weakened", "Risky command", "Said done, was not", "Mine"]
+    assert "Scope creep" not in text and "Force push" in text and text.startswith("# Driftogram's guardrails")
+    assert [m.name for m in notes.load_monitors()] == ["Tests weakened", "Said done, was not", "Mine"]
     assert notes.remove_monitor(store, "no such monitor") is False and path.read_text() == text
 
     long = "The developer wanted the importer rewritten " + "and tested again " * 30

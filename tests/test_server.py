@@ -350,7 +350,7 @@ def test_a_model_monitors_and_a_reading_run_from_the_page(running, monkeypatch, 
     monkeypatch.setattr(ai, "models", lambda url, key="", timeout=3.0: ["small-model", "big-model"])
     assert call(base, "/api/ai/use", token, {"target": "ollama"})[0] == 400  # two models: say which
     state = json.loads(call(base, "/api/ai/use", token, {"target": "ollama", "model": "small-model"})[1])
-    assert state["chosen"] == "small-model" and len(state["monitors"]) == 4 and state["waiting"] > 0
+    assert state["chosen"] == "small-model" and len(state["monitors"]) == 3 and state["waiting"] > 0
     assert ai.load() == ai.Settings(url="http://127.0.0.1:11434/v1", model="small-model")
 
     state = json.loads(call(base, "/api/monitor", token, {"name": "New dependency", "ask": "Was a dependency added without being asked?", "level": "alert"})[1])
@@ -358,7 +358,7 @@ def test_a_model_monitors_and_a_reading_run_from_the_page(running, monkeypatch, 
     assert call(base, "/api/monitor", token, {"name": "new dependency", "ask": "again?"})[0] == 400
     assert call(base, "/api/monitor", token, {"name": "", "ask": ""})[0] == 400
     state = json.loads(call(base, "/api/monitor/delete", token, {"name": "New dependency"})[1])
-    assert len(state["monitors"]) == 4 and "Tests weakened" in notes.monitors_path().read_text()
+    assert len(state["monitors"]) == 3 and "Tests weakened" in notes.monitors_path().read_text()
 
     def reply(settings, system, user, max_tokens=0, timeout=0):
         return json.dumps({} if "Questions:" in user else {"summary": "Wanted something; got it.", "outcome": "done"})
@@ -510,3 +510,32 @@ def test_new_sessions_are_read_by_themselves_when_asked_and_plugged_in(history, 
     assert app.auto_read() is False and app.reading["running"] is False
     assert cli.main(["ai", "auto", "off"]) == 0 and ai.load().auto is False
     assert cli.main(["ai", "auto"]) == 2
+
+
+def test_guardrails_are_written_tried_and_switched_from_the_page(running):
+    from driftogram import guard
+
+    base, token = running
+    assert call(base, "/api/guard/save", None, {"name": "x", "match": ["x"]})[0] == 403
+    status, body = call(base, "/api/guard/try", token, {"match": "^make ", "applies": ["commands"]})
+    tried = json.loads(body)
+    assert status == 200 and tried["count"] > 0 and tried["looked"] >= tried["count"] and tried["examples"][0]["target"]
+    assert call(base, "/api/guard/try", token, {"match": "("})[0] == 400
+    state = json.loads(call(base, "/api/guard/save", token, {"name": "Tests run", "match": "^make ", "applies": ["commands"], "level": "note"})[1])
+    mine = next(r for r in state["rails"] if r["name"] == "Tests run")
+    assert mine["n"] == tried["count"] and mine["hits"][0]["how"] == "log" and len(state["rails"]) > 5  # the starters came with it
+    assert call(base, "/api/guard/save", token, {"name": "tests run", "match": "x"})[0] == 400  # the name is taken
+    state = json.loads(call(base, "/api/guard/save", token, {"was": "Tests run", "name": "Tests", "match": "^make", "level": "block"})[1])
+    assert [r["level"] for r in state["rails"] if r["name"] == "Tests"] == ["block"] and all(r["name"] != "Tests run" for r in state["rails"])
+    state = json.loads(call(base, "/api/guard/switch", token, {"name": "Tests", "on": False})[1])
+    assert next(r for r in state["rails"] if r["name"] == "Tests")["enabled"] is False
+    assert call(base, "/api/guard/switch", token, {"name": "nothing", "on": True})[0] == 400
+    state = json.loads(call(base, "/api/guard/live", token, {"on": True})[1])
+    assert state["live"] is True and "hook was added" in state["said"] and guard.live_is_on()
+    assert json.loads(call(base, "/api/guard/live", token, {"on": False})[1])["live"] is False
+    state = json.loads(call(base, "/api/guard/delete", token, {"name": "Tests"})[1])
+    assert all(r["name"] != "Tests" for r in state["rails"]) and call(base, "/api/guard/delete", token, {"name": "Tests"})[0] == 400
+    status, body = call(base, "/api/guard/draft", token, {"text": "never touch prod"})
+    assert status == 400 and "local AI model" in body
+    assert call(base, "/api/guard/nonsense", token, {})[0] == 404
+

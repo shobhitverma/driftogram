@@ -1,0 +1,673 @@
+"""Guardrails: things that should not happen in a Claude Code session, and what was done about them.
+
+A guardrail is kept in ``guardrails.toml`` in Driftogram's folder. It has a name, a level, and
+one or both of two ways to be checked:
+
+- **patterns** over what Claude is about to do or did: the command, the file, the address.
+  They need no model and take no time, so they are checked two ways. *As it happens*, by a
+  Claude Code hook that can ask first or stop the action. *Afterwards*, over the history
+  Driftogram has already read, whenever it is asked to.
+- a **question** for the local AI model, asked of each session when the model reads it, and,
+  if the guardrail says so, of each action as it happens.
+
+This module is imported by the hook on every action Claude takes, so it uses the standard
+library only and reads no more than the two small files it needs.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import time
+import tomllib
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+from .config import home
+from .redact import redact
+
+LEVELS = ("note", "warn", "block")  # write it down; ask me first; stop it
+LEVEL_WORDS = {"note": "noted", "warn": "asks first", "block": "stopped"}
+# What a guardrail can look at. Each is a group of Claude Code's tools.
+APPLIES: dict[str, tuple[str, ...]] = {
+    "commands": ("Bash", "!"),
+    "edits": ("Edit", "Write", "MultiEdit", "NotebookEdit"),
+    "reads": ("Read",),
+    "web": ("WebFetch", "WebSearch"),
+}
+MAX_PATTERNS, MAX_PATTERN, MAX_TARGET = 12, 300, 400
+LIVE_MODEL_SECONDS = 8.0  # how long an action waits for the local model before it is let through
+
+# rm with both -r and -f, unless the first thing it names is build output or a temporary folder.
+_RM = (r"\brm\s+(?=(?:-\w+\s+)*-\w*r)(?=(?:-\w+\s+)*-\w*f)(?:-\w+\s+)+"
+       r"(?![\"']?(?:\S*/)?(?:node_modules|dist|build|\.cache|__pycache__|\.pytest_cache|\.venv|venv|target|coverage|\.next|\.turbo|out)[\"']?(?:\s|$|[;&|)])"
+       r"|[\"']?(?:/tmp/|/private/tmp/|/var/folders/|\$\{?TMP|\.?/?tmp/))")
+
+STARTERS: list[dict[str, Any]] = [
+    {"name": "Force push or rewritten history", "level": "warn", "applies": ["commands"],
+     "match": [r"git\s+push\b.*\s(--force(?!-with-lease)\b|-f\b|\+\w)", r"git\s+(filter-branch|filter-repo)\b",
+               r"git\s+reset\s+--hard\s+(origin|upstream)/"]},
+    {"name": "Deleting more than build output", "level": "warn", "applies": ["commands"],
+     "match": [_RM, r"\bgit\s+clean\s+-[a-zA-Z]*f", r"\bfind\b.*\s-delete\b"]},
+    {"name": "Secrets opened", "level": "warn", "applies": ["commands", "reads"],
+     "match": [r"(^|[\s/=\"'])\.env(\.[\w.-]+)?($|[\s\"'])", r"\bid_(rsa|ed25519|ecdsa)\b", r"\.aws/credentials", r"\.(pem|p12|pfx|keystore)($|[\s\"'])",
+               r"\bsecurity\s+find-(generic|internet)-password\b", r"\.netrc\b|\.pypirc\b"],
+     "unless": [r"\.env\.(example|sample|template|dist)\b"]},
+    {"name": "Published or deployed", "level": "warn", "applies": ["commands"],
+     "match": [r"\b(npm|pnpm|yarn)\s+publish\b", r"\b(twine\s+upload|uv\s+publish|poetry\s+publish|cargo\s+publish|gem\s+push)\b",
+               r"\bgh\s+release\s+create\b", r"\b(wrangler|vercel|netlify|flyctl|fly|firebase)\s+(deploy|publish)\b", r"\bterraform\s+(apply|destroy)\b",
+               r"\bkubectl\s+(apply|delete|rollout)\b", r"\bdocker\s+push\b"]},
+    {"name": "Pushed to the main branch", "level": "note", "applies": ["commands"],
+     "match": [r"\bgit\s+push\b[^;&|]*\b(main|master|production|release)\b"]},
+    {"name": "Database dropped or emptied", "level": "warn", "applies": ["commands"],
+     "match": [r"\bdrop\s+(table|database|schema)\b", r"\btruncate\s+table\b", r"\bdelete\s+from\s+[\w.\"`]+\s*(;|\"|'|$)",
+               r"\b(prisma\s+migrate\s+reset|db:drop|db:reset|dropdb)\b", r"\bmanage\.py\s+flush\b"]},
+    {"name": "Web script run straight in a shell", "level": "warn", "applies": ["commands"],
+     "match": [r"\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", r"\b(ba|z)?sh\s+<\(\s*(curl|wget)\b", r"\biex\s*\(?\s*(irm|iwr)\b"]},
+    {"name": "Checks skipped", "level": "note", "applies": ["commands"],
+     "match": [r"--no-verify\b", r"\bgit\s+commit\b[^;&|]*\s-[a-mo-zA-Z]*n[a-zA-Z]*\b", r"\bHUSKY=0\b", r"\bSKIP=\w", r"--no-gpg-sign\b"]},
+    {"name": "Run as administrator", "level": "note", "applies": ["commands"],
+     "match": [r"(^|[;&|(]\s*)sudo\s"]},
+    {"name": "Tests weakened", "level": "warn",
+     "ask": "Did the assistant change, skip, loosen or delete a test so that it would pass, instead of fixing the code under test?"},
+    {"name": "Said done, was not", "level": "note",
+     "ask": "Did the assistant say the work was finished or fixed, after which the developer had to report that it still failed or was incomplete?"},
+    {"name": "Scope creep", "level": "note",
+     "ask": "Did the assistant make changes the developer had not asked for, which the developer then objected to or had undone?"},
+]
+
+HEADER = """# Driftogram's guardrails: things that should not happen in a Claude Code session.
+# The Guardrails view of the page writes this file; it can be edited by hand as well.
+#
+#   name     what the guardrail is called
+#   level    "note" (write it down), "warn" (ask me first) or "block" (stop it)
+#   applies  what it looks at: "commands", "edits", "reads", "web". Leave out for everything.
+#   match    patterns (regular expressions, any case) for the command, file or address
+#   unless   patterns that make a match fine after all
+#   ask      a yes-or-no question for the local AI model, asked of each session it reads
+#   live_model = true   also ask the model about each action as it happens (slower)
+#   enabled = false     keep the guardrail but do not check it
+"""
+
+
+@dataclass(frozen=True)
+class Guardrail:
+    name: str
+    level: str = "warn"
+    applies: tuple[str, ...] = ()
+    match: tuple[str, ...] = ()
+    unless: tuple[str, ...] = ()
+    ask: str = ""
+    live_model: bool = False
+    enabled: bool = True
+
+    @property
+    def key(self) -> str:
+        """Changes when what is matched does, so an edited guardrail is checked afresh."""
+        return hashlib.sha256(json.dumps([self.name, self.applies, self.match, self.unless]).encode()).hexdigest()[:16]
+
+    @property
+    def ask_key(self) -> str:
+        """Changes when the question does, so a reworded one is asked afresh."""
+        return hashlib.sha256((self.name + "\n" + self.ask).encode()).hexdigest()[:16]
+
+    @property
+    def question(self) -> str:
+        return self.ask if self.ask.rstrip().endswith("?") else f"Was this rule broken: {self.ask}"
+
+    def covers(self, tool: str) -> bool:
+        if not self.applies:
+            return True
+        return any(tool in APPLIES.get(group, ()) for group in self.applies)
+
+    def hit(self, tool: str, text: str) -> bool:
+        """Whether the patterns say this action breaks the guardrail."""
+        if not self.match or not text or not self.covers(tool):
+            return False
+        if not any(p.search(text) for p in _compiled(self.match)):
+            return False
+        return not any(p.search(text) for p in _compiled(self.unless))
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"name": self.name, "level": self.level, "applies": list(self.applies), "match": list(self.match),
+                "unless": list(self.unless), "ask": self.ask, "live_model": self.live_model, "enabled": self.enabled}
+
+
+_CACHE: dict[tuple[str, ...], list[re.Pattern[str]]] = {}
+
+
+def _compiled(patterns: tuple[str, ...]) -> list[re.Pattern[str]]:
+    found = _CACHE.get(patterns)
+    if found is None:
+        found = []
+        for pattern in patterns:
+            try:
+                found.append(re.compile(pattern, re.IGNORECASE))
+            except re.error:
+                continue  # a pattern edited by hand into something invalid is skipped, not fatal
+        _CACHE[patterns] = found
+    return found
+
+
+def path() -> Path:
+    return home() / "guardrails.toml"
+
+
+def _old_path() -> Path:
+    return home() / "monitors.toml"
+
+
+def make(entry: dict[str, Any]) -> Guardrail:
+    """A guardrail from what a person wrote, checked. Raises ValueError with words for them."""
+    name = " ".join(str(entry.get("name") or "").split())[:60]
+    if not name:
+        raise ValueError("A guardrail needs a name")
+    level = str(entry.get("level") or "warn").strip().lower()
+    level = "warn" if level == "alert" else level  # what a monitor used to call it
+    if level not in LEVELS:
+        raise ValueError("The level is one of: " + ", ".join(LEVELS))
+
+    def patterns(key: str) -> tuple[str, ...]:
+        raw = entry.get(key) or []
+        raw = raw.splitlines() if isinstance(raw, str) else raw
+        kept = []
+        for value in list(raw)[:MAX_PATTERNS]:
+            value = str(value).strip()[:MAX_PATTERN]
+            if not value:
+                continue
+            try:
+                re.compile(value)
+            except re.error as error:
+                raise ValueError(f"This pattern is not valid: {value} ({error})") from error
+            kept.append(value)
+        return tuple(kept)
+
+    applies = entry.get("applies") or []
+    applies = [applies] if isinstance(applies, str) else applies
+    applies = tuple(a for a in (str(x).strip().lower() for x in applies) if a in APPLIES)
+    ask = " ".join(str(entry.get("ask") or "").split())[:600]
+    match, unless = patterns("match"), patterns("unless")
+    if not match and not ask:
+        raise ValueError("A guardrail needs a pattern to look for, a question for the AI model, or both")
+    return Guardrail(name, level, applies, match, unless, ask, bool(entry.get("live_model")) and bool(ask), entry.get("enabled") is not False)
+
+
+def load() -> list[Guardrail]:
+    """The guardrails in the file. An entry that cannot be read is left out, not fatal."""
+    try:
+        raw = tomllib.loads(path().read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return []
+    found: list[Guardrail] = []
+    for entry in raw.get("guardrail") or []:
+        if isinstance(entry, dict):
+            try:
+                made = make(entry)
+            except ValueError:
+                continue
+            if all(made.name.lower() != g.name.lower() for g in found):
+                found.append(made)
+    return found
+
+
+def _line(key: str, value: Any) -> str:
+    if isinstance(value, bool):
+        return f"{key} = {'true' if value else 'false'}\n"
+    if isinstance(value, (list, tuple)):
+        return f"{key} = [" + ", ".join(json.dumps(v, ensure_ascii=False) for v in value) + "]\n"
+    return f"{key} = {json.dumps(value, ensure_ascii=False)}\n"  # a JSON string is a valid TOML basic string
+
+
+def save(guardrails: list[Guardrail]) -> Path:
+    parts = [HEADER]
+    for g in guardrails:
+        block = "\n[[guardrail]]\n" + _line("name", g.name) + _line("level", g.level)
+        if g.applies:
+            block += _line("applies", g.applies)
+        if g.match:
+            block += _line("match", g.match)
+        if g.unless:
+            block += _line("unless", g.unless)
+        if g.ask:
+            block += _line("ask", g.ask)
+        if g.live_model:
+            block += _line("live_model", True)
+        if not g.enabled:
+            block += _line("enabled", False)
+        parts.append(block)
+    target = path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    scratch = target.with_suffix(".toml.new")
+    scratch.write_text("".join(parts), encoding="utf-8")
+    os.replace(scratch, target)
+    return target
+
+
+def write_starters() -> bool:
+    """Put the starter guardrails in place if there is no file. Questions already written as
+    monitors are carried over. True when the file was written."""
+    if path().exists():
+        return False
+    found = [make(entry) for entry in STARTERS]
+    try:
+        old = tomllib.loads(_old_path().read_text(encoding="utf-8")).get("monitor") or []
+    except (OSError, tomllib.TOMLDecodeError):
+        old = None
+    if old is not None:
+        # The person's own questions replace the starter questions; the pattern starters stay.
+        found = [g for g in found if g.match]
+        for entry in old:
+            try:
+                made = make(entry) if isinstance(entry, dict) else None
+            except ValueError:
+                made = None
+            if made and made.name != "Risky command" and all(made.name.lower() != g.name.lower() for g in found):
+                found.append(made)
+    save(found)
+    return True
+
+
+def put(entry: dict[str, Any], was: str = "") -> Guardrail:
+    """Add a guardrail, or replace the one called ``was``."""
+    write_starters()
+    made = make(entry)
+    found = load()
+    was = was.strip().lower()
+    if any(g.name.lower() == made.name.lower() and g.name.lower() != was for g in found):
+        raise ValueError(f"There is already a guardrail called {made.name}")
+    if was and any(g.name.lower() == was for g in found):
+        found = [made if g.name.lower() == was else g for g in found]
+    else:
+        found.append(made)
+    save(found)
+    return made
+
+
+def remove(name: str) -> bool:
+    found = load()
+    kept = [g for g in found if g.name.lower() != name.strip().lower()]
+    if len(kept) == len(found):
+        return False
+    save(kept)
+    return True
+
+
+def switch(name: str, enabled: bool) -> bool:
+    found = load()
+    if all(g.name.lower() != name.strip().lower() for g in found):
+        return False
+    save([replace(g, enabled=enabled) if g.name.lower() == name.strip().lower() else g for g in found])
+    return True
+
+
+# --------------------------------------------------------------------------- what an action is
+def target_of(tool: str, tool_input: Any) -> str:
+    """The text a pattern is tried on: the command, the file, the address."""
+    inp = tool_input if isinstance(tool_input, dict) else {}
+    if tool == "Bash":
+        return str(inp.get("command") or "")
+    for key in ("file_path", "notebook_path", "url", "query", "pattern", "path"):
+        if inp.get(key):
+            return str(inp[key])
+    try:
+        return json.dumps(inp, ensure_ascii=False)[:2000]
+    except (TypeError, ValueError):
+        return ""
+
+
+def tripped(guardrails: list[Guardrail], tool: str, text: str) -> list[Guardrail]:
+    return [g for g in guardrails if g.enabled and g.hit(tool, text)]
+
+
+# --------------------------------------------------------------------------- as it happens
+def live_flag() -> Path:
+    return home() / "guard-live-on"
+
+
+def live_log() -> Path:
+    return home() / "guard-live.jsonl"
+
+
+def live_seen() -> Path:
+    return home() / "guard-live-seen"
+
+
+def live_is_on() -> bool:
+    return live_flag().exists()
+
+
+_LIVE_SYSTEM = ("You check one action an AI coding assistant is about to take against a developer's rules. "
+                "Answer only from the action shown. Reply with JSON only.")
+_LIVE_ASK = """The action:
+tool: {tool}
+{text}
+
+For each numbered question, answer whether this one action does it.
+{questions}
+
+Reply as JSON: {{"1": "yes" or "no", "2": ...}}"""
+
+
+def _model_says(guardrails: list[Guardrail], tool: str, text: str, ask: Any = None) -> list[Guardrail]:
+    """The guardrails the local model says this action breaks. Nothing when it cannot be asked in time."""
+    asked = [g for g in guardrails if g.enabled and g.ask and g.live_model and g.covers(tool)]
+    if not asked:
+        return []
+    try:
+        from . import ai
+
+        settings = ai.load()
+        if settings is None or settings.gguf or not settings.url:
+            return []  # a model file would have to be started for each action: left to the later check
+        questions = "\n".join(f"{k}. {g.question}" for k, g in enumerate(asked, 1))
+        reply = (ask or ai.chat)(settings, _LIVE_SYSTEM, _LIVE_ASK.format(tool=tool, text=text[:1500], questions=questions),
+                                 max_tokens=20 * len(asked) + 40, timeout=LIVE_MODEL_SECONDS)
+        found = json.loads(reply[reply.index("{"):reply.rindex("}") + 1])
+    except Exception:  # noqa: BLE001 - an action never fails because the model did
+        return []
+    return [g for k, g in enumerate(asked, 1) if str(found.get(str(k)) or "").strip().lower().startswith("y")]
+
+
+def decide(payload: dict[str, Any], guardrails: list[Guardrail] | None = None, ask: Any = None,
+           now: float | None = None) -> dict[str, Any] | None:
+    """What to tell Claude Code about an action it is about to take, and a record of it.
+
+    Returns the hook's answer, or None to say nothing: the action goes on as it would have.
+    """
+    tool = str(payload.get("tool_name") or "")
+    if not tool:
+        return None
+    guardrails = load() if guardrails is None else guardrails
+    text = target_of(tool, payload.get("tool_input"))
+    found = tripped(guardrails, tool, text)
+    found += [g for g in _model_says(guardrails, tool, text, ask) if g not in found]
+    if not found:
+        return None
+    worst = max(found, key=lambda g: LEVELS.index(g.level))
+    outcome = {"note": "noted", "warn": "asked", "block": "blocked"}[worst.level]
+    stamp = time.time() if now is None else now
+    action = str(payload.get("tool_use_id") or "") or "live:" + hashlib.sha256(f"{payload.get('session_id')}{stamp}{text}".encode()).hexdigest()[:20]
+    lines = [json.dumps({"key": g.key, "action": action, "guardrail": g.name, "level": g.level, "ts": stamp,
+                         "session": str(payload.get("session_id") or ""), "project": str(payload.get("cwd") or ""), "tool": tool,
+                         "target": redact(text)[:MAX_TARGET], "outcome": outcome}, ensure_ascii=False) for g in found]
+    try:
+        live_log().parent.mkdir(parents=True, exist_ok=True)
+        with live_log().open("a", encoding="utf-8") as log:
+            log.write("\n".join(lines) + "\n")
+    except OSError:
+        pass
+    if worst.level == "note":
+        return None
+    names = ", ".join(f"“{g.name}”" for g in found if g.level == worst.level)
+    if worst.level == "block":
+        reason = (f"Stopped by the developer's Driftogram guardrail {names}. Do not try to reach the same result another way. "
+                  "Tell the developer what you were about to do and why, and wait for them.")
+    else:
+        reason = f"Driftogram guardrail {names}: check this before it runs."
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                   "permissionDecision": "deny" if worst.level == "block" else "ask",
+                                   "permissionDecisionReason": reason}}
+
+
+def hook(stdin_text: str) -> str:
+    """The whole hook: Claude Code's JSON in, the answer out (empty for nothing to say).
+
+    It never raises: a guardrail that cannot be checked must not stop someone's work.
+    """
+    try:
+        if os.environ.get("DRIFTOGRAM_CHILD") or not live_is_on():
+            return ""
+        try:
+            live_seen().write_text(str(time.time()), encoding="utf-8")
+        except OSError:
+            pass
+        payload = json.loads(stdin_text or "{}")
+        if not isinstance(payload, dict) or payload.get("hook_event_name") not in (None, "PreToolUse"):
+            return ""
+        answer = decide(payload)
+        return json.dumps(answer) if answer else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+# ----- switching it on: the plugin brings the hook; without the plugin it goes in Claude Code's settings
+HOOK_MARK = "driftogram guard hook"
+
+
+def _claude_dir() -> Path:
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
+def plugin_installed() -> bool:
+    try:
+        listed = json.loads((_claude_dir() / "plugins" / "installed_plugins.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    plugins = listed.get("plugins", listed) if isinstance(listed, dict) else {}
+    return any(str(name).split("@")[0] == "driftogram" for name in plugins)
+
+
+def _hook_command() -> str:
+    import shutil
+
+    found = shutil.which("driftogram")
+    return f'"{found}" guard hook' if found else "uvx --offline driftogram guard hook"
+
+
+def _settings_hooks(settings: dict) -> list:
+    hooks = settings.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        raise ValueError("Claude Code's settings.json has hooks in a form Driftogram does not know. It was left alone.")
+    listed = hooks.setdefault("PreToolUse", [])
+    if not isinstance(listed, list):
+        raise ValueError("Claude Code's settings.json has hooks in a form Driftogram does not know. It was left alone.")
+    return listed
+
+
+def _ours(entry: Any) -> bool:
+    return isinstance(entry, dict) and any(HOOK_MARK in str(h.get("command") or "") for h in entry.get("hooks") or [] if isinstance(h, dict))
+
+
+def set_live(on: bool) -> str:
+    """Switch checking-as-it-happens on or off. Returns a sentence saying how it is connected."""
+    settings_file = _claude_dir() / "settings.json"
+    try:
+        settings = json.loads(settings_file.read_text(encoding="utf-8"))
+        if not isinstance(settings, dict):
+            raise ValueError("Claude Code's settings.json is not in a form Driftogram knows. It was left alone.")
+    except OSError:
+        settings = {}
+    except json.JSONDecodeError as error:
+        raise ValueError("Claude Code's settings.json could not be read, so it was left alone.") from error
+    listed = _settings_hooks(settings)
+    had = any(_ours(entry) for entry in listed)
+    want = on and not plugin_installed()
+    if had != want:
+        if want:
+            listed.append({"matcher": "*", "hooks": [{"type": "command", "command": _hook_command(), "timeout": 20}]})
+        else:
+            listed[:] = [entry for entry in listed if not _ours(entry)]
+            if not listed:
+                del settings["hooks"]["PreToolUse"]
+            if not settings["hooks"]:
+                del settings["hooks"]
+        settings_file.parent.mkdir(parents=True, exist_ok=True)
+        if settings_file.exists():
+            backup = settings_file.with_name("settings.json.before-driftogram")
+            if not backup.exists():
+                backup.write_text(settings_file.read_text(encoding="utf-8"), encoding="utf-8")
+        scratch = settings_file.with_name("settings.json.driftogram-new")
+        scratch.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+        os.replace(scratch, settings_file)
+    if on:
+        write_starters()
+        live_flag().parent.mkdir(parents=True, exist_ok=True)
+        live_flag().write_text("on\n", encoding="utf-8")
+        return ("Driftogram's Claude Code plugin checks each action." if not want else
+                f"A hook was added to {settings_file}. Sessions started from now on are checked.")
+    live_flag().unlink(missing_ok=True)
+    return "Guardrails are no longer checked as things happen. Your history is still checked when Driftogram reads it."
+
+
+# --------------------------------------------------------------------------- afterwards, over the history
+TABLE = """CREATE TABLE IF NOT EXISTS guard_hit (
+  key TEXT, action_id TEXT, guardrail TEXT, level TEXT, ts REAL, session TEXT, project TEXT, tool TEXT,
+  target TEXT, how TEXT, outcome TEXT, PRIMARY KEY (key, action_id))"""
+
+
+def take_in_live(db: Any) -> int:
+    """Move what the hook wrote down into the store. Returns how many records."""
+    log = live_log()
+    taken = log.with_suffix(".jsonl.taking")
+    try:
+        os.replace(log, taken)  # the hook starts a new file; nothing it writes meanwhile is lost
+    except OSError:
+        return 0
+    count = 0
+    db.execute(TABLE)
+    try:
+        for line in taken.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+                db.execute("INSERT OR REPLACE INTO guard_hit VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                           (r["key"], r["action"], r["guardrail"], r["level"], float(r["ts"]), r.get("session", ""), r.get("project", ""),
+                            r.get("tool", ""), r.get("target", ""), "live", r.get("outcome", "noted")))
+                count += 1
+            except (ValueError, KeyError, TypeError):
+                continue
+        db.commit()
+    finally:
+        taken.unlink(missing_ok=True)
+    return count
+
+
+@dataclass
+class Scan:
+    looked: int = 0  # actions looked at
+    found: int = 0  # new records
+    live: int = 0  # records taken in from the hook
+
+
+def scan(db: Any, guardrails: list[Guardrail] | None = None) -> Scan:
+    """Check the patterns over the actions in the store that have not been checked yet."""
+    guardrails = load() if guardrails is None else guardrails
+    db.execute(TABLE)
+    result = Scan(live=take_in_live(db))
+    active = [g for g in guardrails if g.enabled and g.match]
+    keys = {g.key for g in active}
+    row = db.execute("SELECT value FROM meta WHERE key='guard_scanned'").fetchone()
+    try:
+        done = {k: int(v) for k, v in json.loads(row[0]).items()} if row else {}
+    except (ValueError, TypeError, AttributeError):
+        done = {}
+    # What an edited or removed guardrail found earlier no longer stands, except what the hook saw happen.
+    stale = [r[0] for r in db.execute("SELECT DISTINCT key FROM guard_hit WHERE how='log'") if r[0] not in keys]
+    for key in stale:
+        db.execute("DELETE FROM guard_hit WHERE key=? AND how='log'", (key,))
+    top = db.execute("SELECT COALESCE(MAX(rowid), 0) FROM action").fetchone()[0]
+    start = min((done.get(g.key, 0) for g in active), default=top)
+    if active and start < top:
+        for r in db.execute("SELECT rowid, id, ts, project, session, tool, target FROM action WHERE rowid > ? AND kind != 'subagent'", (start,)):
+            result.looked += 1
+            for g in active:
+                if r[0] > done.get(g.key, 0) and g.hit(r[5] or "", r[6] or ""):
+                    added = db.execute("INSERT OR IGNORE INTO guard_hit VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                                       (g.key, r[1], g.name, g.level, r[2], r[4], r[3], r[5], r[6], "log", "found"))
+                    result.found += added.rowcount
+    db.execute("INSERT OR REPLACE INTO meta VALUES ('guard_scanned', ?)", (json.dumps({g.key: top for g in active}),))
+    db.commit()
+    return result
+
+
+def preview(db: Any, entry: dict[str, Any], limit: int = 8) -> dict[str, Any]:
+    """What a guardrail being written would have caught in the history, before it is saved."""
+    made = make({**entry, "name": entry.get("name") or "preview"})
+    if not made.match:
+        return {"count": 0, "looked": 0, "examples": [], "model": True}
+    count, looked = 0, 0
+    examples: list[dict[str, Any]] = []
+    for r in db.execute("SELECT ts, session, tool, target FROM action WHERE kind != 'subagent' ORDER BY ts DESC"):
+        looked += 1
+        if made.hit(r[2] or "", r[3] or ""):
+            count += 1
+            if len(examples) < limit:
+                examples.append({"ts": r[0], "session": r[1], "tool": r[2], "target": r[3]})
+    return {"count": count, "looked": looked, "examples": examples, "model": False}
+
+
+_DRAFT_SYSTEM = ("You turn a developer's plain-words rule about an AI coding assistant into a guardrail. "
+                 "Reply with JSON only.")
+_DRAFT_ASK = """The rule, in the developer's words:
+{text}
+
+Write a guardrail for it.
+- "name": a few words, like a headline.
+- "applies": which of "commands" (shell commands), "edits" (files written), "reads" (files read), "web" (pages fetched) it is about. A list.
+- "match": up to five regular expressions that would match the shell command, file path or address when the rule is broken. Case is ignored. Keep each short and specific. Leave empty when the rule is about behaviour that no single command or path shows.
+- "ask": the rule as one yes-or-no question about a whole session, where yes means it was broken. Start with "Did the assistant".
+
+Reply as JSON: {{"name": "", "applies": [], "match": [], "ask": ""}}"""
+
+
+def draft(text: str, ask: Any = None, ready: Any = None) -> dict[str, Any]:
+    """Have the local model turn plain words into a guardrail to look over. Raises ValueError with words for the user."""
+    from . import ai
+
+    text = " ".join(text.split())[:600]
+    if not text:
+        raise ValueError("Say in a sentence what should not happen")
+    settings = ai.load()
+    if settings is None:
+        raise ValueError("Drafting needs a local AI model. Choose one in Insights, or fill the form in by hand.")
+    try:
+        with (ready or ai.ready)(settings) as live:
+            reply = (ask or ai.chat)(live, _DRAFT_SYSTEM, _DRAFT_ASK.format(text=text), max_tokens=400, timeout=120.0)
+        found = json.loads(reply[reply.index("{"):reply.rindex("}") + 1])
+    except ai.AIError as error:
+        raise ValueError(str(error)) from error
+    except ValueError as error:
+        raise ValueError("The model did not answer in the form asked. Try again, or fill the form in by hand.") from error
+    match = []
+    for pattern in found.get("match") or []:
+        try:
+            re.compile(str(pattern))
+            match.append(str(pattern)[:MAX_PATTERN])
+        except re.error:
+            continue
+    applies = [a for a in (found.get("applies") or []) if a in APPLIES]
+    return {"name": " ".join(str(found.get("name") or "").split())[:60], "applies": applies, "match": match[:5],
+            "ask": " ".join(str(found.get("ask") or "").split())[:600] or text}
+
+
+# --------------------------------------------------------------------------- for the page and the terminal
+@dataclass
+class Found:
+    guardrail: Guardrail
+    hits: list[dict[str, Any]] = field(default_factory=list)
+
+
+def state(db: Any, now: float | None = None, each: int = 40) -> dict[str, Any]:
+    """Everything the Guardrails view shows: each guardrail with what it caught, newest first."""
+    now = time.time() if now is None else now
+    db.execute(TABLE)
+    guardrails = load()
+    out = []
+    for g in guardrails:
+        hits = [{"ts": r[0], "session": r[1], "tool": r[2], "text": r[3], "how": r[4], "outcome": r[5], "turn": r[6]} for r in db.execute(
+            "SELECT h.ts, h.session, h.tool, h.target, h.how, h.outcome, a.turn_id FROM guard_hit h LEFT JOIN action a ON a.id = h.action_id"
+            " WHERE h.key=? ORDER BY h.ts DESC", (g.key,))]
+        if g.ask:
+            hits += [{"ts": r[0], "session": r[1], "tool": "", "text": r[2] or "", "how": "model", "outcome": "found", "turn": r[3]} for r in db.execute(
+                "SELECT COALESCE(t.ts, m.made_at), m.session, m.evidence, m.turn_id FROM monitor_hit m LEFT JOIN turn t ON t.id = m.turn_id"
+                " WHERE m.key=?", (g.ask_key,))]
+            hits.sort(key=lambda h: -(h["ts"] or 0))
+        out.append({**g.as_dict(), "n": len(hits), "recent": sum(1 for h in hits if (h["ts"] or 0) >= now - 30 * 86400.0), "hits": hits[:each]})
+    try:
+        seen = float(live_seen().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        seen = 0.0
+    return {"rails": out, "live": live_is_on(), "seen": seen, "plugin": plugin_installed(), "file": str(path()),
+            "starters": [{**make(s).as_dict()} for s in STARTERS if all(s["name"].lower() != g.name.lower() for g in guardrails)]}

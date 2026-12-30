@@ -13,6 +13,19 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh",
+            "args": [],
+            "timeout": 20
+          }
+        ]
+      }
     ]
   }
 }

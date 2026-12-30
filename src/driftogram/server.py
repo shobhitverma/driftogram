@@ -452,6 +452,40 @@ class App:
             notes.add_monitor(str(body.get("name") or ""), str(body.get("ask") or ""), str(body.get("level") or "note"))
         return self.ai_state()
 
+    def guard(self, body: dict, action: str) -> dict:
+        """The Guardrails view: save, remove, switch, try or draft a guardrail, or switch real-time checking."""
+        from . import guard
+
+        name = str(body.get("name") or "")
+        if action == "draft":
+            return guard.draft(str(body.get("text") or ""), ready=self._model().use)  # the page's one model, kept warm
+        store = self.open_store()
+        try:
+            if action == "try":
+                return guard.preview(store.db, body)
+            if action == "live":
+                said = guard.set_live(bool(body.get("on")))
+            elif action == "save":
+                guard.put(body, was=str(body.get("was") or ""))
+                said = ""
+            elif action == "switch":
+                if not guard.switch(name, bool(body.get("on"))):
+                    raise ValueError(f"There is no guardrail called {name}")
+                said = ""
+            else:
+                if not guard.remove(name):
+                    raise ValueError(f"There is no guardrail called {name}")
+                store.db.execute("DELETE FROM monitor_hit WHERE monitor=? COLLATE NOCASE", (name.strip(),))
+                store.db.execute(guard.TABLE)
+                store.db.execute("DELETE FROM guard_hit WHERE guardrail=? COLLATE NOCASE", (name.strip(),))
+                said = ""
+            guard.scan(store.db)
+            state = guard.state(store.db)
+        finally:
+            store.close()
+        self.invalidate()
+        return {**state, "said": said}
+
     def auto_read(self) -> bool:
         """Start a read by itself when that was asked for, sessions wait and the computer is plugged in.
 
@@ -704,6 +738,8 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.monitor(body))
                 if path == "/api/monitor/delete":
                     return self._json(app.monitor(body, remove=True))
+                if path.startswith("/api/guard/") and path.rsplit("/", 1)[1] in ("save", "delete", "switch", "try", "draft", "live"):
+                    return self._json(app.guard(body, path.rsplit("/", 1)[1]))
                 if path == "/api/analyse":
                     return self._json(app.read_sessions(body))
                 self._send(404, b"Not found", "text/plain")

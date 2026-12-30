@@ -404,9 +404,24 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
     # What is typed again and again, found by counting. It holds prompt text, so it goes with the text.
     data["habits"] = habits.find([r["prompt"] or "" for r in rows], sessions, [float(v) for v in cost], with_text=mode != "none")
     data["work"] = work.summary(rows, arows, a_cause.tolist())
+    # What the guardrails caught. It holds commands and paths, so it goes with the text, and it
+    # is about the whole history, so not with a project or session filter.
+    data["guard"] = _guard_state(store, now) if mode != "none" and not only_sessions and not project else None
     # A ready-made recap of the last week, for the page's "Copy recap" button.
     data["recap"] = recap.markdown(data, [r["prompt"] for r in rows]) if mode != "none" else ""
     return data
+
+
+def _guard_state(store: Store, now: float) -> dict[str, Any] | None:
+    import sqlite3
+
+    from . import guard
+
+    try:
+        guard.scan(store.db)
+        return guard.state(store.db, now=now)
+    except sqlite3.Error:
+        return None  # the store is busy or read-only: the page still opens
 
 
 def _action_line(row) -> str:
