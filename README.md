@@ -1,8 +1,32 @@
+<p align="center">
+  <a href="https://driftogram.com"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/banner.png" alt="Driftogram: see what you use Claude Code for" width="820"></a>
+</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/driftogram/"><img src="https://img.shields.io/pypi/v/driftogram?color=1b2468&label=PyPI" alt="Driftogram on PyPI"></a>
+  <a href="https://github.com/shobhitverma/driftogram/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-1b2468" alt="Apache-2.0 licence"></a>
+  <a href="https://driftogram.com/docs/"><img src="https://img.shields.io/badge/docs-driftogram.com-1b2468" alt="Documentation"></a>
+</p>
+
 # Driftogram
 
-[On PyPI](https://pypi.org/project/driftogram/) · [Website](https://driftogram.com) · [Documentation](https://driftogram.com/docs/) · [Apache-2.0](https://github.com/shobhitverma/driftogram/blob/main/LICENSE)
+**How many times did you just say yes to Claude Code? Which prompts do you keep typing? Where
+did the cost go?** The answers are already on your computer. One command reads them.
 
-**See what you have been using Claude Code for, and what changed this week.**
+```
+uvx driftogram
+```
+
+It reads the session history Claude Code keeps, and opens a page on what is worth acting on.
+Nothing leaves your machine, there is no account, and it is free and open source.
+
+<p align="center">
+  <a href="https://driftogram.com/#video"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/preview.gif" alt="A short preview of Driftogram: 78 times you only said yes, 42 plans sent back, 24 sessions took half the cost, then the page itself" width="760"></a>
+  <br>
+  <a href="https://driftogram.com/#video"><b>Watch the 50-second video</b></a> · <a href="https://driftogram.com">Website</a> · <a href="https://driftogram.com/docs/">Documentation</a>
+</p>
+
+## What it shows you
 
 Driftogram reads the Claude Code session history that is already on your computer and opens
 one interactive page:
