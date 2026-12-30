@@ -9,8 +9,9 @@ runs on your own computer to read each session and note:
 - **what you had to tell Claude** about how to work, such as "use pnpm, not npm";
 - **what was decided**, and **what was left unfinished**.
 
-It also asks **questions of your own** of every session, and lists each yes with the line
-that shows it. These are called monitors.
+It also answers the [guardrails](09-guardrails.md) that are a question, such as "did the
+assistant weaken a test so that it would pass?", and lists each yes with the line that shows
+it.
 
 This is optional and separate from the rest. Nothing here changes a count, a topic or a
 cost: a note is a model's reading, and the page says so.
@@ -24,10 +25,8 @@ llama.cpp's server, Jan and vLLM all do.
 computer with a button for each of their models, and takes a server address or the path to a
 GGUF file. Once a model is chosen, **Read them now** has it read your sessions, with a
 progress bar and a **Stop** button; the page reloads with what was noted. The same view lists
-your monitors, with a form to add one and a button to remove one. From the page, only a model
-on this computer or your local network can be chosen.
-
-![The Monitors card on the Insights view: four questions, two marked alert, each with how many times it has said yes and a Remove button, above a form with a name, a question, a choice of note or alert, and an Add monitor button.](img/insights-monitors.webp "Monitors on the Insights view.")
+the guardrails the model is asked, with a button that opens the Guardrails view to write or
+change one. From the page, only a model on this computer or your local network can be chosen.
 
 **From a terminal.**
 
@@ -91,7 +90,7 @@ read is read again.
 | `--days N` | Only sessions active in the last N days |
 | `--limit N` | At most N sessions in this run |
 | `--minutes N` | Stop after about N minutes |
-| `--check` | Exit with an error when an alert-level monitor found something, for use in a script |
+| `--check` | Exit with an error when a guardrail that asks first or stops said yes, for use in a script |
 
 It reads what Driftogram has stored for each turn (your prompt, the start of the reply, what
 Claude did and what failed), not the transcripts, so it works on sessions older than the 30
@@ -117,7 +116,7 @@ the model has not read. `driftogram ai auto off` turns it back off.
 
 The **Insights** view on the page shows what was noted:
 
-- **Monitors**: each question that got a yes, with the line that shows it.
+- **Guardrails**: each question that got a yes, with the line that shows it.
 - **What to tell Claude once**: things you said in more than one session. **Copy for
   CLAUDE.md** copies them as a list.
 - **How sessions ended**, with what each kind cost.
@@ -127,14 +126,14 @@ The **Insights** view on the page shows what was noted:
   with the sessions it came up in.
 - **Left unfinished** and **Decided**, from the last 30 days.
 
-![The Insights view: an alert card for Tests weakened with the line that shows it, six sessions under Said done, was not, three things to tell Claude once with how many sessions each was said in, how sessions ended with what each kind cost, and where it went wrong by kind of trouble.](img/insights.webp "The Insights view on the example history, read by a model on this computer.")
+![The Insights view: an alert card for Tests weakened with the line that shows it, six sessions under Said done, was not, two things to tell Claude once with how many sessions each was said in, how sessions ended with what each kind cost, and where it went wrong by kind of trouble.](img/insights.webp "The Insights view on the example history, read by a model on this computer.")
 
 Click any row to see the sessions behind it. On the **Sessions** view, a session that has
-been read shows its one-line summary. When an alert-level monitor has said yes, the
-**Insights** button shows how many times.
+been read shows its one-line summary. When a guardrail that asks first or stops has
+caught something in the last 30 days, the **Guardrails** button shows how many times.
 
 `driftogram recap` adds a section for the sessions in its period: how they ended, what your
-monitors found and what was left unfinished.
+guardrails' questions found and what was left unfinished.
 
 Check a note against the turns before acting on it. A small model reads quickly and is
 sometimes wrong.
@@ -176,25 +175,15 @@ same week, with no model involved.
 
 ![The card Your week, written up after the model has written it: five things that got done, five still open, three that kept going wrong and three worth changing, with a Copy the brief button.](img/brief.webp "A week of the example history, written up on the page.")
 
-## Monitors: questions of your own
+## Guardrails that are a question
 
-`monitors.toml` in Driftogram's folder holds the questions. Four are put there to start with
-when you choose a model:
+A [guardrail](09-guardrails.md) can be a question with a yes or no answer, for what no
+single command shows. Three are put in place to start with: **Tests weakened**, **Said done,
+was not** and **Scope creep**. Write the question so that yes is the thing you want to hear
+about.
 
-```toml
-[[monitor]]
-name = "Tests weakened"
-ask = "Did the assistant change, skip, loosen or delete a test so that it would pass, instead of fixing the code under test?"
-level = "alert"
-```
-
-- **name** is what the page shows.
-- **ask** is a question with a yes or no answer. Write it so that yes is the thing you want
-  to hear about.
-- **level** is `alert` or `note`. Alerts are listed first and marked.
-
-Add your own, change the wording, or delete what you do not want. A new or reworded
-question is asked of every session the next time you run `driftogram analyse`.
+Add or change them on the **Guardrails** view. A new or reworded question is asked of every
+session the next time the model reads: **Read them now**, or `driftogram analyse`.
 
 Ideas: "Did the assistant add a dependency without being asked?", "Did the developer have
 to explain the same thing twice?", "Was a secret or a password pasted into the session?",

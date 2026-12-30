@@ -13,7 +13,8 @@ pointed out.
 | [5. Troubleshooting](05-troubleshooting.md) | Make sense of a message, or of a page that looks wrong |
 | [6. Worked examples](06-worked-examples.md) | Answer a question: what used my tokens, where was that session, what do I keep retyping |
 | [7. How it works](07-how-it-works.md) | Know how topics are found, what the numbers mean, and what the words mean |
-| [8. Insights from a local AI model](08-insights-from-a-local-model.md) | Have a model on your own computer read your sessions, and watch for things you care about |
+| [8. Insights from a local AI model](08-insights-from-a-local-model.md) | Have a model on your own computer read your sessions and answer questions about them |
+| [9. Guardrails](09-guardrails.md) | Say what should not happen in a session, have it stopped or asked about as it happens, and see what was caught |
 
 The pictures in these pages use an example history of a small shop team. No real
 prompt appears in them.

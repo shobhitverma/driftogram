@@ -257,14 +257,15 @@ def write_starters() -> bool:
     except (OSError, tomllib.TOMLDecodeError):
         old = None
     if old is not None:
-        # The person's own questions replace the starter questions; the pattern starters stay.
+        # The person's own questions replace the starter questions, exactly as they were: a changed
+        # set of questions would have the model read every session again. The pattern starters stay.
         found = [g for g in found if g.match]
         for entry in old:
             try:
                 made = make(entry) if isinstance(entry, dict) else None
             except ValueError:
                 made = None
-            if made and made.name != "Risky command" and all(made.name.lower() != g.name.lower() for g in found):
+            if made and all(made.name.lower() != g.name.lower() for g in found):
                 found.append(made)
     save(found)
     return True

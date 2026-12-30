@@ -39,8 +39,9 @@ def test_starters_are_written_once_and_a_monitors_file_is_carried_over(isolated)
     assert guard.write_starters() is True and guard.write_starters() is False
     found = _by_name()
     assert "Force push or rewritten history" in found and found["Mine"].level == "warn" and found["Mine"].ask == "Was a release mentioned?"
-    assert "Risky command" not in found and "Tests weakened" not in found  # their questions replace the starter questions
-    assert [m.name for m in notes.load_monitors()] == ["Mine"] and notes.load_monitors()[0].level == "alert"
+    assert "Risky command" in found and "Tests weakened" not in found  # their questions replace the starter questions, all of them
+    assert [(m.name, m.ask, m.level) for m in notes.load_monitors()] == [("Mine", "Was a release mentioned?", "alert"), ("Risky command", "Did it destroy data?", "alert")]
+    assert notes.load_monitors()[0].key == notes.Monitor("Mine", "Was a release mentioned?").key  # so what the model already answered still stands
     text = guard.path().read_text()
     guard.save(guard.load())
     assert guard.path().read_text() == text  # reading and writing the file changes nothing

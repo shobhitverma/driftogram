@@ -17,6 +17,7 @@ Driftogram keeps one file, `~/.driftogram/driftogram.db`, readable only by your 
 | Vectors | One list of numbers per turn and per distinct action, computed locally |
 | Topics | Names, keywords, colours and each item's position on the map |
 | Session titles | The short title Claude Code wrote for each session, passed through the secret filter |
+| What your guardrails caught | The guardrail's name, the command, path or address with secrets masked, the session and the time. See [Guardrails](09-guardrails.md) |
 | Your settings and saved views | |
 
 **Not stored:** the output of tools. File contents and command output stay in Claude Code's
@@ -53,7 +54,7 @@ Both stay on your computer. Nothing is uploaded, and there is no account.
 - Shortening `--keep` deletes detail on the next run, and that cannot be undone. The counts
   for those days are kept.
 - `driftogram forget …` deletes by project, by date, or everything. See [Commands](03-commands-and-settings.md#your-data).
-- Forgetting also deletes what a local AI model noted about the sessions it touches, and what its monitors found in them.
+- Forgetting also deletes what a local AI model noted about the sessions it touches, and what your guardrails caught in them.
 
 ## What leaves your computer
 
@@ -61,11 +62,14 @@ Both stay on your computer. Nothing is uploaded, and there is no account.
 |---|---|---|
 | First run only | A request to download the embedding model | Hugging Face |
 | Only when you run `driftogram analyse` or `driftogram ask`, after choosing a model with `driftogram ai use` | The stored text of each session: your prompts, the start of each reply, what was done and what failed. For `ask`, your question and the model's notes on your sessions | The AI model you chose, on this computer or your local network. An address anywhere else is refused unless you chose it with `--remote`. |
+| Only for a guardrail you set to ask the model as it happens | The one action Claude is about to take: the tool and the command, path or address | The AI model you chose, on this computer or your network |
 | Only when you run `driftogram prices --update` | A request to download a public price list. Nothing from your history is in it. | GitHub |
 | When topics are found or refitted, unless you ran with `--names keywords` | Each topic's keywords and three example turns, each cut to 200 characters and passed through the secret filter | Claude, through your Claude Code login |
 | When you click *Name this selection with Claude* | That selection's distinctive words and three example turns | Claude, the same way |
 
-Nothing else. There is no telemetry and no account. **Search by meaning, find similar, the recap,
+Nothing else. There is no telemetry and no account. Guardrails are checked on your computer.
+Turning on checking as it happens changes one other file: without the plugin, one hook is
+added to Claude Code's `settings.json`, and taken out when you turn it off. **Search by meaning, find similar, the recap,
 the repeated-ask detection and the long-term counts all run on your computer.**
 
 The page holds your project folder paths, so it can build the resume command. A copy exported

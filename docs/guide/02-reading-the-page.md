@@ -8,7 +8,7 @@ The page fills the window and does not scroll. Everything is one click away.
 
 | Column | What it holds |
 |---|---|
-| **Left: views** | Ways to look at the same history. **Highlights**, where the page opens: the few findings worth acting on, each with the one thing to do about it. **Sessions**: one row for each session, above the topic tree. **Insights**: what a local AI model noted, when you use one. **Topics** (the topic tree, the per-day chart and what is interesting), **Over time** (per day, the longer view, the driftogram), **Effort**, **Breakdown** (bar charts), **List** and **Flags**. Views you saved are listed below them. |
+| **Left: views** | Ways to look at the same history. **Highlights**, where the page opens: the few findings worth acting on, each with the one thing to do about it. **Guardrails**: what should not happen in a session, and what was caught. **Sessions**: one row for each session, above the topic tree. **Insights**: what a local AI model noted, when you use one. **Topics** (the topic tree, the per-day chart and what is interesting), **Over time** (per day, the longer view, the driftogram), **Effort**, **Breakdown** (bar charts), **List** and **Flags**. Views you saved are listed below them. |
 | **Middle: panels** | The reports of the view you chose, under one sentence that says what the view is for. **Customise** opens a row that adds a panel to the view or takes one out: click *List* on the Topics view and the list appears beside the charts. **Reset** returns the view to its own panels. A panel that cannot be shown yet is greyed, and hovering it says why. |
 | **Right: filters** | What is filtered now, how many items match, the topics, and a short list for each thing you can filter by. Clicking a chart in the middle changes this column, and clicking here changes the charts. |
 
@@ -37,16 +37,17 @@ The page opens on **Highlights**. Each card is one finding and what to do about 
 | **Where the money went** | The costliest sessions, how few of them took half the estimated cost, the cost per active day, and the share spent in sessions long enough to be compacted. **I pay a flat monthly fee** rewords the figures as what the work was worth at list prices, not a bill. |
 | **How you work** | Hours of Claude working, the days you ran sessions side by side and how many at once, and your own commands, skills and helpers (sub-agents) with how often each ran and failed. |
 | **What changed, and what went badly** | Topics that surged or went quiet, rough turns and runs of near-identical prompts. |
-| **Your monitors said yes**, **Tell Claude once**, **Left unfinished** | From a local AI model, when one has read your sessions. Without one, a card says what it would add and how to turn it on. See [Insights from a local AI model](08-insights-from-a-local-model.md). |
+| **Guardrails** | What your guardrails caught in the last 30 days, the busiest first, and whether they are checked as things happen. See [Guardrails](09-guardrails.md). |
+| **Tell Claude once**, **Left unfinished** | From a local AI model, when one has read your sessions. Without one, a card says what it would add and how to turn it on. See [Insights from a local AI model](08-insights-from-a-local-model.md). |
 | **Your week, written up** | Copies the recap of the last seven days as Markdown. |
 
 Every card leads to the view that holds the detail.
 
-![Highlights: the search box with four things to try, four prompts typed again and again with how often, a short one typed word for word, and the start of the cards about go-aheads and what was declined.](img/highlights.webp "Highlights, where the page opens.")
+![Highlights: the search box with four things to try, the Guardrails card with what four guardrails caught in the last 30 days, and four prompts typed again and again with how often.](img/highlights.webp "Highlights, where the page opens.")
 
 ![Further down Highlights: 78 go-aheads and 42 plans sent back, each by topic; why 840 actions failed, by cause; where the money went; hours of work with the skills and helpers used most; and what changed.](img/highlights-counted.webp "The cards that are counted from your history, with no model involved.")
 
-![Further down Highlights: the monitors that said yes, each with the line that shows it, three things said in more than one session with a Copy for CLAUDE.md button, what was left unfinished, and a box to ask a question of the whole history.](img/highlights-model.webp "The cards that come from a local AI model, once one has read your sessions.")
+![Further down Highlights: two things said in more than one session with a Copy for CLAUDE.md button, what was left unfinished, and a box to ask a question of the whole history.](img/highlights-model.webp "The cards that come from a local AI model, once one has read your sessions.")
 
 Press **/** anywhere to go to the search.
 

@@ -88,7 +88,7 @@ These apply only if you use [insights from a local AI model](08-insights-from-a-
 | *the model is not answering in the form asked* | Three sessions in a row gave nothing usable, so the run stopped. The model is too small for the task, or trained for something else. A general model of a few billion parameters or more usually works. |
 | *… is not on this computer or your local network* | The address is elsewhere, and your prompts would be sent there. If that is what you want, choose it in a terminal with `--remote`. |
 | The first question on the page takes a minute | A model file is being loaded. The page keeps it loaded for five minutes after, so the next question is quick. |
-| A session shows as not read again | It has grown since it was read, or you added or reworded a monitor. **Read them now** reads only those. |
+| A session shows as not read again | It has grown since it was read, or you added or reworded a guardrail that is a question. **Read them now** reads only those. |
 
 ## Starting again
 
@@ -107,7 +107,8 @@ After `forget --all`, only what Claude Code still has on disk (30 days by defaul
 | Embedding model | `~/.driftogram/models/` |
 | When the plugin last ran | `~/.driftogram/last-hook` |
 | The local AI model you chose | `~/.driftogram/ai.toml` |
-| Your monitors' questions | `~/.driftogram/monitors.toml` |
+| Your guardrails | `~/.driftogram/guardrails.toml` |
+| Whether guardrails are checked as things happen | `~/.driftogram/guard-live-on` (there when on) |
 | What a model file's server printed | `~/.driftogram/llama-server.log` |
 | Claude Code's session files | `~/.claude/projects/` |
 

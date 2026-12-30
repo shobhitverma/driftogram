@@ -44,7 +44,8 @@ These are the promises the tool makes to its users. A change that breaks one wil
 
 1. **Nothing leaves the machine** except two things the user chooses: topic naming through
    their own `claude` command, which `--names keywords` turns off, and the insights, which
-   send session text only to the AI model they set with `driftogram ai use`. From the page,
+   send session text only to the AI model they set with `driftogram ai use` (a guardrail set
+   to ask the model as it happens sends that one action to the same model). From the page,
    that model can only be on this computer or the local network. No telemetry, no analytics,
    no update checks.
 2. **Tool outputs are never stored**, only their size.
@@ -72,7 +73,8 @@ These are the promises the tool makes to its users. A change that breaks one wil
 | `src/driftogram/habits.py`, `causes.py`, `work.py` | Counted findings for Highlights: prompts typed again and again, why actions failed and what the person declined, hours and side-by-side sessions |
 | `src/driftogram/prices.py`, `prices.json` | List prices and the cost estimate |
 | `src/driftogram/search.py`, `skill.py`, `recap.py`, `share.py` | Find by meaning, the skill request, the Markdown recap, the share card |
-| `src/driftogram/ai.py`, `notes.py` | The connection to a local AI model; what it is asked about each session, monitors, questions and the weekly brief |
+| `src/driftogram/ai.py`, `notes.py` | The connection to a local AI model; what it is asked about each session, questions and the weekly brief |
+| `src/driftogram/guard.py` | Guardrails: the file, the starter set, the hook that checks an action before it runs, and the check over stored actions. Standard library only, because the hook imports it on every action |
 | `src/driftogram/build.py`, `render.py`, `server.py` | Builds the page data, renders it, serves it and answers the page's requests |
 | `src/driftogram/web/` | The page itself: plain HTML, CSS and JavaScript, no build step |
 | `src/driftogram/config.py` | Every threshold and default |

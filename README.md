@@ -39,7 +39,8 @@ one interactive page:
 - **What changed, flagged**: surges, topics gone quiet, possible new topics, expensive turns, turns where many tool calls failed, prompts going in circles.
 - **Filters that stack**: topic, project, session, dates, tokens, tools used, text search, or a box drawn on an optional map of every turn.
 - **A second page for what Claude did**: every tool call, subagent run and slash command, grouped into kinds of work, with failure rates and output sizes.
-- **Optional: insights from an AI model on your own computer.** It reads each session and notes how it ended, where it went wrong and what you had to tell Claude. It asks questions of your own of every session (monitors), and answers questions about your whole history. Works with Ollama, LM Studio, llama.cpp or a GGUF file.
+- **Guardrails.** Say what should not happen in a session: a force push, a deploy nobody asked for, a deleted folder, an opened secret. Driftogram checks it as it happens, through a Claude Code hook that can ask you first or stop the action, and again afterwards over your whole history. Starter guardrails come with it; write your own on the page and try them on your history before you save them.
+- **Optional: insights from an AI model on your own computer.** It reads each session and notes how it ended, where it went wrong and what you had to tell Claude. It answers the guardrails that are a question (did the assistant weaken a test?), and answers questions about your whole history. Works with Ollama, LM Studio, llama.cpp or a GGUF file.
 
 Everything is computed locally. A language model is used in two places, both optional:
 giving topics short names (the cheapest Claude model by default), and the insights above,
@@ -101,7 +102,8 @@ driftogram skill "what you keep asking"   a request for Claude Code to write a s
 driftogram ignore "how they start"    leave out prompts a program sent (--list, --mine N)
 driftogram recap                a Markdown recap of the last 7 days (--days N, -o FILE)
 driftogram ai                   choose a local AI model for insights (Ollama, LM Studio, llama.cpp, a GGUF file)
-driftogram analyse              have that model read your sessions and ask your monitors' questions
+driftogram analyse              have that model read your sessions and ask the guardrails that are a question
+driftogram guard                your guardrails and what they caught (check, add, test, live on|off)
 driftogram ask "a question"     have it answer from its notes on your whole history
 driftogram brief                have it write up the last 7 days: done, open, what kept going wrong
 driftogram prices               the price table behind the Cost measure (--update fetches the current one)
@@ -122,7 +124,8 @@ driftogram forget --all         delete Driftogram's store (or --project PATH, --
 - Driftogram keeps every turn for 90 days, longer than Claude Code keeps its own transcripts (30 days by default). After that it keeps only daily counts by topic, tool and project, for a year. Change both with `--keep DAYS` and `--history DAYS`.
 - Things that look like keys and tokens are masked before anything is stored. This catches common shapes, not every possible secret.
 - **Naming topics** sends each topic's keywords and three short example turns to Claude through your existing Claude Code login. It happens when topics are fitted, not on every run. `--names keywords` turns it off, and then nothing leaves your machine. Naming 4 topics and 30 action groups on the cheapest model costs under one cent.
-- **Insights from a local model** are optional. `driftogram analyse` sends the stored text of each session to the AI model you chose with `driftogram ai use`, on this computer or your local network; an address anywhere else is refused unless you add `--remote`. The choice is kept in `~/.driftogram/ai.toml` and your monitors' questions in `~/.driftogram/monitors.toml`. See [the guide](docs/guide/08-insights-from-a-local-model.md).
+- **Insights from a local model** are optional. `driftogram analyse` sends the stored text of each session to the AI model you chose with `driftogram ai use`, on this computer or your local network; an address anywhere else is refused unless you add `--remote`. The choice is kept in `~/.driftogram/ai.toml` and your guardrails in `~/.driftogram/guardrails.toml`. See [the guide](docs/guide/08-insights-from-a-local-model.md).
+- **Guardrails** are checked on this computer. Checking as it happens is off until you turn it on; with the plugin the plugin's hook does it, and without the plugin one hook is added to Claude Code's `settings.json` and taken out again when you turn it off. See [Guardrails](docs/guide/09-guardrails.md).
 - The page is served from `127.0.0.1` on a random port while the command runs, and needs a per-run token. Closing the command ends it.
 - An exported page contains your prompt text. The share card does not.
 
