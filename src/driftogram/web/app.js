@@ -1181,6 +1181,15 @@ function drawHome() {
 
   // ---- asked again and again: each one is a skill waiting to be written
   const repeats = p.flagList.filter((fl) => fl.type === "repeat").sort((a, b) => b.items.length - a.items.length).slice(0, 4);
+  const HB = D.habits || { often: [], yes: [], openers: [] };
+  const seeTurns = (items, label) => { S.page = "asks"; S.nav.asks = "list"; pickItems(items, label); };
+  const kindOf = { command: "a command of yours", chore: "a chore at the end of the work", ask: "" };
+  const habitRows = HB.often.slice(0, repeats.length ? 4 : 6).map((g) => h("div", { class: "hask" },
+    h("div", { class: "htext" }, h("div", { class: "quote" }, g.text ? "“" + g.text + "”" : "A short prompt"),
+      h("div", { class: "hsub" }, [fmt(g.n) + " times in " + plural(g.sessions, "session"), g.cost >= 0.005 ? "about " + money(g.cost) : "", kindOf[g.kind]].filter(Boolean).join(" · "))),
+    h("button", { class: "small", onclick: () => seeTurns(g.items, "typed " + fmt(g.n) + " times") }, "See them"),
+    g.text && g.kind !== "command" ? h("button", { class: "small go", title: "Copies a request for Claude Code: how to stop typing this. Paste it into Claude Code in your project.",
+      onclick: () => copyText(habitPrompt(g), "Request copied. Paste it into Claude Code in your project.") }, "Copy a request to automate it") : null));
   if (repeats.length) {
     const need = repeats.map((fl) => fl.item).filter((i) => i !== undefined && !textOf(p, i));
     if (need.length && p.text) fetchText(p, need, () => { if (showing("home")) drawHome(); });
@@ -1191,7 +1200,29 @@ function drawHome() {
           p.text ? h("button", { class: "small go", title: "Copies a request for Claude Code to write a skill from these asks. Paste it into Claude Code in your project.",
             onclick: () => fetchText(p, fl.items.filter((i) => !textOf(p, i)), () => copyText(skillPrompt(p, fl.items, ""), "Skill request copied. Paste it into Claude Code in your project, and it writes the skill.")) }, "Copy a skill request") : null); }),
       p.text ? h("p", { class: "hint" }, "Paste the request into Claude Code and it writes the skill, a slash command or a line for CLAUDE.md. Sent by a tool, not typed by you? ", more("See them", () => flagTo(repeats[0])), " and the page writes the command that leaves them out.")
-        : h("p", { class: "hint" }, "This copy was made without prompt text, so the prompts themselves are not shown. The live page shows them and writes a skill request from each.")));
+        : h("p", { class: "hint" }, "This copy was made without prompt text, so the prompts themselves are not shown. The live page shows them and writes a skill request from each."),
+      habitRows.length ? [h("h3", { class: "hbrief" }, "Short ones, typed word for word"), habitRows] : null));
+  } else if (habitRows.length) {
+    cards.push(card("wide", "You keep typing these", "short prompts, typed word for word", habitRows,
+      h("p", { class: "hint" }, "A chore that always follows the work can be a line in CLAUDE.md or a hook; anything longer can be a slash command. The request asks Claude Code which fits, and shows you the change first.")));
+  }
+  // ---- only a go-ahead: each is a moment the assistant stopped and waited
+  if (HB.yes.length >= 10 && HB.yes.length >= p.n * 0.03) {
+    const where = new Map(); for (const i of HB.yes) { const t = p.topic[i]; if (t >= 0) { if (!where.has(t)) where.set(t, []); where.get(t).push(i); } }
+    const top = [...where.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 3), names = new Map(p.topics.map((t) => [t.id, t.name]));
+    cards.push(card("", "You said go ahead " + fmt(HB.yes.length) + " times", Math.round((HB.yes.length / p.n) * 100) + "% of your turns were only a yes",
+      top.map(([t, items]) => h("button", { class: "hrow", title: "Click to see those turns", onclick: () => seeTurns(items, "only a go-ahead") },
+        h("span", { class: "hlabel" }, names.get(t) || "a topic"), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (items.length / top[0][1].length) * 100) + "%" })), h("span", { class: "hval" }, fmt(items.length)))),
+      h("p", { class: "hint" }, "Each one is a moment Claude stopped and waited for you. Where the answer is always yes, say so once: a line in CLAUDE.md about what needs no confirmation, or a permission setting in Claude Code. ",
+        more("See all of them", () => seeTurns(HB.yes, "only a go-ahead")))));
+  }
+  // ---- sessions that start the same way: a template, or a program
+  if (HB.openers.length) {
+    cards.push(card("", fmt(HB.openerSessions) + " sessions start the same way", "",
+      HB.openers.slice(0, 3).map((g) => h("div", { class: "hask" },
+        h("div", { class: "htext" }, h("div", { class: "quote" }, g.text ? "“" + g.text + "”" : "A prompt"), h("div", { class: "hsub" }, "opens " + plural(g.n, "session"))),
+        h("button", { class: "small", onclick: () => seeTurns(g.items, "opens " + fmt(g.n) + " sessions") }, "See them"))),
+      h("p", { class: "hint" }, "If you type it, it could be a slash command. If a program sends it, see them and the page writes the command that leaves them out of your history.")));
   }
 
   // ---- where the money went
@@ -1200,6 +1231,11 @@ function drawHome() {
     let half = 0, sum = 0; while (half < top.length && sum < spent / 2) sum += top[half++].cost;
     cards.push(card("", "Where the money went", "estimated, at list prices",
       h("p", { class: "hlead" }, h("b", {}, plural(half, "session")), " of " + fmt(sessions.length) + " took half of it."),
+      (() => { const day = new Set(); for (let i = 0; i < p.n; i++) day.add(Math.floor((p.ts[i] + (D.meta.tzOffsetMinutes || 0) * 60) / 86400));
+        const long = new Set(); for (let i = 0; i < p.n; i++) if (p.flags[i] & p.bits.long_session) long.add(p.session[i]);
+        const inLong = sessions.reduce((sum, g) => sum + (long.has(g.s) ? g.cost : 0), 0), share = inLong / spent;
+        return h("p", { class: "hint" }, "About " + money(spent / day.size) + " for each of " + plural(day.size, "active day") + ". ",
+          share >= 0.25 ? h("span", {}, h("b", {}, Math.round(share * 100) + "%"), " of it was in " + plural(long.size, "session") + " long enough to be compacted: a new session for new work costs less.") : null); })(),
       top.slice(0, 4).map((g) => h("button", { class: "hrow", title: "Click to see this session", onclick: () => go("sessions", () => { S.f.asks.facets.session = [g.s]; }) },
         h("span", { class: "hlabel" }, (D.meta.sessions[g.s] || {}).name || "session"), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (g.cost / top[0].cost) * 100) + "%" })), h("span", { class: "hval" }, money(g.cost)))),
       h("p", { class: "hint" }, more("All sessions, costliest first", () => go("sessions", () => { S.order = "cost"; })), " · ", more("Cost by topic", () => go("overview", () => { S.measure = "cost"; })))));
@@ -1444,6 +1480,14 @@ const ignoreCommand = (opening) => "driftogram ignore '" + opening.replace(/'/g,
 
 // ---------------------------------------------------------------- a skill from what was asked
 // The wording comes from the command (D.meta.skillPrompt), so the page and `driftogram skill` say the same.
+function habitPrompt(g) { // a request for Claude Code about one short prompt typed again and again
+  return "I keep typing this prompt to you: “" + g.text + "” (" + g.n + " times in " + g.sessions + " sessions).\n\n" +
+    "Help me stop typing it. Look at this project and at how I work, then tell me which fits best and why:\n" +
+    "- a line in CLAUDE.md, if it is something you should simply always do;\n" +
+    "- a slash command or a skill, if it is a task I start on purpose;\n" +
+    "- a hook, if it should happen by itself at a fixed moment.\n\n" +
+    "Show me the exact change before you make it.";
+}
 function skillPrompt(p, idxs, about) {
   const seen = new Set(), lines = [], max = D.meta.skillAsks || 12, chars = D.meta.skillChars || 400;
   for (const i of idxs) {

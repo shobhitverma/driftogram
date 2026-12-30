@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from . import __version__, history, recap, skill
+from . import __version__, habits, history, recap, skill
 from . import flags as flagrules
 from . import notes as model_notes
 from . import prices as pricing
@@ -356,6 +356,8 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
         "history": None if only_sessions else history.weekly(
             store, project, {**dict(zip(a_projects, project_labels(a_projects))), **dict(zip(projects, project_labels(projects)))}),
     }
+    # What is typed again and again, found by counting. It holds prompt text, so it goes with the text.
+    data["habits"] = habits.find([r["prompt"] or "" for r in rows], sessions, [float(v) for v in cost], with_text=mode != "none")
     # A ready-made recap of the last week, for the page's "Copy recap" button.
     data["recap"] = recap.markdown(data, [r["prompt"] for r in rows]) if mode != "none" else ""
     return data

@@ -92,6 +92,14 @@ class Limits:
     repeat_min_chars: int = 25  # shorter prompts ("yes", "run the tests") are not asks worth a skill
     repeat_window: int = 20000  # only the most recent turns are compared
     repeat_listed: int = 8  # the largest repeated asks are listed; every one is still marked
+    # Habits (habits.py): short prompts matched word for word, with no embedding
+    habit_words: int = 12  # a habit is a prompt of at most this many words...
+    habit_min: int = 5  # ...typed at least this many times...
+    habit_sessions: int = 3  # ...in at least this many sessions
+    habit_listed: int = 8  # how many of each kind the page gets
+    opener_min: int = 5  # a prompt that opens this many sessions is worth pointing out
+    opener_words: int = 4  # shorter openers are habits, listed with the rest
+    opener_chars: int = 80  # openers are compared on this much of their start
     reread_min: int = 3  # a file read this many times in one session
     search_results: int = 30
 
