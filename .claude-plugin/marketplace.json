@@ -1,6 +1,6 @@
 {
   "name": "driftogram",
-  "description": "Driftogram: a local, private map of your Claude Code history.",
+  "description": "Driftogram: guardrails for Claude Code, and a local, private map of your history.",
   "owner": {
     "name": "Shobhit Verma"
   },
@@ -8,7 +8,7 @@
     {
       "name": "driftogram",
       "source": "./plugin",
-      "description": "A local map of what you use Claude Code for, coloured by topic, with what changed flagged."
+      "description": "Guardrails for Claude Code, and a local map of what it did, with what was caught and what changed flagged."
     }
   ]
 }

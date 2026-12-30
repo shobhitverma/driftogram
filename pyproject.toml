@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "driftogram"
 version = "0.1.7"
-description = "A local picture of what you use Claude Code for: a tree of topics, with what changed flagged."
+description = "Guardrails for Claude Code, and a local picture of what it did: what was caught, what you keep typing, where the cost went."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 authors = [{ name = "Shobhit Verma" }]
-keywords = ["claude-code", "embeddings", "topics", "visualization", "drift"]
+keywords = ["claude-code", "guardrails", "hooks", "embeddings", "topics", "visualization", "drift"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",

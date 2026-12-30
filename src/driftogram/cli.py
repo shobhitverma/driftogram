@@ -26,7 +26,7 @@ def say(message: str = "") -> None:
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="driftogram",
-        description="A local picture of what you use Claude Code for: a tree of topics, with what changed flagged.")
+        description="Guardrails for Claude Code, and a local picture of what it did: what was caught, what you keep typing, where the cost went.")
     p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze", "ask", "brief", "guard"], help="optional sub-command")
     p.add_argument("query", nargs="*", help="find, skill: what to look for, in your own words. ask: a question about your history. ignore: how the prompts to leave out start")
     p.add_argument("--version", action="version", version=f"driftogram {__version__}")

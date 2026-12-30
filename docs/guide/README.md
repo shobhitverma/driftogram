@@ -1,8 +1,9 @@
 # Using Driftogram
 
-Driftogram reads the Claude Code session history on your computer and opens one interactive
-page: a tree of everything you asked for, grouped by topic, with what is unusual or changing
-pointed out.
+Driftogram puts guardrails on Claude Code and shows you what it did. You say what should not
+happen without you, and Driftogram asks you first or stops the action. It also reads the
+session history on your computer and opens one interactive page: what your guardrails
+caught, a tree of everything you asked for grouped by topic, and what is unusual or changing.
 
 | Read this | When you want to |
 |---|---|

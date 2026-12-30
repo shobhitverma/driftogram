@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://driftogram.com"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/banner.png" alt="Driftogram: see what you use Claude Code for" width="820"></a>
+  <a href="https://driftogram.com"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/banner.png" alt="Driftogram: guardrails for Claude Code, and a clear view of what it did" width="820"></a>
 </p>
 
 <p align="center">
@@ -10,20 +10,23 @@
 
 # Driftogram
 
-**How many times did you just say yes to Claude Code? Which prompts do you keep typing? Where
-did the cost go?** The answers are already on your computer. One command reads them.
+**Guardrails for Claude Code, and a clear view of what it did.** Say what should not happen
+without you: a force push, a deploy, a deleted folder, an opened secret. Driftogram checks
+each action before Claude Code runs it, and asks you first or stops it. Then it reads the
+history already on your computer and shows what was caught, the prompts you keep typing and
+where the cost went.
 
 ```
 uvx driftogram
 ```
 
-It reads the session history Claude Code keeps, and opens a page on what is worth acting on.
-Nothing leaves your machine, there is no account, and it is free and open source.
+One command reads the session history Claude Code keeps, and opens a page on what is worth
+acting on. Nothing leaves your machine, there is no account, and it is free and open source.
 
 <p align="center">
-  <a href="https://driftogram.com/#video"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/preview.gif" alt="A short preview of Driftogram: 78 times you only said yes, 42 plans sent back, 24 sessions took half the cost, then the page itself" width="760"></a>
+  <a href="https://driftogram.com/#video"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/preview.gif" alt="A short preview of Driftogram: 7,937 actions Claude Code took, 44 deployed something, 1 asked you first; a guardrail asking first and another stopping a command; then the page, with what the guardrails caught and a new guardrail tried on the history" width="760"></a>
   <br>
-  <a href="https://driftogram.com/#video"><b>Watch the 50-second video</b></a> · <a href="https://driftogram.com">Website</a> · <a href="https://driftogram.com/docs/">Documentation</a>
+  <a href="https://driftogram.com/#video"><b>Watch the video (1:09)</b></a> · <a href="https://driftogram.com">Website</a> · <a href="https://driftogram.com/docs/">Documentation</a>
 </p>
 
 ## What it shows you
@@ -31,6 +34,7 @@ Nothing leaves your machine, there is no account, and it is free and open source
 Driftogram reads the Claude Code session history that is already on your computer and opens
 one interactive page:
 
+- **Guardrails.** Say what should not happen in a session: a force push, a deploy nobody asked for, a deleted folder, an opened secret. Driftogram checks it as it happens, through a Claude Code hook that can ask you first or stop the action, and again afterwards over your whole history. Starter guardrails come with it; write your own on the page and try them on your history before you save them.
 - **Find a session by what you remember.** Type it in your own words; the sessions closest in meaning are listed, each with the command that resumes it.
 - **The prompts you keep typing**, long and short, each with a ready-made request for Claude Code to turn it into a skill, a command or a line in CLAUDE.md.
 - **How you work with it**: how often you only said yes, what you said no to, why actions failed, the hours Claude worked, and the sessions you ran side by side.
@@ -39,7 +43,6 @@ one interactive page:
 - **What changed, flagged**: surges, topics gone quiet, possible new topics, expensive turns, turns where many tool calls failed, prompts going in circles.
 - **Filters that stack**: topic, project, session, dates, tokens, tools used, text search, or a box drawn on an optional map of every turn.
 - **A second page for what Claude did**: every tool call, subagent run and slash command, grouped into kinds of work, with failure rates and output sizes.
-- **Guardrails.** Say what should not happen in a session: a force push, a deploy nobody asked for, a deleted folder, an opened secret. Driftogram checks it as it happens, through a Claude Code hook that can ask you first or stop the action, and again afterwards over your whole history. Starter guardrails come with it; write your own on the page and try them on your history before you save them.
 - **Optional: insights from an AI model on your own computer.** It reads each session and notes how it ended, where it went wrong and what you had to tell Claude. It answers the guardrails that are a question (did the assistant weaken a test?), and answers questions about your whole history. Works with Ollama, LM Studio, llama.cpp or a GGUF file.
 
 Everything is computed locally. A language model is used in two places, both optional:
