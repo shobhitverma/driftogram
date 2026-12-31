@@ -544,7 +544,10 @@ def _settings_hooks(settings: dict) -> list:
 
 
 def _ours(entry: Any) -> bool:
-    return isinstance(entry, dict) and any(HOOK_MARK in str(h.get("command") or "") for h in entry.get("hooks") or [] if isinstance(h, dict))
+    def mine(command: str) -> bool:  # with a full path the program's name is in quotes: look for both halves
+        return HOOK_MARK in command or ("driftogram" in command and " guard hook" in command)
+
+    return isinstance(entry, dict) and any(mine(str(h.get("command") or "")) for h in entry.get("hooks") or [] if isinstance(h, dict))
 
 
 def set_live(on: bool) -> str:

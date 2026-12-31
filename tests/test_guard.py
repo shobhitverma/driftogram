@@ -334,6 +334,23 @@ def test_a_finding_can_be_marked_reviewed_and_the_findings_written_out(transcrip
     assert cli.main(["audit", "check", "--check"]) == 3  # the deploy is still not reviewed
 
 
+def test_a_hook_written_with_the_programs_full_path_is_found_and_taken_out(isolated, monkeypatch):
+    import shutil
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/opt/tools/bin/driftogram")
+    settings = isolated / "claude" / "settings.json"
+    guard.set_live(True)
+    command = json.loads(settings.read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    assert command.startswith('"/opt/tools/bin/driftogram" guard hook')
+    guard.set_live(True)
+    assert len(json.loads(settings.read_text())["hooks"]["PreToolUse"]) == 1  # found again: not added twice
+    guard.set_live(False)
+    assert "hooks" not in json.loads(settings.read_text())  # and taken out
+    monkeypatch.setattr(shutil, "which", lambda name: "/Users/x/.cache/uv/archive-v0/abc/bin/driftogram")
+    guard.set_live(True)  # a copy uv may clear away is not written down: uvx is asked each time
+    assert json.loads(settings.read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"].startswith("uvx --offline driftogram guard hook")
+
+
 def test_the_guard_is_on_from_the_first_run_and_says_so_once(isolated, transcript, capsys):
     settings = isolated / "claude" / "settings.json"
     assert guard.live_is_on() and not settings.exists()  # on unless switched off; nothing is written until Driftogram runs
