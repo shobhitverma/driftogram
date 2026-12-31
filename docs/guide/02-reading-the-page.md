@@ -34,7 +34,7 @@ The page opens on **Highlights**. Each card is one finding and what to do about 
 | **You said no N times** | Plans you sent back, tools you refused, turns you stopped, by topic. These are your decisions, so they are not counted as failed actions. |
 | **Why actions failed** | Failed actions by cause: a command that ended in an error, an edit before a read, a hook or permission, something that was not there, a timeout. Click a cause to see the actions. |
 | **N sessions start the same way** | A prompt that opens session after session: a template, or a program. **See them** selects them; if a program sends them, the page writes the command that leaves them out. |
-| **Where the money went** | The costliest sessions, how few of them took half the estimated cost, the cost per active day, and the share spent in sessions long enough to be compacted. **I pay a flat monthly fee** rewords the figures as what the work was worth at list prices, not a bill. |
+| **Where the money went** | The estimated cost three ways: by topic, by session and by single prompt, the costliest first, each a click away from what is behind it. Also how few sessions took half of it, the cost per active day, and the share spent in sessions long enough to be compacted. **I pay a flat monthly fee** rewords the figures as what the work was worth at list prices, not a bill. |
 | **How you work** | Hours of Claude working, the days you ran sessions side by side and how many at once, and your own commands, skills and helpers (sub-agents) with how often each ran and failed. |
 | **What changed, and what went badly** | Topics that surged or went quiet, rough turns and runs of near-identical prompts. |
 | **Audit** | The findings against your policies in the last 30 days, the busiest policy first, and how many are left to review. See [Audit and guard](09-audit.md). |
@@ -66,9 +66,11 @@ Three things these cards rest on:
   **Project** filter lists the repository once. The resume command still goes to the copy.
 
 Highlights has the whole width: the Filters column and the panel chooser come back as soon
-as you select something or open another view. With a local model set up, **Ask your whole
-history a question** takes a question and answers it from the model's notes and from your
-own prompts closest to the question.
+as you select something or open another view. Under the search box, **Start with** is a row
+of the questions the page answers; each one takes you to its card. **Ask your whole history
+a question** takes a question and answers it from your own prompts closest to it, and from
+a local model's notes when there are any. Claude answers unless you have chosen a local
+model; see [who answers](08-insights-from-a-local-model.md#ask-a-question-of-your-whole-history).
 
 ## Prompts and Actions
 

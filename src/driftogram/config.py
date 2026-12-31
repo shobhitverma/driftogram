@@ -20,6 +20,8 @@ AUTO_OPENINGS = (
 
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
 DEFAULT_NAME_MODEL = "haiku"
+#: Who answers a question, writes up a week or drafts a policy when Claude does it: a few requests, where quality shows.
+ANSWER_MODEL = "sonnet"
 
 
 def home() -> Path:

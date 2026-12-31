@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import ai, guard
+from . import ai, config, guard
 from .config import LIMITS
 from .store import Store
 
@@ -489,7 +489,60 @@ def _passage_line(number: int, p: dict) -> str:
             + (f" | ASSISTANT: {p['reply']}" if p["reply"] else ""))
 
 
-def answer(store: Store, settings: ai.Settings, question: str, ask: Callable[..., str] = ai.chat, room: int | None = None,
+@dataclass(frozen=True)
+class Claude:
+    """Claude, through the person's own Claude Code login, for the few requests that answer a
+    question, write up a week or draft a policy. Reading every session is not done this way."""
+
+    model: str = config.ANSWER_MODEL
+    context: int = 48_000  # tokens of history given to one request
+
+    @property
+    def label(self) -> str:
+        return f"Claude ({self.model})"
+
+
+def claude_chat(settings: Any, system: str, user: str, max_tokens: int = 700, timeout: float = 180.0) -> str:
+    """One question to Claude, in the shape ``ai.chat`` has."""
+    from . import naming
+
+    text, error, _cost = naming.ask_claude(f"{config.NAMING_MARKER}\n{user}", settings.model, timeout=int(timeout),
+                                           system=system + " Reply with one JSON object and nothing else.")
+    if error:
+        raise ai.AIError(f"Claude did not answer: {error}")
+    return text
+
+
+def answerer(store: Store, chosen: ai.Settings | None = None) -> tuple[Any, Callable[..., str]] | None:
+    """Who answers a question, writes up a week or drafts a policy, with the function that asks it.
+
+    A local model the person chose keeps doing it unless they said Claude should. With no
+    local model it is Claude, through their own Claude Code login, unless they switched
+    Claude off for naming topics (``--names keywords``): that choice means nothing leaves.
+    """
+    import shutil
+
+    chosen = ai.load() if chosen is None else chosen
+    claude_ok = store.get("names") != "keywords" and bool(shutil.which("claude"))
+    if chosen is not None and not (chosen.answers == "claude" and claude_ok):
+        return chosen, ai.chat
+    if claude_ok:
+        return Claude(), claude_chat
+    return None
+
+
+def answers_state(store: Store) -> dict[str, Any]:
+    """Who answers questions, for the page and the terminal to say so."""
+    import shutil
+
+    chosen = ai.load()
+    who = answerer(store, chosen)
+    return {"by": "" if who is None else "claude" if isinstance(who[0], Claude) else "local",
+            "label": "" if who is None else who[0].label.split(" at ")[0], "local": chosen is not None,
+            "claude": store.get("names") != "keywords" and bool(shutil.which("claude"))}
+
+
+def answer(store: Store, settings: Any, question: str, ask: Callable[..., str] = ai.chat, room: int | None = None,
            hits: list[tuple[str, float]] | list[list] | None = None) -> Answer:
     """Answer a question about the whole history from the notes on its sessions, and from the
     developer's own prompts closest to the question when ``hits`` (a search by meaning) is given.
@@ -555,20 +608,42 @@ class Brief:
     read: int = 0  # how many sessions' notes it was written from
     days: int = 7
 
+    source: str = "notes"  # or "prompts", when no session of the period has a note
+
     def markdown(self, model: str = "") -> str:
         out = [f"# The last {self.days} days in brief", ""]
         for key, title, _ in BRIEF_PARTS:
             if self.parts.get(key):
                 out += [f"## {title}", ""] + [f"- {line}" for line in self.parts[key]] + [""]
-        out.append(f"_Written by {model or 'a local model'} from its notes on {self.read} session{'s' if self.read != 1 else ''}. It is a reading, not a count._")
+        what = "its notes on" if self.source == "notes" else "what you typed in"
+        out.append(f"_Written by {model or 'a local model'} from {what} {self.read} session{'s' if self.read != 1 else ''}. It is a reading, not a count._")
         return "\n".join(out) + "\n"
 
 
-def brief(store: Store, settings: ai.Settings, days: int = 7, ask: Callable[..., str] = ai.chat,
+def prompt_lines(store: Store, since: float = 0.0, each: int = 6) -> list[tuple[str, str]]:
+    """One line for each session since ``since``, made of what the developer typed in it: used
+    when no model has written a note on those sessions."""
+    by: dict[str, list[Any]] = {}
+    for row in store.rows("SELECT session, ts, prompt FROM turn WHERE ts >= ? AND prompt != '' ORDER BY ts", (since,)):
+        by.setdefault(row["session"], []).append(row)
+    out = []
+    for number, (session, rows) in enumerate(by.items(), 1):
+        said = "; ".join(_clip(" ".join((r["prompt"] or "").split()), 180) for r in rows[:each])
+        more = f"; and {len(rows) - each} more requests" if len(rows) > each else ""
+        out.append((session, f"[{number}] {time.strftime('%Y-%m-%d', time.localtime(rows[0]['ts']))} the developer asked: {said}{more}"))
+    return out
+
+
+def brief(store: Store, settings: Any, days: int = 7, ask: Callable[..., str] = ai.chat,
           room: int | None = None, now: float | None = None) -> Brief:
-    """The last few days written up by the model, from its notes on the sessions of those days."""
-    lines = note_lines(store, since=(time.time() if now is None else now) - days * 86400.0)
-    found = Brief(read=len(lines), days=days, parts={key: [] for key, _, _ in BRIEF_PARTS})
+    """The last few days written up by the model, from its notes on the sessions of those days,
+    or from what was typed in them when none has a note."""
+    since = (time.time() if now is None else now) - days * 86400.0
+    lines = note_lines(store, since=since)
+    source = "notes"
+    if not lines:
+        lines, source = prompt_lines(store, since=since), "prompts"
+    found = Brief(read=len(lines), days=days, parts={key: [] for key, _, _ in BRIEF_PARTS}, source=source)
     for text in pieces([line for _, line in lines], room or ai.room(settings, reserve=1100)) if lines else []:
         reply = _json(ask(settings, _BRIEF_SYSTEM, _BRIEF_ASK.format(days=days, text=text), max_tokens=700))
         for key, _, most in BRIEF_PARTS:

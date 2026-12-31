@@ -366,6 +366,14 @@ body.landing .hists.home { max-width: 1120px; margin: 0 auto; width: 100%; }
 .hero .hfind { font-size: 17px; padding: 12px 14px; background: var(--surface); }
 .hero .hline .small { font-size: 14.5px; padding: 0 20px; border-radius: 8px; }
 .hero .hfacts { margin: 14px 0 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.hjump { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 4px 4px; color: var(--text-2); font-size: 13px; }
+.hjump .small { font-size: 13.5px; padding: 6px 12px; border-radius: 999px; }
+.hcard.lit { box-shadow: 0 0 0 2px var(--s3); transition: box-shadow .2s; }
+.hcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 28px; margin-top: 8px; }
+.hcols h3.hbrief { margin: 6px 0 2px; }
+.hist .hcols .hrow { grid-template-columns: minmax(0, 1fr) 48px 62px; align-items: start; }
+.hcols .hlabel { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hcols .hbar { margin-top: 7px; }
 .hcard .hint, .hero .hint { max-width: 76ch; }
 .hanswer { margin: 12px 0 4px; max-width: 76ch; font-size: 15px; line-height: 1.5; }
 .hint.warn { color: var(--critical); }

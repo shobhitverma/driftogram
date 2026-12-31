@@ -82,7 +82,7 @@ def _extract_json(text: str) -> dict | None:
     return None
 
 
-def ask_claude(prompt: str, model_name: str, timeout: int = LIMITS.name_timeout) -> tuple[str, str, float]:
+def ask_claude(prompt: str, model_name: str, timeout: int = LIMITS.name_timeout, system: str = "") -> tuple[str, str, float]:
     """Run one request through the user's Claude Code login. Returns (text, error, cost)."""
     exe = shutil.which("claude")
     if not exe:
@@ -90,7 +90,7 @@ def ask_claude(prompt: str, model_name: str, timeout: int = LIMITS.name_timeout)
     command = [
         exe, "-p", "--model", model_name, "--output-format", "json", "--tools", "",
         "--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config",
-        "--system-prompt", _SYSTEM,
+        "--system-prompt", system or _SYSTEM,
     ]
     env = dict(os.environ, DRIFTOGRAM_CHILD="1")  # tells Driftogram's own hooks to stand aside
     home = config.home()

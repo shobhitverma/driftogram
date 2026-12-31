@@ -42,8 +42,10 @@ any change to the page in a browser, in light and dark and at a phone's width.
 
 These are the promises the tool makes to its users. A change that breaks one will not be merged.
 
-1. **Nothing leaves the machine** except two things the user chooses: topic naming through
-   their own `claude` command, which `--names keywords` turns off, and the insights, which
+1. **Nothing leaves the machine** except what the user chooses: topic naming through
+   their own `claude` command; a question, a week's write-up or a policy draft, sent to
+   Claude the same way only when they ask for one and have not chosen a local model for it
+   (`--names keywords` turns all of Claude off); and the insights, which
    send session text only to the AI model they set with `driftogram ai use` (a policy set
    to ask the model as it happens sends that one action to the same model). From the page,
    that model can only be on this computer or the local network. No telemetry, no analytics,

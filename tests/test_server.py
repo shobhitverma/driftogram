@@ -324,11 +324,11 @@ def test_a_question_can_be_asked_from_the_page(running, monkeypatch):
     assert status == 400 and "driftogram ai" in body  # no model has been chosen
     ai.save(ai.Settings(url="http://127.0.0.1:1/v1", model="small-model"))
     asked = []
-    monkeypatch.setattr(notes, "answer", lambda store, settings, question, hits=None: asked.append((question, len(hits))) or notes.Answer())
+    monkeypatch.setattr(notes, "answer", lambda store, settings, question, ask=None, hits=None: asked.append((question, len(hits))) or notes.Answer())
     status, body = call(base, "/api/ask", token, {"q": "what is unfinished?"})
-    assert status == 400 and "driftogram analyse" in body  # nothing has been read
+    assert status == 400 and "Nothing in your history is close" in body  # no note and no prompt near it
     quoted = [{"id": "t1", "session": "s1", "ts": 5.0, "text": "benchmark the index"}]
-    monkeypatch.setattr(notes, "answer", lambda store, settings, question, hits=None: notes.Answer("The benchmark.", ["s-one"], 2, quoted, 12))
+    monkeypatch.setattr(notes, "answer", lambda store, settings, question, ask=None, hits=None: notes.Answer("The benchmark.", ["s-one"], 2, quoted, 12))
     status, body = call(base, "/api/ask", token, {"q": "what is unfinished?"})
     assert status == 200 and json.loads(body) == {"answer": "The benchmark.", "sessions": ["s-one"], "read": 2, "model": "small-model", "prompts": quoted, "pulled": 12}
     assert asked[0][0] == "what is unfinished?" and asked[0][1] > 0  # the prompts closest to the question came with it
@@ -379,7 +379,7 @@ def test_a_model_monitors_and_a_reading_run_from_the_page(running, monkeypatch, 
     assert state["waiting"] == 0 and state["read"] == waiting
     real_brief = notes.brief
     monkeypatch.setattr(notes, "brief", lambda store, live, **kw: real_brief(
-        store, live, ask=lambda settings, system, user, max_tokens=0, timeout=0: json.dumps({"done": ["Something was finished."], "open": []}), **kw))
+        store, live, **{**kw, "ask": lambda settings, system, user, max_tokens=0, timeout=0: json.dumps({"done": ["Something was finished."], "open": []})}))
     assert call(base, "/api/brief", None, {})[0] == 403
     status, body = call(base, "/api/brief", token, {})
     assert status == 200, body

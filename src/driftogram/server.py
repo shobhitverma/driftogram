@@ -28,6 +28,9 @@ def build_page(store: Store, project: str | None, names: str, name_model: str,
     data = build.build(store, project, sessions=sessions)
     data["meta"]["naming"] = names
     data["meta"]["nameModel"] = name_model
+    from . import notes
+
+    data["meta"]["answers"] = notes.answers_state(store)
     stats = {
         "turns": data["asks"]["n"], "actions": data["actions"]["n"],
         "topics": sum(1 for t in data["asks"]["topics"] if t["parent"] == -1 and not t["provisional"]),
@@ -319,46 +322,79 @@ class App:
         question = str(body.get("q", ""))[:500]
         if not question.strip():
             raise ValueError("nothing was asked")
-        chosen = ai.load()
-        if chosen is None:
-            raise ValueError("No AI model is set. In a terminal: driftogram ai")
         try:  # your own prompts closest to the question, found the way the search box finds them
             hits = self.search({"q": question})["hits"]
         except Exception:  # noqa: BLE001 - without them the answer still comes from the notes
             hits = []
         store = self.open_store()
         try:
-            with self._model().use(chosen) as live:
-                found = notes.answer(store, live, question, hits=hits)
+            with self._answering(store) as (live, chat, label):
+                found = notes.answer(store, live, question, ask=chat, hits=hits)
         except ai.AIError as error:
             raise ValueError(str(error)) from error
         finally:
             store.close()
         if not found.read and not found.pulled:
-            raise ValueError("No session has been read yet. In a terminal: driftogram analyse")
-        return {"answer": found.text, "sessions": found.sessions, "read": found.read, "model": chosen.label.split(" at ")[0],
+            raise ValueError("Nothing in your history is close to that question")
+        return {"answer": found.text, "sessions": found.sessions, "read": found.read, "model": label,
                 "prompts": found.prompts, "pulled": found.pulled}
+
+    def _answering(self, store: Any) -> Any:
+        """Who answers, as a context: (settings, the function that asks, a name to show).
+        Claude needs nothing started; a local model is the page's one, kept warm."""
+        import contextlib
+
+        from . import notes
+
+        who = notes.answerer(store)
+        if who is None:
+            raise ValueError("This needs Claude Code's claude command, or a local AI model: driftogram ai")
+        settings, chat = who
+
+        @contextlib.contextmanager
+        def use() -> Any:
+            if isinstance(settings, notes.Claude):
+                yield settings, chat, settings.label
+            else:
+                with self._model().use(settings) as live:
+                    yield live, chat, settings.label.split(" at ")[0]
+        return use()
+
+    def choose_answers(self, body: dict) -> dict:
+        """With a local model chosen, say whether it or Claude answers questions."""
+        import dataclasses
+
+        from . import ai
+
+        chosen = ai.load()
+        if chosen is None:
+            raise ValueError("No local AI model is set")
+        ai.save(dataclasses.replace(chosen, answers="claude" if body.get("by") == "claude" else ""))
+        self.invalidate()
+        store = self.open_store()
+        try:
+            from . import notes
+
+            return notes.answers_state(store)
+        finally:
+            store.close()
 
     def brief(self, body: dict) -> dict:
         """The last seven days, written up by the local model from its notes."""
         from . import ai, notes
 
-        chosen = ai.load()
-        if chosen is None:
-            raise ValueError("No AI model is set. In a terminal: driftogram ai")
         store = self.open_store()
         try:
-            with self._model().use(chosen) as live:
-                found = notes.brief(store, live, days=7)
+            with self._answering(store) as (live, chat, model):
+                found = notes.brief(store, live, days=7, ask=chat)
         except ai.AIError as error:
             raise ValueError(str(error)) from error
         finally:
             store.close()
         if not found.read:
-            raise ValueError("No session from the last 7 days has been read yet")
-        model = chosen.label.split(" at ")[0]
+            raise ValueError("There is no session in the last 7 days")
         return {"parts": [{"title": title, "lines": found.parts[key]} for key, title, _ in notes.BRIEF_PARTS if found.parts[key]],
-                "read": found.read, "model": model, "markdown": found.markdown(model)}
+                "read": found.read, "model": model, "source": found.source, "markdown": found.markdown(model)}
 
     # ---- the local AI model, from the page
     def _model(self) -> Any:
@@ -474,7 +510,14 @@ class App:
 
         name = str(body.get("name") or "")
         if action == "draft":
-            return guard.draft(str(body.get("text") or ""), ready=self._model().use)  # the page's one model, kept warm
+            store = self.open_store()
+            try:
+                with self._answering(store) as (live, chat, _label):
+                    import contextlib
+
+                    return guard.draft(str(body.get("text") or ""), ask=chat, ready=lambda s: contextlib.nullcontext(s), settings=live)
+            finally:
+                store.close()
         store = self.open_store()
         try:
             if action == "try":
@@ -759,6 +802,8 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.search(body))
                 if path == "/api/ask":
                     return self._json(app.ask(body))
+                if path == "/api/ai/answers":
+                    return self._json(app.choose_answers(body))
                 if path == "/api/brief":
                     return self._json(app.brief(body))
                 if path == "/api/ai/use":

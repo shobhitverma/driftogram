@@ -121,8 +121,9 @@ history**.
 Open the **Audit** view and scroll to **New policy**.
 
 1. **Say it in a sentence**, such as "Never write to the finance database, or change anything
-   under payments/", and press **Draft it**. Your local AI model fills in the form for you to
-   check. Without a model, fill the form in yourself: a name and one pattern are enough.
+   under payments/", and press **Draft it**. Claude, or your local AI model if you chose one,
+   fills in the form for you to check. Or fill the form in yourself: a name and one pattern
+   are enough.
 2. **Try it on my history** shows how many of the actions in your history it would have
    found, with the newest of them. Tighten the patterns, or add an **Unless**, until it
    finds what you mean and nothing else.

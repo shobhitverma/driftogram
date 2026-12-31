@@ -23,7 +23,8 @@ uvx driftogram
 ```
 
 One command reads the session history Claude Code keeps, and opens a page on what is worth
-acting on. Nothing leaves your machine, there is no account, and it is free and open source.
+acting on. Your history is read and kept on your machine, there is no account, and it is free
+and open source.
 
 <p align="center">
   <a href="https://driftogram.com/#video"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/preview.gif?v=3" alt="A short preview of Driftogram. Risky business, supervised: 7,937 actions Claude Code took, 44 deployed something, 1 asked you first; a policy asking first and another stopping a command; then the page, with the findings and a new policy tried on the history; and a question about the history answered from your own prompts." width="760"></a>
@@ -110,8 +111,8 @@ driftogram recap                a Markdown recap of the last 7 days (--days N, -
 driftogram ai                   choose a local AI model for insights (Ollama, LM Studio, llama.cpp, a GGUF file)
 driftogram analyse              have that model read your sessions and ask the policies that are a question
 driftogram audit                your policies and their findings (check, report, add, test, live on|off)
-driftogram ask "a question"     have it answer from its notes and from your prompts closest to the question
-driftogram brief                have it write up the last 7 days: done, open, what kept going wrong
+driftogram ask "a question"     an answer from your prompts closest to the question, by Claude or your local model
+driftogram brief                the last 7 days written up: done, open, what kept going wrong
 driftogram prices               the price table behind the Cost measure (--update fetches the current one)
 driftogram --json               topics, counts, flags and examples as JSON
 driftogram export -o page.html  a standalone copy of the page (add --no-text to leave prompts out)
@@ -130,6 +131,7 @@ driftogram forget --all         delete Driftogram's store (or --project PATH, --
 - Driftogram keeps every turn for 90 days, longer than Claude Code keeps its own transcripts (30 days by default). After that it keeps only daily counts by topic, tool and project, for a year. Change both with `--keep DAYS` and `--history DAYS`.
 - Things that look like keys and tokens are masked before anything is stored. This catches common shapes, not every possible secret.
 - **Naming topics** sends each topic's keywords and three short example turns to Claude through your existing Claude Code login. It happens when topics are fitted, not on every run. `--names keywords` turns it off, and then nothing leaves your machine. Naming 4 topics and 30 action groups on the cheapest model costs under one cent.
+- **Asking a question, the weekly write-up and drafting a policy** go to Claude through the same login when you ask for one, unless you have chosen a local model (`driftogram ai use ...`), which then does them on your computer. For a question, what is sent is the question and the twelve prompts of yours closest to it. `--names keywords` turns this off too. Reading every session for notes is only ever done by a local model.
 - **Insights from a local model** are optional. `driftogram analyse` sends the stored text of each session to the AI model you chose with `driftogram ai use`, on this computer or your local network; an address anywhere else is refused unless you add `--remote`. The choice is kept in `~/.driftogram/ai.toml` and your policies in `~/.driftogram/policies.toml`. See [the guide](docs/guide/08-insights-from-a-local-model.md).
 - **Policies** are checked on this computer. The guard, which checks as it happens, is off until you turn it on; with the plugin the plugin's hook does it, and without the plugin one hook is added to Claude Code's `settings.json` and taken out again when you turn it off. See [Audit and guard](docs/guide/09-audit.md).
 - The page is served from `127.0.0.1` on a random port while the command runs, and needs a per-run token. Closing the command ends it.

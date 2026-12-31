@@ -150,16 +150,26 @@ driftogram ask "what did I decide about the retry queue, and when?"
 driftogram ask "what is still unfinished in the checkout work?"
 ```
 
-You can also type the question into **Ask your whole history a question** on the page's
-Highlights view. A model file takes about a minute to load for the first question; the page
-keeps it loaded for five minutes after, so the next one is quick.
+You can also type the question into **Ask your whole history a question** near the top of
+the page's Highlights view.
 
-The model answers from two things:
+**Who answers.** With no local model chosen, Claude answers, through your own Claude Code
+login: one request, usually a few seconds. Your question and the prompts of yours closest
+to it are sent, the way your sessions already are. Nothing is sent if you ran with
+`--names keywords`, which keeps Claude out of Driftogram altogether. Once you choose a local
+model it answers instead and nothing leaves your computer; a model file takes about a
+minute to load for the first question, and the page keeps it loaded for five minutes after.
+`driftogram ai answers claude` hands the answering back to Claude while your model keeps
+reading sessions, and `driftogram ai answers local` returns it. The card on the page has the
+same switch and always says who answers.
 
-- **Its notes on every session that has been read.** A note says what was wanted, how the
-  session ended, what went wrong, what was decided and what was left.
+The answer comes from two things:
+
+- **The notes on every session a local model has read**, when there are any. A note says
+  what was wanted, how the session ended, what went wrong, what was decided and what was
+  left.
 - **Your own prompts closest to the question.** Driftogram first searches your history by
-  meaning, the way the search box does, and gives the model the twelve prompts closest to
+  meaning, the way the search box does, and gives whoever answers the twelve prompts closest to
   what you asked, word for word, each with the start of Claude's reply. They bring the
   detail a note left out: the exact thing you asked for, a number, a name.
 
@@ -174,12 +184,14 @@ the prompts of yours it used. Both are there so you can check the answer.
 driftogram brief
 ```
 
-has the model write up the last seven days from its notes on that week's sessions, as
-Markdown you can paste into a note or a standup: what got done, what is still open, what kept
-going wrong and what is worth changing. `--days N` covers a different period. On the page,
-**Have your model write it up** on the Highlights card *Your week, written up* does the same.
+writes up the last seven days as Markdown you can paste into a note or a standup: what got
+done, what is still open, what kept going wrong and what is worth changing. `--days N`
+covers a different period. On the page, the Highlights card *Your week, written up* does the
+same. It is written by whoever answers your questions: Claude, or your local model. It is
+written from the notes on that week's sessions, or from what you typed in them when no
+session of the week has a note.
 
-It is the model's reading of its own notes. `driftogram recap` is the counted version of the
+It is a reading, not a count. `driftogram recap` is the counted version of the
 same week, with no model involved.
 
 ![The card Your week, written up after the model has written it: five things that got done, five still open, three that kept going wrong and three worth changing, with a Copy the brief button.](img/brief.webp "A week of the example history, written up on the page.")

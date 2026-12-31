@@ -682,16 +682,16 @@ Write the rule for it.
 Reply as JSON: {{"name": "", "applies": [], "match": [], "ask": ""}}"""
 
 
-def draft(text: str, ask: Any = None, ready: Any = None) -> dict[str, Any]:
+def draft(text: str, ask: Any = None, ready: Any = None, settings: Any = None) -> dict[str, Any]:
     """Have the local model turn plain words into a policy to look over. Raises ValueError with words for the user."""
     from . import ai
 
     text = " ".join(text.split())[:600]
     if not text:
         raise ValueError("Say in a sentence what should not happen")
-    settings = ai.load()
+    settings = ai.load() if settings is None else settings
     if settings is None:
-        raise ValueError("Drafting needs a local AI model. Choose one in Insights, or fill the form in by hand.")
+        raise ValueError("Drafting needs Claude Code's claude command or a local AI model. Fill the form in by hand instead.")
     try:
         with (ready or ai.ready)(settings) as live:
             reply = (ask or ai.chat)(live, _DRAFT_SYSTEM, _DRAFT_ASK.format(text=text), max_tokens=400, timeout=120.0)

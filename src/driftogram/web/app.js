@@ -1141,7 +1141,8 @@ function drawGuard() {
       e.was ? null : h("div", { class: "hsearch" }, h("div", { class: "hline" },
         text("words", { placeholder: "Never write to the finance database, or change anything under payments/…", maxlength: 600, "aria-label": "What should not happen, in your own words", onkeydown: (ev) => { if (ev.key === "Enter") draft(); } }),
         h("button", { class: "small go", disabled: GUARD.busy ? "" : null, onclick: () => draft() }, GUARD.busy === "draft" ? "Drafting…" : "Draft it")),
-        h("p", { class: "hint" }, GUARD.busy === "draft" ? "Your AI model is writing it. A model file is loaded first, which can take a minute." : "Your own AI model turns the sentence into the form below, for you to check. Or fill the form in yourself.")),
+        h("p", { class: "hint" }, (D.meta.answers || {}).by === "claude" ? (GUARD.busy === "draft" ? "Claude is writing it…" : "Claude turns the sentence into the form below, through your own Claude Code login, for you to check. Or fill the form in yourself.")
+          : GUARD.busy === "draft" ? "Your AI model is writing it. A model file is loaded first, which can take a minute." : "Your own AI model turns the sentence into the form below, for you to check. Or fill the form in yourself.")),
       h("div", { class: "gform" },
         field("Name", text("name", { maxlength: 60, placeholder: "Production database touched" })),
         field("How serious", h("select", { class: "hfind", onchange: (ev) => { e.level = ev.target.value; } }, Object.entries(GUARD_LEVELS).map(([k, v]) => h("option", { value: k, selected: e.level === k ? "" : null }, v))),
@@ -1239,7 +1240,8 @@ function drawInsights() {
         h("li", {}, h("b", {}, "How each session ended"), " and where it went wrong, with what it cost."),
         h("li", {}, h("b", {}, "What you had to tell Claude more than once"), ", ready to paste into CLAUDE.md."),
         h("li", {}, h("b", {}, "Policies that are a question"), ", asked of every session, each yes listed with the line that shows it."),
-        h("li", {}, h("b", {}, "Ask anything"), " of your whole history, and get the sessions behind the answer.")),
+        h("li", {}, h("b", {}, "Policies that are a question"), ", such as whether a test was weakened, asked of every session."),
+        h("li", {}, h("b", {}, "Sharper answers"), " when you ask your history a question: they draw on the notes as well as your prompts.")),
       h("p", { class: "hint" }, "The model runs on this computer, and nothing leaves it. ", LIVE ? "Choose one below, then have it read your sessions." : h("span", {}, "In a terminal: ", code("driftogram ai"), ", then ", code("driftogram analyse"), "."))), ...cards);
     return;
   }
@@ -1300,7 +1302,8 @@ function drawHome() {
   const flagTo = (fl) => { S.page = "asks"; S.nav.asks = "flags"; openFlag(fl); };
   const code = (text) => h("code", {}, text);
   const more = (label, onclick) => h("button", { class: "link", onclick }, label);
-  const card = (cls, title, sub, ...kids) => h("section", { class: "panel hist hcard " + cls }, h("h2", {}, title, sub ? h("span", { class: "sub" }, sub) : null), ...kids);
+  const card = (cls, title, sub, ...kids) => h("section", { class: "panel hist hcard " + cls, "data-card": title }, h("h2", {}, title, sub ? h("span", { class: "sub" }, sub) : null), ...kids);
+  const ANS = D.meta.answers || { by: "" };
   const plural = (n, word) => fmt(n) + " " + word + (n === 1 ? "" : "s");
 
   // ---- sessions and what they cost
@@ -1322,6 +1325,11 @@ function drawHome() {
       h("p", { class: "hint" }, "Say it in your own words. It matches meaning, not exact words, and each session it finds comes with the command that resumes it."))
       : h("p", { class: "hint" }, "Search by meaning works on the live page: run ", code("driftogram"), "."),
     h("p", { class: "hfacts" }, facts)));
+
+  // ---- a question of the whole history: Claude or the person's own model answers
+  const line = (text, session, label) => h("button", { class: "nrow", title: "Click to see that session", onclick: () => { S.page = "asks"; S.nav.asks = "sessions"; pickItems(turnsOf([session]), label); } },
+    h("span", { class: "ntext" }, text), h("span", { class: "nfrom" }, sessionName(sessionAt.get(session))));
+  if (!D.meta.project && p.text && (ANS.by || !LIVE)) cards.push(askCard(card, line, plural, code));
 
   // ---- the audit: findings against the person's policies
   if (GUARD.state) {
@@ -1415,16 +1423,26 @@ function drawHome() {
     const top = sessions.slice().sort((a, b) => b.cost - a.cost);
     let half = 0, sum = 0; while (half < top.length && sum < spent / 2) sum += top[half++].cost;
     const flat = D.meta.pays === "flat", setPays = (how) => api("/api/pays", { pays: how }).then(() => location.reload()).catch(() => {});
-    cards.push(card("", flat ? "What your plan was used for" : "Where the money went", flat ? "worth at list prices · you pay a flat fee" : "estimated, at list prices",
+    const byTopic = new Map(); for (let i = 0; i < p.n; i++) if (p.topic[i] >= 0 && p.cost) byTopic.set(p.topic[i], (byTopic.get(p.topic[i]) || 0) + p.cost[i]);
+    const topicRows = p.topics.filter((t) => t.parent === -1 && byTopic.get(t.id) > 0).map((t) => ({ t, cost: byTopic.get(t.id) })).sort((a, b) => b.cost - a.cost).slice(0, 4);
+    const dear = (D.costly || []).filter((c) => p.cost && p.cost[c.i] > 0).slice(0, 4);
+    const costRow = (label, value, most, title, onclick) => h("button", { class: "hrow", title, onclick },
+      h("span", { class: "hlabel" }, label), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (value / most) * 100) + "%" })), h("span", { class: "hval" }, money(value)));
+    cards.push(card("wide", flat ? "What your plan was used for" : "Where the money went", flat ? "worth at list prices · you pay a flat fee" : "estimated, at list prices",
       h("p", { class: "hlead" }, h("b", {}, plural(half, "session")), " of " + fmt(sessions.length) + " took half of it."),
       (() => { const day = new Set(); for (let i = 0; i < p.n; i++) day.add(Math.floor((p.ts[i] + (D.meta.tzOffsetMinutes || 0) * 60) / 86400));
         const long = new Set(); for (let i = 0; i < p.n; i++) if (p.flags[i] & p.bits.long_session) long.add(p.session[i]);
         const inLong = sessions.reduce((sum, g) => sum + (long.has(g.s) ? g.cost : 0), 0), share = inLong / spent;
         return h("p", { class: "hint" }, "About " + money(spent / day.size) + " for each of " + plural(day.size, "active day") + ". ",
           share >= 0.25 ? h("span", {}, h("b", {}, Math.round(share * 100) + "%"), " of it was in " + plural(long.size, "session") + " long enough to be compacted: a new session for new work costs less.") : null); })(),
-      top.slice(0, 4).map((g) => h("button", { class: "hrow", title: "Click to see this session", onclick: () => go("sessions", () => { S.f.asks.facets.session = [g.s]; }) },
-        h("span", { class: "hlabel" }, (D.meta.sessions[g.s] || {}).name || "session"), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (g.cost / top[0].cost) * 100) + "%" })), h("span", { class: "hval" }, money(g.cost)))),
-      h("p", { class: "hint" }, more("All sessions, costliest first", () => go("sessions", () => { S.order = "cost"; })), " · ", more("Cost by topic", () => go("overview", () => { S.measure = "cost"; })),
+      h("div", { class: "hcols" },
+        topicRows.length ? h("div", {}, h("h3", { class: "hbrief" }, "By topic"),
+          topicRows.map((r) => costRow(r.t.name, r.cost, topicRows[0].cost, "Click to see this topic by cost", () => go("overview", () => { S.measure = "cost"; S.f.asks.topics = [r.t.id]; })))) : null,
+        h("div", {}, h("h3", { class: "hbrief" }, "By session"),
+          top.slice(0, 4).map((g) => costRow((D.meta.sessions[g.s] || {}).name || "session", g.cost, top[0].cost, "Click to see this session", () => go("sessions", () => { S.f.asks.facets.session = [g.s]; })))),
+        dear.length ? h("div", {}, h("h3", { class: "hbrief" }, "By prompt"),
+          dear.map((c) => costRow("“" + c.text + "”", p.cost[c.i], p.cost[dear[0].i], "Click to see this prompt and what it did", () => seeTurns([c.i], "a costly prompt")))) : null),
+      h("p", { class: "hint" }, more("All sessions, costliest first", () => go("sessions", () => { S.order = "cost"; })), " · ", more("Every topic by cost", () => go("overview", () => { S.measure = "cost"; })),
         LIVE ? [" · ", flat ? more("I pay for what I use", () => setPays("usage")) : more("I pay a flat monthly fee", () => setPays("flat"))] : null,
         flat ? " These figures are what the same work would cost at list prices, not what you paid." : "")));
   }
@@ -1451,8 +1469,6 @@ function drawHome() {
     h("p", { class: "hint" }, more("All " + plural(p.flagList.length, "flag"), () => go("flags")), " · ", more("Topics week by week", () => go("time")))));
 
   // ---- what a local model noted, or how to get it
-  const line = (text, session, label) => h("button", { class: "nrow", title: "Click to see that session", onclick: () => { S.page = "asks"; S.nav.asks = "sessions"; pickItems(turnsOf([session]), label); } },
-    h("span", { class: "ntext" }, text), h("span", { class: "nfrom" }, sessionName(sessionAt.get(session))));
   if (NOTED.read) {
     const told = (NOTED.instructions || []).slice(0, 4), open = (NOTED.open || []).slice(0, 4);
     if (told.length) cards.push(card("", "Tell Claude once", "you said these in more than one session",
@@ -1460,14 +1476,14 @@ function drawHome() {
       h("p", { class: "hint" }, h("button", { class: "small go", onclick: () => copyText(NOTED.instructions.map((g) => "- " + g.text).join("\n"), "Copied as a list. Paste it into CLAUDE.md in your project.") }, "Copy for CLAUDE.md"))));
     if (open.length) cards.push(card("", "Left unfinished", "in the last 30 days", open.map((o) => line(o.text, o.session, "left unfinished")),
       h("p", { class: "hint" }, more("More in Insights", () => go("insights")))));
-    cards.push(askCard(card, line, plural, code));
   } else if (!D.meta.project && p.text) {
     cards.push(card("wide quiet", "Have a model on your own computer read every session", "optional · nothing leaves this computer",
       h("ul", { class: "hlist" },
         h("li", {}, h("b", {}, "How each session ended"), " and where it went wrong, with what it cost."),
         h("li", {}, h("b", {}, "What you had to tell Claude more than once"), ", ready to paste into CLAUDE.md."),
         h("li", {}, h("b", {}, "Policies that are a question"), ", asked of every session. For example: did the assistant weaken a test to make it pass?"),
-        h("li", {}, h("b", {}, "Ask anything"), " of your whole history, and get the sessions behind the answer.")),
+        h("li", {}, h("b", {}, "Policies that are a question"), ", such as whether a test was weakened, asked of every session."),
+        h("li", {}, h("b", {}, "Sharper answers"), " when you ask your history a question: they draw on the notes as well as your prompts.")),
       h("p", { class: "hint" }, LIVE ? h("button", { class: "small go", onclick: () => go("insights") }, "Choose a model") : null, " Works with Ollama, LM Studio, llama.cpp or a GGUF file.", LIVE ? "" : h("span", {}, " In a terminal: ", code("driftogram ai"), ", then ", code("driftogram analyse"), "."))));
   }
 
@@ -1475,14 +1491,25 @@ function drawHome() {
   if (D.recap) { const b = BRIEF.found; cards.push(card("wide quiet", "Your week, written up", "",
     h("p", { class: "hint" }, h("button", { class: "small go", onclick: () => copyText(D.recap, "Recap of the last 7 days copied as Markdown. Paste it into a note or a standup.") }, "Copy the recap"),
       " Seven days as Markdown: topics, sessions, tokens and what is worth a look. For a note or a standup."),
-    LIVE && NOTED.read ? h("div", { "aria-live": "polite" },
-      b ? null : h("p", { class: "hint" }, h("button", { class: "small", disabled: BRIEF.busy ? "" : null, onclick: writeBrief }, BRIEF.busy ? "Writing…" : "Have your model write it up"),
-        BRIEF.busy ? " Reading its notes on the week… A model file is loaded first, which can take a minute." : " What got done, what is still open and what kept going wrong, in a few lines, from its notes on the week’s sessions."),
+    LIVE && ANS.by ? h("div", { "aria-live": "polite" },
+      b ? null : h("p", { class: "hint" }, h("button", { class: "small", disabled: BRIEF.busy ? "" : null, onclick: writeBrief }, BRIEF.busy ? "Writing…" : ANS.by === "claude" ? "Have Claude write it up" : "Have your model write it up"),
+        BRIEF.busy ? (ANS.by === "claude" ? " Claude is reading the week…" : " Reading its notes on the week… A model file is loaded first, which can take a minute.")
+          : " What got done, what is still open and what kept going wrong, in a few lines." + (ANS.by === "claude" ? " Sent to Claude through your own Claude Code login: " + (NOTED.read ? "the notes on the week’s sessions." : "what you typed in the week’s sessions.") : "")),
       BRIEF.error ? h("p", { class: "hint warn" }, "Could not write it: " + BRIEF.error) : null,
       b && !b.parts.length ? h("p", { class: "hint warn" }, "The model gave nothing usable. A larger or newer model usually does.") : null,
       b ? b.parts.map((part) => [h("h3", { class: "hbrief" }, part.title), h("ul", { class: "hbrief" }, part.lines.map((text) => h("li", {}, text)))]) : null,
       b && b.parts.length ? h("p", { class: "hint" }, h("button", { class: "small", onclick: () => copyText(b.markdown, "The brief is copied as Markdown.") }, "Copy the brief"),
-        " This is " + b.model + "’s reading of its notes on " + plural(b.read, "session") + ", not a count. ", h("button", { class: "link", onclick: () => { BRIEF.found = null; writeBrief(); } }, "Write it again")) : null) : null)); }
+        " This is " + b.model + "’s reading of " + (b.source === "prompts" ? "what you typed in " : "its notes on ") + plural(b.read, "session") + ", not a count. ", h("button", { class: "link", onclick: () => { BRIEF.found = null; writeBrief(); } }, "Write it again")) : null) : null)); }
+  // ---- cost is what people ask about first: its card goes right under the audit
+  { const titled = (t) => cards.findIndex((c) => c.getAttribute && c.getAttribute("data-card") === t);
+    const from = Math.max(titled("Where the money went"), titled("What your plan was used for"));
+    if (from > 0) { const [moved] = cards.splice(from, 1); const audit = titled("Audit"), asked = titled("Ask your whole history a question"); cards.splice(Math.max(audit, asked, 0) + 1, 0, moved); } }
+  // ---- start with: the questions this page answers, each a jump to its card
+  const jumps = [["Where did the money go?", "Where the money went"], ["Where did the money go?", "What your plan was used for"], ["Did anything happen that should not have?", "Audit"],
+    ["What do I keep retyping?", "You keep typing these"], ["Why did things fail?", "Why actions failed"], ["What changed?", "What changed, and what went badly"]]
+    .map(([q, title]) => [q, cards.find((c) => c.getAttribute && c.getAttribute("data-card") === title)]).filter(([, c]) => c);
+  if (jumps.length > 1) cards.splice(1, 0, h("nav", { class: "hjump wide", "aria-label": "What this page answers" }, h("span", {}, "Start with"),
+    jumps.map(([q, c]) => h("button", { class: "small", onclick: () => { c.scrollIntoView({ behavior: "smooth", block: "start" }); c.classList.add("lit"); setTimeout(() => c.classList.remove("lit"), 1600); } }, q))));
   box.replaceChildren(...cards);
 }
 
@@ -1510,16 +1537,22 @@ function askCard(card, line, plural, code) {
   const input = h("input", { type: "search", class: "hfind", name: "ask", value: ASKED.q, placeholder: "what keeps going wrong with the deploys…", "aria-label": "A question about your whole history", autocomplete: "off", disabled: ASKED.busy ? "" : null,
     onkeydown: (e) => { if (e.key === "Enter") askHistory(e.target.value); } });
   const a = ASKED.answer;
-  return card("wide", "Ask your whole history a question", "answered by the model on your computer, from its notes on " + plural(NOTED.read, "session") + " and your own prompts closest to the question",
+  const ANS = D.meta.answers || { by: "" }, claude = ANS.by === "claude";
+  const sub = claude ? "answered by Claude from your own prompts closest to the question" + (NOTED.read ? " and the notes on " + plural(NOTED.read, "session") : "")
+    : "answered by the model on your computer, from its notes on " + plural(NOTED.read, "session") + " and your own prompts closest to the question";
+  const swap = ANS.local && ANS.claude ? h("button", { class: "link", onclick: () => api("/api/ai/answers", { by: claude ? "local" : "claude" }).then((found) => { D.meta.answers = found; drawHome(); }).catch(() => {}) },
+    claude ? "Have my own model answer instead" : "Have Claude answer instead") : null;
+  return card("wide", "Ask your whole history a question", sub,
     h("div", { class: "hsearch" }, h("div", { class: "hline" }, input, h("button", { class: "small go", disabled: ASKED.busy ? "" : null, onclick: () => { if (input.value.trim()) askHistory(input.value); else input.focus(); } }, ASKED.busy ? "Asking…" : "Ask")),
-      a || ASKED.busy ? null : h("div", { class: "hchips" }, h("span", {}, "Try"), samples.map((q) => h("button", { class: "small", onclick: () => askHistory(q) }, q)))),
+      a || ASKED.busy ? null : h("div", { class: "hchips" }, h("span", {}, "Try"), samples.map((q) => h("button", { class: "small", onclick: () => askHistory(q) }, q))),
+      a || ASKED.busy ? null : h("p", { class: "hint" }, claude ? "Your question and those prompts are sent to Claude through your own Claude Code login, the way your sessions already are. " : "Nothing leaves this computer. ", swap)),
     h("div", { "aria-live": "polite" },
-      ASKED.busy ? h("p", { class: "hint" }, "Finding your prompts closest to the question, then reading them with the notes… A model file is loaded first, which can take a minute.") : null,
+      ASKED.busy ? h("p", { class: "hint" }, claude ? "Finding your prompts closest to the question, then asking Claude…" : "Finding your prompts closest to the question, then reading them with the notes… A model file is loaded first, which can take a minute.") : null,
       ASKED.error ? h("p", { class: "hint warn" }, "Could not answer: " + ASKED.error) : null,
       a ? h("p", { class: "hanswer" }, a.answer || "The model gave no answer.") : null,
       a && (a.prompts || []).length ? [h("p", { class: "hint" }, "It rests on what you typed:"), a.prompts.filter((q) => sessionAt.has(q.session)).map((q) => line("“" + q.text + "”", q.session, "answer: " + ASKED.q.slice(0, 30)))] : null,
       a && a.sessions.length ? [h("p", { class: "hint" }, (a.prompts || []).length ? "And on these sessions:" : "It rests on these sessions:"), a.sessions.filter((id) => sessionAt.has(id)).map((id) => line(((NOTED.notes || {})[id] || {}).summary || sessionName(sessionAt.get(id)), id, "answer: " + ASKED.q.slice(0, 30)))] : null,
-      a ? h("p", { class: "hint" }, "This is " + a.model + "’s reading of its own notes" + (a.pulled ? " and of " + plural(a.pulled, "prompt") + " of yours closest to the question" : "") + ", not a count. Check it against the sessions.") : null));
+      a ? h("p", { class: "hint" }, "This is " + a.model + "’s reading" + (a.read ? " of the notes on your sessions" : "") + (a.pulled ? (a.read ? " and of " : " of ") + plural(a.pulled, "prompt") + " of yours closest to the question" : "") + ", not a count. Check it against the sessions.") : null));
 }
 
 // ---------------------------------------------------------------- where effort went

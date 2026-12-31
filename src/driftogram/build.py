@@ -404,6 +404,9 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
     # What is typed again and again, found by counting. It holds prompt text, so it goes with the text.
     data["habits"] = habits.find([r["prompt"] or "" for r in rows], sessions, [float(v) for v in cost], with_text=mode != "none")
     data["work"] = work.summary(rows, arows, a_cause.tolist())
+    # The single prompts that cost the most, with their words: where the money went, by prompt.
+    dearest = sorted(range(len(rows)), key=lambda i: -float(cost[i]))[:5]
+    data["costly"] = [{"i": i, "text": " ".join((rows[i]["prompt"] or "").split())[:160]} for i in dearest if cost[i] > 0] if mode != "none" else []
     # What the guardrails caught. It holds commands and paths, so it goes with the text, and it
     # is about the whole history, so not with a project or session filter.
     data["guard"] = _guard_state(store, now) if mode != "none" and not only_sessions and not project else None

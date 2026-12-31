@@ -250,6 +250,15 @@ def _ai(args) -> int:
         ai.config_path().unlink(missing_ok=True)
         print("No AI model is set. The notes already made stay on the page.")
         return 0
+    if action == "answers":
+        saved = ai.load()
+        if saved is None or len(words) < 2 or words[1] not in ("claude", "local"):
+            print("With no local model set, Claude answers. Choose a local model first: driftogram ai" if saved is None else "Say which: driftogram ai answers claude | local")
+            return 1 if saved is None else 2
+        ai.save(dataclasses.replace(saved, answers="claude" if words[1] == "claude" else ""))
+        print("Claude answers questions, writes up your week and drafts policies, through your own Claude Code login. Your local model still reads your sessions." if words[1] == "claude"
+              else "Your local model answers questions, writes up your week and drafts policies. Nothing is sent to Claude for them.")
+        return 0
     if action == "auto":
         saved = ai.load()
         if saved is None or len(words) < 2 or words[1] not in ("on", "off"):
@@ -509,27 +518,40 @@ def _guard(store: Store, args) -> int:
 
 
 def _brief(store: Store, days: int) -> int:
-    """The last few days, written up by the local model from its notes."""
+    """The last few days, written up by Claude or the local model."""
     from . import ai, notes
 
-    chosen = ai.load()
-    if chosen is None:
-        print("No AI model is set. Choose one first: driftogram ai")
+    who = notes.answerer(store)
+    if who is None:
+        print(_NO_ANSWERER)
         return 1
+    chosen, chat = who
     try:
-        with ai.ready(chosen) as live:
-            found = notes.brief(store, live, days=days)
+        with _answering(chosen) as live:
+            found = notes.brief(store, live, days=days, ask=chat)
     except ai.AIError as error:
         say(f"Could not write it: {error}")
         return 1
     if not found.read:
-        print(f"No session from the last {days} days has been read. Read them first: driftogram analyse --days {days}")
+        print(f"There is no session in the last {days} days.")
         return 1
     if not any(found.parts.values()):
         print("The model gave nothing usable. A larger or newer model usually does; see: driftogram ai")
         return 1
     print(found.markdown(chosen.label.split(" at ")[0]), end="")
     return 0
+
+
+_NO_ANSWERER = "This needs Claude Code's claude command, or a local AI model: driftogram ai"
+
+
+def _answering(chosen):
+    """A context that gives the model ready to be asked: Claude needs nothing started."""
+    import contextlib
+
+    from . import ai, notes
+
+    return contextlib.nullcontext(chosen) if isinstance(chosen, notes.Claude) else ai.ready(chosen)
 
 
 def _ask(store: Store, question: str) -> int:
@@ -541,31 +563,34 @@ def _ask(store: Store, question: str) -> int:
     if not question.strip():
         say('Ask something: driftogram ask "what keeps going wrong with the deploys?"')
         return 2
-    chosen = ai.load()
-    if chosen is None:
-        print("No AI model is set. Choose one first: driftogram ai")
+    who = notes.answerer(store)
+    if who is None:
+        print(_NO_ANSWERER)
         return 1
-    if not store.db.execute("SELECT 1 FROM session_note LIMIT 1").fetchone():
-        print("No session has been read yet. Read them first: driftogram analyse")
-        return 1
+    chosen, chat = who
     try:  # your own prompts closest to the question, found the way `driftogram find` finds them
         hits: list = by_meaning(store, question)
     except Exception:  # the embedding model is not there: the answer still comes from the notes
         hits = []
     try:
-        with ai.ready(chosen) as live:
-            found = notes.answer(store, live, question, hits=hits)
+        with _answering(chosen) as live:
+            found = notes.answer(store, live, question, ask=chat, hits=hits)
     except ai.AIError as error:
         say(f"Could not ask: {error}")
         return 1
+    if not found.read and not found.pulled:
+        print("Nothing in your history is close to that question.")
+        return 1
     print(found.text or "The model gave no answer.")
+    say(f"Answered by {chosen.label.split(' at ')[0]}.")
     if found.sessions:
         print()
         print("From these sessions:")
         for session in found.sessions:
-            row = store.rows("SELECT n.note, MAX(t.ts) AS last, MAX(t.project) AS project FROM session_note n JOIN turn t ON t.session = n.session"
-                             " WHERE n.session=? GROUP BY n.session", (session,))[0]
-            print(f"  {time.strftime('%Y-%m-%d', time.localtime(row['last']))}  {json.loads(row['note'])['summary'][:110]}")
+            row = store.rows("SELECT n.note, MAX(t.ts) AS last, MAX(t.project) AS project, MIN(t.prompt) AS first FROM turn t LEFT JOIN session_note n ON t.session = n.session"
+                             " WHERE t.session=? GROUP BY t.session", (session,))[0]
+            summary = json.loads(row["note"])["summary"] if row["note"] else " ".join((row["first"] or "").split())
+            print(f"  {time.strftime('%Y-%m-%d', time.localtime(row['last']))}  {summary[:110]}")
             print(f"              {resume_command(row['project'] or '', session)}")
     if found.prompts:
         print()

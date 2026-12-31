@@ -372,7 +372,7 @@ def test_the_recap_lists_what_the_model_noted_in_the_period(transcript, isolated
 
 def test_ask_command_answers_and_names_the_sessions(transcript, isolated, server, capsys):
     store = _noted(transcript)
-    assert cli.main(["ask", "what", "is", "unfinished?"]) == 1 and "No AI model is set" in capsys.readouterr().out
+    assert cli.main(["ask", "what", "is", "unfinished?"]) == 1 and "claude command, or a local AI model" in capsys.readouterr().out
     ai.save(ai.Settings(url=server["url"], model="small-model"))
     server["replies"] = [json.dumps({"answer": "A benchmark of the index.", "sessions": [1, 2]})]
     assert cli.main(["ask", "what", "is", "unfinished?"]) == 0
@@ -382,7 +382,9 @@ def test_ask_command_answers_and_names_the_sessions(transcript, isolated, server
     assert cli.main(["ask"]) == 2
     store.db.execute("DELETE FROM session_note")
     store.db.commit()
-    assert cli.main(["ask", "anything"]) == 1 and "driftogram analyse" in capsys.readouterr().out
+    server["replies"] = [json.dumps({"answer": "From what you typed.", "prompts": [1]})]  # no notes: the closest prompts still answer
+    code, out = cli.main(["ask", "anything"]), capsys.readouterr().out
+    assert (code == 0 and "From what you typed." in out) or (code == 1 and "Nothing in your history is close" in out)
 
 
 def test_a_model_is_kept_ready_between_uses_and_let_go_when_idle(monkeypatch):
@@ -531,7 +533,7 @@ def test_the_week_is_written_up_from_the_notes_of_its_sessions(transcript, isola
     asked.clear()
     assert notes.brief(store, roomy, ask=ask, now=clock.time() + 30 * 86400).read == 0 and asked == []  # nothing that recent: nothing asked
 
-    assert cli.main(["brief"]) == 1 and "No AI model is set" in capsys.readouterr().out
+    assert cli.main(["brief"]) == 1 and "claude command, or a local AI model" in capsys.readouterr().out
     ai.save(ai.Settings(url=server["url"], model="small-model"))
     server["replies"] = [json.dumps({"done": ["The index was added."], "open": ["Benchmark it."]})]
     assert cli.main(["brief", "--days", "30"]) == 0
@@ -541,7 +543,8 @@ def test_the_week_is_written_up_from_the_notes_of_its_sessions(transcript, isola
     assert cli.main(["brief"]) == 1 and "nothing usable" in capsys.readouterr().out
     store.db.execute("DELETE FROM session_note")
     store.db.commit()
-    assert cli.main(["brief"]) == 1 and "driftogram analyse --days 7" in capsys.readouterr().out
+    server["replies"] = [json.dumps({"done": ["The typed work was done."]})]  # no notes: written from what was typed
+    assert cli.main(["brief", "--days", "30"]) == 0 and "from what you typed in" in capsys.readouterr().out
 
 
 def test_a_linux_laptop_says_whether_it_is_plugged_in(tmp_path):
@@ -565,3 +568,47 @@ def test_a_linux_laptop_says_whether_it_is_plugged_in(tmp_path):
     usb = supply("ucsi-source-psy-1", "USB", online="1")
     assert ai._linux_mains(tmp_path) is True  # charging over USB-C
     assert all(p.is_dir() for p in (mouse, charger, usb))
+
+
+def test_claude_answers_when_no_local_model_is_chosen_and_a_chosen_one_keeps_answering(transcript, isolated, monkeypatch, capsys):
+    import shutil
+
+    t = transcript(session="s-week")
+    t.turn("add an index for the orders table")
+    t.turn("benchmark the new index")
+    t.write()
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    assert notes.answerer(store) is None and notes.answers_state(store)["by"] == ""  # no claude command, no local model
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
+    who = notes.answerer(store)
+    assert isinstance(who[0], notes.Claude) and who[1] is notes.claude_chat and who[0].label == "Claude (sonnet)"
+    assert notes.answers_state(store) == {"by": "claude", "label": "Claude (sonnet)", "local": False, "claude": True}
+    store.set("names", "keywords")  # Claude was switched off for naming: nothing is sent for answers either
+    assert notes.answerer(store) is None
+    store.set("names", "claude")
+    local = ai.Settings(url="http://127.0.0.1:1/v1", model="small-model")
+    ai.save(local)
+    assert notes.answerer(store) == (local, ai.chat)  # a chosen local model keeps answering
+    assert cli.main(["ai", "answers", "claude"]) == 0 and "Claude answers" in capsys.readouterr().out
+    assert isinstance(notes.answerer(store)[0], notes.Claude) and "answers = " in ai.config_path().read_text()
+    assert cli.main(["ai", "answers", "local"]) == 0 and notes.answerer(store)[0] == local
+    assert cli.main(["ai", "answers"]) == 2
+
+    # What is sent to Claude, and what comes back.
+    sent = []
+
+    def fake_claude(prompt, model_name, timeout=0, system=""):
+        sent.append((prompt, model_name, system))
+        return json.dumps({"done": ["The index was added."], "open": ["Benchmark it."]}), "", 0.01
+
+    monkeypatch.setattr("driftogram.naming.ask_claude", fake_claude)
+    written = notes.brief(store, notes.Claude(), ask=notes.claude_chat)  # no session has a note: written from what was typed
+    assert written.source == "prompts" and written.read == 1 and written.parts["done"] == ["The index was added."]
+    assert "what you typed in 1 session" in written.markdown("Claude (sonnet)")
+    prompt, model_name, system = sent[0]
+    assert model_name == "sonnet" and "add an index for the orders table; benchmark the new index" in prompt and "JSON" in system
+    monkeypatch.setattr("driftogram.naming.ask_claude", lambda *a, **k: ("", "not logged in", 0.0))
+    with pytest.raises(ai.AIError, match="not logged in"):
+        notes.claude_chat(notes.Claude(), "s", "u")
+
