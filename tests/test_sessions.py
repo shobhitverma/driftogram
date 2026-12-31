@@ -69,7 +69,7 @@ def test_sessions_with_the_same_name_are_told_apart(isolated):
     store = Store()
     pipeline.refresh(store, quiet=True)
     names = [s["name"] for s in build.session_names(store)]
-    assert len(set(names)) == 2 and all(n.startswith("Same title · dddd00") for n in names)
+    assert len(set(names)) == 2 and all(n.startswith("Same title · ") for n in names)
 
 
 def test_export_without_text_does_not_leak_prompts_through_session_names(isolated):

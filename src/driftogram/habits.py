@@ -51,16 +51,16 @@ def _kind(words: str) -> str:
 _NAME = re.compile(r"[a-z0-9_.:-]*/[a-z0-9_./:-]+|[a-z0-9_.-]*\d[a-z0-9_.-]*|[a-z0-9]+(?:[-_][a-z0-9]+){2,}")
 
 
-def _template(words: str) -> str:
+def template(words: str) -> str:
     """The sentence with its names taken out, so "merge feature/a into main" and "merge feature/b into main" are one habit."""
     parts = words.split()
     return " ".join(w if k == 0 or not _NAME.fullmatch(w) else "#" for k, w in enumerate(parts))
 
 
-def _not_typed(prompt: str) -> bool:
+def not_typed(prompt: str) -> bool:
     """A housekeeping command, or a notice Claude Code wrote into the session: not a habit of the person's."""
     start = prompt.lstrip()
-    return start.split(None, 1)[0].lower() in config.BUILT_IN_COMMANDS if start.startswith("/") else start.startswith(("<", "[Request", "Caveat:", "[Image"))
+    return start.split(None, 1)[0].lower() in config.BUILT_IN_COMMANDS if start.startswith("/") else start.startswith(("<", "[Request", "Caveat:", "[Image", "{\"", "Base directory for this skill", "This session is being continued"))
 
 
 def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = None, with_text: bool = True) -> dict[str, Any]:
@@ -76,11 +76,11 @@ def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = Non
 
     groups: dict[str, list[int]] = {}
     for i, p in enumerate(prompts):
-        if i in said_yes or not p or len(p.split()) > LIMITS.habit_words or _not_typed(p):
+        if i in said_yes or not p or len(p.split()) > LIMITS.habit_words or not_typed(p):
             continue
         words = tidy(p)
         if words and not all(w in _THANKS for w in re.findall(r"[a-z]+", words)):  # a thank-you is not a habit to automate
-            groups.setdefault(_template(words), []).append(i)
+            groups.setdefault(template(words), []).append(i)
     often: list[dict[str, Any]] = []
     for words, where in groups.items():
         in_sessions = len({sessions[i] for i in where})
@@ -99,7 +99,7 @@ def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = Non
     opens: dict[str, list[int]] = {}
     for i in first.values():
         raw = prompts[i] or ""
-        if len(raw) > LIMITS.opener_max_chars or raw.count("\n") >= LIMITS.opener_max_lines or "[Image" in raw or _not_typed(raw):
+        if len(raw) > LIMITS.opener_max_chars or raw.count("\n") >= LIMITS.opener_max_lines or "[Image" in raw or not_typed(raw):
             continue  # a pasted report, ticket or picture is not something typed again and again: no skill would replace it
         words = _LOOSE.sub("#", tidy(prompts[i]))[:LIMITS.opener_chars]
         if len(words.split()) >= LIMITS.opener_words:  # a one-word opener is a habit, listed above

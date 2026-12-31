@@ -62,3 +62,14 @@ def test_an_opener_that_is_already_listed_as_a_habit_is_not_said_twice():
         sessions += [f"r{k}"] * 2
     found = habits.find(prompts, sessions)
     assert [g["n"] for g in found["often"]] == [6] and found["openers"] == []  # and a thank-you is not a habit
+
+
+def test_a_sentence_is_one_habit_whatever_name_is_in_it():
+    one = habits.template(habits.tidy('Merge the branch "feature/login-form" into "main" and run the checks'))
+    two = habits.template(habits.tidy('Merge the branch "fix/cart" into "main" and run the checks'))
+    assert one == two and "#" in one
+    assert habits.template(habits.tidy("run the tests")) == "run the tests"  # nothing to take out
+    for written_by_a_program in ("<task-notification>done</task-notification>", "[Request interrupted by user]", "Base directory for this skill: somewhere",
+                                 '{"type":"result"}', "/compact", "/model opus"):
+        assert habits.not_typed(written_by_a_program), written_by_a_program
+    assert not habits.not_typed("please fix the login bug") and not habits.not_typed("/review-pr 12")

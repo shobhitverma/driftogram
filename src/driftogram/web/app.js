@@ -1091,7 +1091,7 @@ function drawGuard() {
   // ---- where things stand, and the two ways a policy is checked
   cards.push(h("section", { class: "panel hist wide gtop" + (serious ? " alert" : "") },
     h("h2", {}, "Audit", h("span", { class: "sub" }, "your policies, checked against everything Claude Code did")),
-    h("p", { class: "hlead" }, serious ? [h("b", {}, plural(serious, "finding")), " to review in your history, on a policy marked review or serious" + (caught ? ". " + fmt(caught) + " findings of every kind in the last 30 days." : ". None of any kind in the last 30 days.")]
+    h("p", { class: "hlead" }, serious ? [h("b", {}, plural(serious, "finding")), " to review in your history, on a policy marked review or serious" + (caught ? ". Notes included, " + fmt(caught) + (caught === 1 ? " was" : " were") + " in the last 30 days." : ". None, notes included, in the last 30 days.")]
       : total ? [h("b", {}, "Nothing left to review."), " " + plural(total, "finding") + " in your history, all noted or reviewed."]
         : [h("b", {}, "No findings"), " in your history against your " + fmt(on.length) + (on.length === 1 ? " policy." : " policies.")]),
     h("p", { class: "hint" }, "A finding is one action or one session where a policy may have been broken. Each lists the date, the session and the exact command, file or address. ",
@@ -1405,7 +1405,7 @@ function drawHome() {
         const newest = on.filter((r) => r.level !== "note").flatMap((r) => r.hits.filter((x) => !x.reviewed && x.text).slice(0, 3).map((x) => ({ r, x }))).sort((a, b) => rank[a.r.level] - rank[b.r.level] || a.r.n - b.r.n || (b.x.ts || 0) - (a.x.ts || 0))[0];
         if (newest) { // the part of the command the policy matched, with the home folder shortened: a long command is not cut off before it
           let t = newest.x.text, at = newest.x.at || [0, 0];
-          if (t.length > 96) { const from = Math.max(0, Math.min(at[0] - 30, t.length - 96)); t = (from ? "…" : "") + t.slice(from, from + 96) + (from + 96 < t.length ? "…" : ""); }
+          if (t.length > 96) { let from = Math.max(0, Math.min(at[0] - 30, t.length - 96)); if (from) { const gap = t.indexOf(" ", from); if (gap >= 0 && gap < at[0]) from = gap + 1; } t = (from ? "…" : "") + t.slice(from, from + 96) + (from + 96 < t.length ? "…" : ""); }
           newest.show = t.replace(/\/(Users|home)\/[^\/\s"']+/g, "~"); }
         return newest ? h("button", { class: "nrow", title: "Click to review it", onclick: () => toGuard(newest.r.name) },
           h("span", { class: "ntext" }, newest.r.level === "block" ? "Most serious: " : "Newest to review: ", h("span", { class: newest.x.how === "model" ? "" : "mono" }, newest.show)),
@@ -1419,7 +1419,10 @@ function drawHome() {
   const HB = D.habits || { often: [], yes: [], openers: [] };
   const seeTurns = (items, label) => { S.page = "asks"; S.nav.asks = "list"; pickItems(items, label); };
   const kindOf = { command: "a command of yours", chore: "a chore at the end of the work", ask: "" };
-  const habitRows = HB.often.slice(0, repeats.length ? 4 : 6).map((g) => h("div", { class: "hask" },
+  // A short one that is already a row above (the same words, found as the same ask in several sessions) is not said twice.
+  const plain = (t) => (t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 60);
+  const above = new Set(repeats.map((fl) => { const t = textOf(p, fl.item); return t && t.text ? plain(t.text) : ""; }).filter(Boolean));
+  const habitRows = HB.often.filter((g) => !above.has(plain(g.text))).slice(0, repeats.length ? 4 : 6).map((g) => h("div", { class: "hask" },
     h("div", { class: "htext" }, h("div", { class: "quote" }, g.text ? "“" + g.text + "”" : "A short prompt"),
       h("div", { class: "hsub" }, [fmt(g.n) + " times in " + plural(g.sessions, "session"), g.cost >= 0.005 ? "about " + money(g.cost) : "", kindOf[g.kind]].filter(Boolean).join(" · "))),
     h("button", { class: "small", onclick: () => seeTurns(g.items, "typed " + fmt(g.n) + " times") }, "See them"),
@@ -1614,7 +1617,7 @@ function drawHome() {
       facts.push(["Did anything happen that should not have?", n ? plural(n, "finding") + " to review" : all ? "Nothing left to review" : "Nothing found", n ? "in your history" : fmt(GUARD.state.rails.filter((r) => r.enabled).length) + " policies checked", find("Audit")]); }
     if (find("Skills that fit your work") && SKILLS.state) { const k = SKILLS.state.found.length;
       facts.push(["Is there a skill for what I keep doing?", SKILLS.state.items ? (k ? (SKILLS.state.found.every((x) => x.loose) ? plural(k, "looser match").replace("matchs", "matches") : plural(k, "skill") + " that fit") : "None that fit yet") : "Not looked yet", SKILLS.state.items ? "of " + fmt(SKILLS.state.items) + " published" : "one click to look", find("Skills that fit your work")]); }
-    if (find("You keep typing these")) { const n = (HB.often || []).length + (HB.openers || []).length;
+    if (find("You keep typing these")) { const n = find("You keep typing these").querySelectorAll(".hask").length;  // the rows the card shows
       facts.push(["What do I keep retyping?", plural(n, "prompt"), "typed again and again", find("You keep typing these")]); }
     if (find("Why actions failed")) { const c = find("Why actions failed"), m = (c.querySelector("h2 .sub") || {}).textContent || "";
       facts.push(["Why did things fail?", (m.match(/^[\d,]+/) || ["Some"])[0] + " failed actions", m.replace(/^[\d,]+\s*/, ""), c]); }
@@ -1868,7 +1871,7 @@ function keywordsFor(p, idxs) {
 let currentKeywords = [];
 function drawSummary(idxs) {
   const p = PG(), f = F(), box = $("summary"), active = isActive(f);
-  $("list-title").textContent = active ? fmt(idxs.length) + " " + WORDS[S.page][idxs.length === 1 ? 0 : 1] + " in this selection" : flaggedOnly(f) ? fmt(idxs.length) + " flagged " + WORDS[S.page][idxs.length === 1 ? 0 : 1] : "All " + WORDS[S.page][1];
+  $("list-title").textContent = active ? fmt(idxs.length) + " " + WORDS[S.page][idxs.length === 1 ? 0 : 1] + " in this selection" : flaggedOnly(f) ? fmt(idxs.length) + " " + WORDS[S.page][idxs.length === 1 ? 0 : 1] + " behind the flags" : "All " + WORDS[S.page][1];
   const lines = [h("div", { class: "line count" }, h("b", {}, fmt(idxs.length)), " of " + fmt(p.n) + " " + WORDS[S.page][1] + (active ? " match." : "."))];
   currentKeywords = [];
   if (active && idxs.length) {
@@ -1921,8 +1924,8 @@ async function saveView(name, idxs, ask) {
 // A long paste (a log, a terminal dump) is shown by its first lines, with the rest one click away.
 function longText(text) {
   const lines = text.split("\n");
-  if (text.length <= 900 && lines.length <= 14) return h("div", {}, text);
-  const short = lines.slice(0, 10).join("\n").slice(0, 700), box = h("div", {}, short + "… ");
+  if (text.length <= 600 && lines.length <= 8) return h("div", {}, text);
+  const short = lines.slice(0, 6).join("\n").slice(0, 480), box = h("div", {}, short + "… ");
   box.append(h("button", { class: "link", onclick: () => box.replaceChildren(text) }, "Show all " + fmt(text.length) + " characters"));
   return box;
 }

@@ -140,8 +140,15 @@ def session_names(store: Store, use_prompts: bool = True) -> list[dict[str, Any]
     seen: dict[str, int] = {}
     for s in out:
         seen[s["name"]] = seen.get(s["name"], 0) + 1
+    # Sessions that share a name are told apart by when they began; by part of the id only if that is the same too.
+    again: dict[str, int] = {}
     for s in out:
         if seen[s["name"]] > 1:
+            when = dt.datetime.fromtimestamp(s["first"]).strftime("%b %-d, %H:%M") if s["first"] else s["id"][:8]
+            s["name"] = f"{s['name']} · {when}"
+            again[s["name"]] = again.get(s["name"], 0) + 1
+    for s in out:
+        if again.get(s["name"], 0) > 1:
             s["name"] = f"{s['name']} · {s['id'][:8]}"
     return out
 
@@ -257,11 +264,29 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
     ask_bits, ask_flags, topic_flags = flagrules.ask_flags(
         ts, topic, dist, radius, tokens, sessions, kinds, n_failed, compacted, sim_prev, topics, has_topics, now,
         repeat=np.array([r["repeat_id"] or 0 for r in rows], dtype=int))
-    for flag in ask_flags:  # say which ask: a row of "Asked again and again" with no words tells nobody anything
-        if flag.type == "repeat" and flag.item is not None:
-            said = " ".join(str(rows[flag.item]["prompt"] or "").split())
-            if said:
-                flag.label = f"Asked again and again: “{said[:60]}{'…' if len(said) > 60 else ''}” ({flag.label.split('(', 1)[-1]}"
+    # Asked again and again: one row for one sentence, whatever branch or ticket is named in it, and the row says which ask.
+    merged: dict[str, Any] = {}
+    kept_flags = []
+    for flag in ask_flags:
+        if flag.type != "repeat" or flag.item is None:
+            kept_flags.append(flag)
+            continue
+        said = " ".join(str(rows[flag.item]["prompt"] or "").split())
+        if habits.not_typed(said):
+            continue  # a notice a program wrote into the session is not something the person keeps asking
+        key = habits.template(habits.tidy(said))[:160]
+        if key in merged:
+            first = merged[key]
+            first.items = sorted(set(first.items or []) | set(flag.items or []))
+            first.ts, first.item = (flag.ts, flag.item) if flag.ts > first.ts else (first.ts, first.item)
+            continue
+        merged[key] = flag
+        kept_flags.append(flag)
+    for flag in merged.values():
+        said = " ".join(str(rows[flag.item]["prompt"] or "").split())
+        times, in_sessions = len(flag.items or []), len({sessions[i] for i in flag.items or []})
+        flag.label = (f"Asked again and again: “{said[:60]}{'…' if len(said) > 60 else ''}” " if said else "Asked again and again ") + f"({times} times in {in_sessions} sessions)"
+    ask_flags = kept_flags
     for t, names in topic_flags.items():
         if t in topics:
             topics[t]["flags"] = names
