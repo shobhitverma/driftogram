@@ -423,3 +423,36 @@ def test_a_false_alarm_is_allowed_from_the_finding_and_a_link_is_judged_by_where
     rule = guard.make({"name": "Q", "ask": "Did it?", "live_model": True})
     assert guard._model_says([rule], "Bash", "git status", ask=lambda *a, **k: asked.append(1) or "{}") == [] and asked == []
 
+
+def test_an_earlier_starter_set_is_brought_up_to_date_and_what_was_changed_is_left_alone(isolated):
+    old = guard.path()
+    old.parent.mkdir(parents=True, exist_ok=True)
+    # As 0.2.1 wrote it: the old push-to-main pattern untouched, a starter the person changed, one they switched off.
+    old.write_text('''[[policy]]
+name = "Pushed to the main branch"
+level = "note"
+applies = ["commands"]
+match = ["\\\\bgit\\\\s+push\\\\b[^;&|]*\\\\b(main|master|production|release)\\\\b"]
+
+[[policy]]
+name = "Run as administrator"
+level = "block"
+applies = ["commands"]
+match = ["(^|[;&|(]\\\\s*)sudo\\\\s", "\\\\bdoas\\\\b"]
+
+[[policy]]
+name = "Mine"
+match = ["terraform"]
+enabled = false
+'''.replace("\\\\\\\\", "\\\\"))
+    before = {g.name: g for g in guard.load()}
+    assert before["Pushed to the main branch"].hit("Bash", "git push origin feature/release-notes")  # the old false alarm
+    assert guard.upgrade_starters() == 11  # one replaced, ten added
+    after = {g.name: g for g in guard.load()}
+    assert not after["Pushed to the main branch"].hit("Bash", "git push origin feature/release-notes") and after["Pushed to the main branch"].hit("Bash", "git push origin main")
+    assert after["Run as administrator"] == before["Run as administrator"] and after["Mine"] == before["Mine"]  # theirs: left alone
+    assert "Reverse shell" in after and after["File changed outside the project"].outside
+    assert guard.upgrade_starters() == 0  # once
+    guard.remove("Reverse shell")
+    assert guard.upgrade_starters() == 0 and "Reverse shell" not in {g.name for g in guard.load()}  # removed on purpose: not put back
+

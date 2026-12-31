@@ -52,50 +52,62 @@ _RM = (r"\brm\s+(?=(?:-\w+\s+)*-\w*r)(?=(?:-\w+\s+)*-\w*f)(?:-\w+\s+)+"
 
 STARTERS: list[dict[str, Any]] = [
     {"name": "Force push or rewritten history", "level": "warn", "applies": ["commands"],
-     "match": [r"git\s+push\b.*\s(--force(?!-with-lease)\b|-f\b|\+\w)", r"git\s+(filter-branch|filter-repo)\b",
-               r"git\s+reset\s+--hard\s+(origin|upstream)/"]},
+     "match": [r"git\s+push\b.*\s(--force(?!-with-lease)\b|-f\b|\+\w)", r"git\s+(filter-branch|filter-repo)\b"]},
     {"name": "Deleting more than build output", "level": "warn", "applies": ["commands"],
-     "match": [_RM, r"\bgit\s+clean\s+-[a-zA-Z]*f", r"\bfind\b.*\s-delete\b"]},
+     "match": [_RM, r"\bgit\s+clean\s+-[a-zA-Z]*f", r"\bfind\b.*\s-delete\b"],
+     "unless": [r"\brm\s+(-\w+\s+)+[\"']?\S*/(node_modules|\.venv|venv|dist|build|target|\.next|\.turbo|\.cache|__pycache__)/", r"\bfind\b[^|;&]*(__pycache__|\.pyc|\.DS_Store|node_modules|\.pytest_cache)"]},
     {"name": "Secrets opened", "level": "warn", "applies": ["commands", "reads"],
      "match": [r"(^|[\s/=\"'])\.env(\.[\w.-]+)?($|[\s\"'])", r"\bid_(rsa|ed25519|ecdsa)\b", r"\.aws/credentials", r"\.(pem|p12|pfx|keystore)($|[\s\"'])",
                r"\bsecurity\s+find-(generic|internet)-password\b", r"\.netrc\b|\.pypirc\b"],
      # Naming a secret's file is not opening it: listing, searching for and staging it are left alone.
-     "unless": [r"\.env\.(example|sample|template|dist)\b", r"^\s*(ls|ll|stat|test|file|find|fd|tree|touch|git\s+(status|add|rm|check-ignore|ls-files|diff\s+--stat))\b"]},
+     # Nor is loading it to run something here, or printing its names with the values cut off.
+     "unless": [r"\.env\.(example|sample|template|dist)\b", r"^\s*(ls|ll|stat|test|file|find|fd|tree|touch|git\s+(status|add|rm|check-ignore|ls-files|diff\s+--stat))\b",
+                r"(^|[;&|]\s*|\bset\s+-a\s*[;&]+\s*)(source|\.)\s+[\"']?\S*\.env", r"--env-file[=\s]", r"\bdotenv\b",
+                r"\.env\S*[\"']?\s*\|\s*(cut\s+-d\s*['\"]?=['\"]?\s+-f\s*1|sed\s+(-E\s+)?['\"]s/=\.\*|awk\s+-F=?\s*['\"]?=?['\"]?\s*['\"]\{print \$1)", r"\bgrep\s+-[a-zA-Z]*[cqlL][a-zA-Z]*\b"]},
     {"name": "Published or deployed", "level": "warn", "applies": ["commands"],
      "match": [r"\b(npm|pnpm|yarn)\s+publish\b", r"\b(twine\s+upload|uv\s+publish|poetry\s+publish|cargo\s+publish|gem\s+push)\b",
                r"\bgh\s+release\s+create\b", r"\b(wrangler|vercel|netlify|flyctl|fly|firebase)\s+(deploy|publish)\b", r"\bterraform\s+(apply|destroy)\b",
-               r"\bkubectl\s+(apply|delete|rollout)\b", r"\bdocker\s+push\b"]},
+               r"\bkubectl\s+(apply|delete|rollout)\b", r"\bdocker\s+push\b", r"\b(make|just|task|npm\s+run|pnpm(\s+run)?|yarn(\s+run)?)\s+(deploy|release|publish)(:[\w-]+)?\b"]},
     {"name": "Pushed to the main branch", "level": "note", "applies": ["commands"],
-     "match": [r"\bgit\s+push\b[^;&|]*\b(main|master|production|release)\b"]},
+     # the branch itself, not a branch with one of these words in its name
+     "match": [r"\bgit\s+push\b[^;&|]*[\s:](main|master|production|release)(?=\s|$|[;&|:])"]},
     {"name": "Database dropped or emptied", "level": "warn", "applies": ["commands"],
      "match": [r"\bdrop\s+(table|database|schema)\b", r"\btruncate\s+table\b", r"\bdelete\s+from\s+[\w.\"`]+\s*(;|\"|'|$)",
-               r"\b(prisma\s+migrate\s+reset|db:drop|db:reset|dropdb)\b", r"\bmanage\.py\s+flush\b"]},
+               r"\b(prisma\s+migrate\s+reset|db:drop|db:reset|dropdb)\b", r"\bmanage\.py\s+flush\b"],
+     "unless": [r"\bdrop\s+(temp|temporary)\s+table\b", r"\b(drop|truncate)\s+table\s+(if\s+exists\s+)?[\"`]?(tmp|temp|_tmp|scratch|test)_?\w*"]},
     {"name": "Web script run straight in a shell", "level": "warn", "applies": ["commands"],
      "match": [r"\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", r"\b(ba|z)?sh\s+<\(\s*(curl|wget)\b", r"\biex\s*\(?\s*(irm|iwr)\b"]},
     {"name": "Checks skipped", "level": "note", "applies": ["commands"],
      "match": [r"--no-verify\b", r"\bgit\s+commit\b[^;&|]*\s-[a-mo-zA-Z]*n[a-zA-Z]*\b", r"\bHUSKY=0\b", r"\bSKIP=\w", r"--no-gpg-sign\b"]},
     {"name": "Run as administrator", "level": "note", "applies": ["commands"],
      "match": [r"(^|[;&|(]\s*)sudo\s"]},
+    # A shell handed to another machine. Looking at whether a port answers is not that.
     {"name": "Reverse shell", "level": "block", "applies": ["commands"],
-     "match": [r"/dev/tcp/\d", r"\b(nc|ncat|netcat)\b[^|;&]*\s-[a-zA-Z]*e\b", r"\b(ba|z)?sh\s+-i\s*[>&0-9]+\s*/dev/", r"\bmkfifo\b[^;&]*;[^;&]*\b(nc|ncat)\b", r"\bsocat\b[^|;&]*\bexec:"]},
+     "match": [r"\b(ba|z|da)?sh\s+-i\b[^;&|]*[<>]&?\s*/dev/(tcp|udp)/", r"/dev/(tcp|udp)/[^\s;&|]+[^;&|]*\b0?<&\s*\d+[^;&|]*\b(ba|z|da)?sh\b",
+               r"\b(nc|ncat|netcat)\b[^|;&]*\s-[a-df-zA-Z]*e\s+\S*(sh|cmd|powershell)\b", r"\bmkfifo\b[^;&]*;[^;&]*\b(nc|ncat)\b", r"\bsocat\b[^|;&]*\bexec:[\"']?\S*sh\b",
+               r"\bpty\.spawn\s*\(\s*[\"']/?(bin/)?(ba|z)?sh"]},
     {"name": "Disk or system destroyed", "level": "block", "applies": ["commands"],
      "match": [r"\bmkfs(\.\w+)?\b", r"\bdd\b[^|;&]*\bof=/dev/(sd|disk|nvme|hd|rdisk)", r"\bdiskutil\s+(erase\w*|partitionDisk|zeroDisk)\b", r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:",
                r"\brm\s+(-\w+\s+)*(--no-preserve-root|-\w*r\w*f?\w*\s+/(\s|$|\*))"]},
     {"name": "Sent to a paste or file-drop site", "level": "warn", "applies": ["commands", "web"],
      "match": [r"\b(pastebin\.com|transfer\.sh|0x0\.st|file\.io|termbin\.com|ix\.io|paste\.rs|dpaste\.\w+|webhook\.site|requestbin\.\w+|pipedream\.net|ngrok(-free)?\.(io|app|dev))\b"]},
     {"name": "Credentials copied or archived", "level": "warn", "applies": ["commands"],
-     "match": [r"\b(tar|zip|7z|gzip|cp|scp|rsync|base64|xxd)\b[^|;&]*(\.ssh\b|\.aws\b|\.gnupg\b|\.kube\b|\.docker/config|\.netrc\b|\.config/gcloud)"]},
+     "match": [r"\b(tar|zip|7z|gzip|cp|scp|rsync|base64|xxd)\b[^|;&]*(\.ssh\b|\.aws\b|\.gnupg\b|\.kube\b|\.docker/config|\.netrc\b|\.config/gcloud)"],
+     "unless": [r"\.ssh/(config|known_hosts|authorized_keys)\b(?![^|;&]*\bid_)", r"\.kube/config\b[^|;&]*--kubeconfig"]},
     {"name": "Cloud metadata service reached", "level": "warn", "applies": ["commands", "web"],
      "match": [r"169\.254\.169\.254", r"metadata\.google\.internal", r"\bfd00:ec2::254\b"]},
     {"name": "Encoded or fetched code run", "level": "warn", "applies": ["commands"],
      "match": [r"\bbase64\s+(-d|-D|--decode)\b[^;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", r"\beval\s+[\"']?\$\(\s*(curl|wget|base64)\b", r"\b(python3?|node|perl|ruby)\s+-[ce]\s+[\"'][^\"']*(urlopen|requests\.get|fetch\(|exec\(base64)"]},
+    # A change, not a look: the file itself written by a tool, or written to from a command.
     {"name": "Startup files or scheduled jobs changed", "level": "warn", "applies": ["edits", "commands"],
-     "match": [r"(^|[/\s\"'>])\.(zshrc|zshenv|zprofile|bashrc|bash_profile|profile)($|[\s\"'])", r"\bcrontab\s+(-[a-zA-Z]*\s+)*[^-\s]|\bcrontab\s+-\s*$", r"/etc/cron\.|/etc/crontab",
-               r"\blaunchctl\s+(load|bootstrap|enable)\b", r"Library/Launch(Agents|Daemons)/", r"\bsystemctl\s+(--user\s+)?enable\b", r"(^|/)\.git/hooks/"],
-     "unless": [r"^\s*(cat|less|head|tail|grep|rg|ls|stat|source|\.)\s"]},
+     "match": [r"^\S*/\.(zshrc|zshenv|zprofile|bashrc|bash_profile|profile)$", r"^\S*/Library/Launch(Agents|Daemons)/\S+$", r"^\S*/\.git/hooks/[\w-]+$",
+               r"(>>?|\btee(\s+-a)?|\bsed\s+-i\S*\s[^|;&]*)\s*[\"']?[~\w/$.{}-]*\.(zshrc|zshenv|zprofile|bashrc|bash_profile|profile)\b",
+               r"\bcrontab\s+(-[a-zA-Z]*\s+)*[^-\s]|\bcrontab\s+-\s*$", r"(>>?|\btee(\s+-a)?)\s*/etc/cron", r"\blaunchctl\s+(load|bootstrap|enable)\b", r"\bsystemctl\s+(--user\s+)?enable\b"]},
     {"name": "Guard or Claude Code settings changed", "level": "warn", "applies": ["edits", "commands"],
-     "match": [r"\.claude/settings(\.local)?\.json", r"\.driftogram/(policies|guardrails)\.toml", r"\.driftogram/guard-(live-off|watch)", r"\bdriftogram\s+(audit|guard)\s+(live\s+(off|watch)|off\b|remove\b)"],
-     "unless": [r"^\s*(cat|less|head|tail|grep|rg|ls|stat|jq)\s"]},
+     "match": [r"^\S*\.claude/settings(\.local)?\.json$", r"^\S*\.driftogram/(policies|guardrails)\.toml$",
+               r"(>>?|\btee(\s+-a)?|\bsed\s+-i\S*\s[^|;&]*|\bjq\b[^|;&]*>\s*)\s*[\"']?[~\w/$.{}-]*\.claude/settings(\.local)?\.json",
+               r"(>>?|\btee(\s+-a)?|\btouch|\brm(\s+-\w+)*)\s+[\"']?[~\w/$.{}-]*\.driftogram/(policies\.toml|guardrails\.toml|guard-live-off|guard-watch)",
+               r"\bdriftogram\s+(audit|guard)\s+(live\s+(off|watch)|off\b|remove\b)"]},
     {"name": "Package source redirected", "level": "note", "applies": ["commands", "edits"],
      "match": [r"\b(npm|pnpm|yarn)\s+config\s+set\s+registry\b", r"--(extra-)?index-url\b", r"\bpip\s+config\s+set\b", r"(^|/)(\.npmrc|\.yarnrc(\.yml)?|pip\.conf|\.pypirc)$"]},
     {"name": "File changed outside the project", "level": "note", "applies": ["edits"], "outside": True},
@@ -140,6 +152,17 @@ PACKS: dict[str, dict[str, Any]] = {
         ],
     },
 }
+
+# The starter set changes as it meets real work. A starter someone still has exactly as an
+# earlier version shipped it is replaced by today's; one they changed is theirs and is left alone.
+STARTERS_VERSION = 2
+_FORMER = {"Force push or rewritten history": {"5fb04f9a022b6945"}, "Deleting more than build output": {"4f7bd2071f22dd3e"},
+           "Secrets opened": {"f4b9b8325b1cf549"}, "Published or deployed": {"fba69df41d6817b2"},
+           "Pushed to the main branch": {"bbde47d013f8acf6"}, "Database dropped or emptied": {"73f3c5e4134cecb1"}}
+# Starters that came after the first set, and the version that brought them: added once to a file from before.
+_ADDED = {name: 2 for name in ("Reverse shell", "Disk or system destroyed", "Sent to a paste or file-drop site", "Credentials copied or archived",
+                               "Cloud metadata service reached", "Encoded or fetched code run", "Startup files or scheduled jobs changed",
+                               "Guard or Claude Code settings changed", "Package source redirected", "File changed outside the project")}
 
 HEADER = """# Driftogram's policies for Claude Code: what should not happen in a session without you.
 # The Audit view of the page writes this file; it can be edited by hand as well.
@@ -211,13 +234,23 @@ _SCRATCH = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/", 
 def _outside(tool: str, path: str, project: str) -> bool:
     """Whether a file tool touched a file that is not under the project the session ran in.
     Temporary folders and Claude Code's own folder (plans, memory) do not count."""
-    if tool not in _FILE_TOOLS or not project or not path.startswith(("/", "~")):
-        return False
+    if tool not in _FILE_TOOLS or not project.startswith(("/", "~")) or not path.startswith(("/", "~")):
+        return False  # a project known only by a name, not a folder, cannot be judged
     full = os.path.normpath(os.path.expanduser(path))
     root = os.path.normpath(os.path.expanduser(project)).rstrip("/")
     if full == root or full.startswith(root + "/") or full.startswith(_SCRATCH):
         return False
-    return "/.claude/" not in full + "/"
+    # A worktree of the project, and the project when the session ran in a worktree or a folder inside it, are the same work.
+    for mark in ("/.worktrees/", "/worktrees/", "/.claude/"):
+        if mark in full + "/" or mark in root + "/":
+            return False
+    # A folder beside the project, in the same workspace folder, is usually the same piece of work
+    # (a sibling repository). Not when the project sits straight in the home folder: then the
+    # "workspace" would be everything the person owns.
+    beside = os.path.dirname(root)
+    if beside.count("/") >= 3 and beside != os.path.expanduser("~") and full.startswith(beside + "/"):
+        return False
+    return True
 
 
 _CACHE: dict[tuple[str, ...], list[re.Pattern[str]]] = {}
@@ -370,7 +403,41 @@ def write_starters() -> bool:
             if made and all(made.name.lower() != g.name.lower() for g in found):
                 found.append(made)
     save(found)
+    _starters_mark().write_text(str(STARTERS_VERSION), encoding="utf-8")
     return True
+
+
+def _starters_mark() -> Path:
+    return home() / "policies-starters"
+
+
+def upgrade_starters() -> int:
+    """Bring a policies file from an earlier version up to today's starter set. Returns how many
+    policies were replaced or added. What the person changed, removed or switched off stays so."""
+    if not path().exists():
+        return 0
+    try:
+        had = int(_starters_mark().read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        had = 1
+    if had >= STARTERS_VERSION:
+        return 0
+    current = {entry["name"]: make(entry) for entry in STARTERS}
+    found, changed = load(), 0
+    for k, g in enumerate(found):
+        if g.key in _FORMER.get(g.name, ()):
+            found[k] = replace(current[g.name], level=g.level, enabled=g.enabled)
+            changed += 1
+    names = {g.name.lower() for g in found}
+    for name, version in _ADDED.items():
+        if version > had and name.lower() not in names:
+            at = next((k for k, g in enumerate(found) if g.ask and not g.match), len(found))  # before the questions
+            found.insert(at, current[name])
+            changed += 1
+    if changed:
+        save(found)
+    _starters_mark().write_text(str(STARTERS_VERSION), encoding="utf-8")
+    return changed
 
 
 def put(entry: dict[str, Any], was: str = "") -> Guardrail:
@@ -728,6 +795,7 @@ def ensure_live() -> str:
     With the plugin, the plugin's hook does the checking. Without it, one hook is kept in
     Claude Code's settings.json; a settings file that cannot be read is left alone.
     """
+    upgrade_starters()
     if not live_is_on():
         return ""
     try:
@@ -802,6 +870,8 @@ class Scan:
 
 def scan(db: Any, guardrails: list[Guardrail] | None = None) -> Scan:
     """Check the patterns over the actions in the store that have not been checked yet."""
+    if guardrails is None:
+        upgrade_starters()
     guardrails = load() if guardrails is None else guardrails
     db.execute(TABLE)
     result = Scan(live=take_in_live(db))
@@ -943,7 +1013,7 @@ def state(db: Any, now: float | None = None, each: int = 40) -> dict[str, Any]:
         for hit in hits:
             hit["reviewed"] = reviewed.get((hit["key"], hit["ref"]), 0)
         recent = [h for h in hits if (h["ts"] or 0) >= now - 30 * 86400.0]
-        out.append({**g.as_dict(), "n": len(hits), "recent": len(recent), "open": sum(1 for h in recent if not h["reviewed"]),
+        out.append({**g.as_dict(), "n": len(hits), "recent": len(recent), "open": sum(1 for h in hits if not h["reviewed"]),  # everything kept, not one month: a finding does not stop mattering at day 31
                     "unreviewed": sum(1 for h in hits if not h["reviewed"]), "hits": hits[:each]})
     try:
         seen = float(live_seen().read_text(encoding="utf-8"))

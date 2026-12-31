@@ -235,7 +235,7 @@ function drawNav() {
   const p = PG(), cur = viewDef().id;
   const more = VIEWS.findIndex((v) => v.more);
   $("nav").replaceChildren(...VIEWS.flatMap((v, k) => [k === more ? h("div", { class: "rail-title more" }, "More") : null, h("button", { "aria-current": v.id === cur ? "page" : null, onclick: () => { if (v.id === "home" || v.id === "insights" || v.id === "guard") S.page = "asks"; S.nav[S.page] = v.id; changed(); } }, // these two are about your prompts
-    h("span", {}, viewTitle(v)), v.id === "flags" && p.flagList.length ? h("span", { class: "n" }, fmt(p.flagList.length)) : v.id === "guard" && guardCount() ? h("span", { class: "n alert", title: "Findings from the last 30 days, on a policy marked review or serious, that nobody has marked reviewed" }, fmt(guardCount())) : v.id === "list" ? h("span", { class: "n" }, fmt(count(M))) : null)]).filter(Boolean));
+    h("span", {}, viewTitle(v)), v.id === "flags" && p.flagList.length ? h("span", { class: "n" }, fmt(p.flagList.length)) : v.id === "guard" && guardCount() ? h("span", { class: "n alert", title: "Findings in your history, on a policy marked review or serious, that nobody has marked reviewed" }, fmt(guardCount())) : v.id === "list" ? h("span", { class: "n" }, fmt(count(M))) : null)]).filter(Boolean));
   $("view-title").textContent = (S.page === "actions" ? "Actions · " : "") + viewTitle(viewDef());
   const about = (S.page === "actions" && viewDef().aboutActions) || viewDef().about || "";
   $("view-about").textContent = about; $("view-about").hidden = !about;
@@ -1073,17 +1073,18 @@ function drawGuard() {
       h("p", { class: "hint" }, "The audit covers your whole history, so it is shown when the page is not narrowed to one project or session.")));
     return;
   }
-  const rails = st.rails.slice().sort((a, b) => (b.enabled - a.enabled) || (b.recent - a.recent) || (b.n - a.n));
+  const rank = { block: 0, warn: 1, note: 2 };
+  const rails = st.rails.slice().sort((a, b) => (b.enabled - a.enabled) || (!!b.n - !!a.n) || (rank[a.level] - rank[b.level]) || (b.open - a.open) || (b.n - a.n));
   const on = rails.filter((r) => r.enabled), caught = on.reduce((n, r) => n + r.recent, 0), serious = guardCount();
+  const total = on.reduce((n, r) => n + r.n, 0);
   const ago = (ts) => { const m = Math.max(0, Math.round((Date.now() / 1000 - ts) / 60)); return m < 2 ? "a moment ago" : m < 90 ? m + " minutes ago" : m < 2880 ? Math.round(m / 60) + " hours ago" : Math.round(m / 1440) + " days ago"; };
 
   // ---- where things stand, and the two ways a policy is checked
-  const total = on.reduce((n, r) => n + r.n, 0);
   cards.push(h("section", { class: "panel hist wide gtop" + (serious ? " alert" : "") },
     h("h2", {}, "Audit", h("span", { class: "sub" }, "your policies, checked against everything Claude Code did")),
-    h("p", { class: "hlead" }, serious ? [h("b", {}, plural(serious, "finding")), " from the last 30 days to review, on a policy marked review or serious."]
-      : caught ? [h("b", {}, "Nothing left to review."), " " + plural(caught, "finding") + " in the last 30 days, all noted or reviewed."]
-        : [h("b", {}, "No findings"), " in the last 30 days against your " + plural(on.length, "policy").replace("policys", "policies") + "."]),
+    h("p", { class: "hlead" }, serious ? [h("b", {}, plural(serious, "finding")), " to review in your history, on a policy marked review or serious" + (caught ? ". " + fmt(caught) + " findings of every kind in the last 30 days." : ". None of any kind in the last 30 days.")]
+      : total ? [h("b", {}, "Nothing left to review."), " " + plural(total, "finding") + " in your history, all noted or reviewed."]
+        : [h("b", {}, "No findings"), " in your history against your " + fmt(on.length) + (on.length === 1 ? " policy." : " policies.")]),
     h("p", { class: "hint" }, "A finding is one action or one session where a policy may have been broken. Each lists the date, the session and the exact command, file or address. ",
       LIVE && total ? h("button", { class: "small", onclick: guardReport }, "Download all " + fmt(total) + " as a table") : null),
     h("div", { class: "gmodes" },
@@ -1380,15 +1381,16 @@ function drawHome() {
 
   // ---- the audit: findings against the person's policies
   if (GUARD.state) {
-    const st = GUARD.state, on = st.rails.filter((r) => r.enabled), hot = on.filter((r) => r.recent).sort((a, b) => (a.level === "note") - (b.level === "note") || b.open - a.open || b.recent - a.recent), serious = guardCount();
-    const caught = on.reduce((n, r) => n + r.recent, 0), toGuard = (name) => go("guard", () => { if (name) GUARD.open.add(name); });
-    cards.push(card("wide" + (serious ? " alert" : ""), "Audit", caught ? fmt(caught) + " findings in the last 30 days" + (serious ? ", " + fmt(serious) + " to review" : ", none left to review") : "no findings in the last 30 days",
-      hot.length ? hot.slice(0, 4).map((r) => h("button", { class: "hrow", title: "Click to see its findings", onclick: () => toGuard(r.name) },
-        h("span", { class: "hlabel" }, r.name), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (r.recent / hot.reduce((m, x) => Math.max(m, x.recent), 1)) * 100) + "%" })), h("span", { class: "hval" }, fmt(r.recent) + " · " + GUARD_WORDS[r.level])))
+    const st = GUARD.state, on = st.rails.filter((r) => r.enabled), rank = { block: 0, warn: 1, note: 2 }, hot = on.filter((r) => r.n).sort((a, b) => rank[a.level] - rank[b.level] || b.open - a.open || b.n - a.n), serious = guardCount();
+    const caught = on.reduce((n, r) => n + r.n, 0), toGuard = (name) => go("guard", () => { if (name) GUARD.open.add(name); });
+    const firm = hot.filter((r) => r.level !== "note"), shown = (firm.length ? firm : hot).slice(0, 4), notes = hot.filter((r) => r.level === "note").reduce((n, r) => n + r.n, 0);
+    cards.push(card("wide" + (serious ? " alert" : ""), "Audit", caught ? (serious ? fmt(serious) + " findings to review in your history" : "nothing left to review") + (firm.length && notes ? " · " + fmt(notes) + " more only noted" : "") : "no findings in your history",
+      shown.length ? shown.map((r) => h("button", { class: "hrow", title: "Click to see its findings", onclick: () => toGuard(r.name) },
+        h("span", { class: "hlabel" }, r.name), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (r.n / shown.reduce((m, x) => Math.max(m, x.n), 1)) * 100) + "%" })), h("span", { class: "hval" }, fmt(r.n) + " · " + GUARD_WORDS[r.level])))
         : h("p", { class: "hlead" }, h("b", {}, fmt(on.length) + (on.length === 1 ? " policy" : " policies")), " checked against everything Claude Code did: a force push, a deploy, a deleted folder, an opened secret."),
-      (() => { const newest = on.filter((r) => r.level !== "note").flatMap((r) => r.hits.filter((x) => !x.reviewed && x.text).slice(0, 3).map((x) => ({ r, x }))).sort((a, b) => (b.x.ts || 0) - (a.x.ts || 0))[0];
+      (() => { const newest = on.filter((r) => r.level !== "note").flatMap((r) => r.hits.filter((x) => !x.reviewed && x.text).slice(0, 3).map((x) => ({ r, x }))).sort((a, b) => rank[a.r.level] - rank[b.r.level] || (b.x.ts || 0) - (a.x.ts || 0))[0];
         return newest ? h("button", { class: "nrow", title: "Click to review it", onclick: () => toGuard(newest.r.name) },
-          h("span", { class: "ntext" }, "Newest: ", h("span", { class: newest.x.how === "model" ? "" : "mono" }, newest.x.text.length > 90 ? newest.x.text.slice(0, 88) + "…" : newest.x.text)),
+          h("span", { class: "ntext" }, newest.r.level === "block" ? "Most serious: " : "Newest to review: ", h("span", { class: newest.x.how === "model" ? "" : "mono" }, newest.x.text.length > 90 ? newest.x.text.slice(0, 88) + "…" : newest.x.text)),
           h("span", { class: "nfrom" }, newest.r.name + (newest.x.ts ? " · " + dateLabel(newest.x.ts) : ""))) : null; })(),
       h("p", { class: "hint" }, "Each finding is one action or session where a policy may have been broken. " + (st.live ? "Checked as it happens too. " : ""),
         more(serious ? "Review them" : "See your policies, or write your own", () => toGuard()))));
@@ -1505,7 +1507,7 @@ function drawHome() {
   if (W && (W.hours >= 1 || W.tools.length)) {
     const kinds = { command: "command", skill: "skill", helper: "helper" }, most = Math.max(1, ...W.tools.map((t) => t.n));
     cards.push(card("", "How you work", "",
-      W.hours >= 1 ? h("p", { class: "hlead" }, h("b", {}, (W.timed < 0.8 ? "At least " : "About ") + fmt(Math.round(W.hours)) + " hours"), " of Claude working, on " + plural(W.days, "active day") + ".") : null,
+      W.hours >= 1 && W.timed >= 0.5 ? h("p", { class: "hlead" }, h("b", {}, (W.timed < 0.8 ? "At least " : "About ") + fmt(Math.round(W.hours)) + " hours"), " of Claude working, on " + plural(W.days, "active day") + ".") : null,
       W.sideDays >= 2 ? h("p", { class: "hint" }, "On " + fmt(W.sideDays) + " of those days you ran sessions side by side, up to " + W.peak + " at once: " + fmt(W.together) + " of " + plural(W.sessions, "session") + " overlapped another.") : null,
       W.tools.length ? [h("h3", { class: "hbrief" }, "Your commands, skills and helpers"),
         ["command", "skill", "helper"].flatMap((k) => W.tools.filter((t) => t.kind === k).slice(0, 2)).map((t) => h("button", { class: "hrow", title: "Click to see where it ran", onclick: () => toActions((f) => { const k = A.toolNames.indexOf(t.tool); if (k >= 0) f.facets.tool = [k]; }) },
@@ -1590,8 +1592,8 @@ function drawHome() {
     const moneyCard = find("Where the money went") || find("What your plan was used for");
     if (moneyCard) { const top = sessions.slice().sort((a, b) => b.cost - a.cost); let half = 0, sum = 0; while (half < top.length && sum < spent / 2) sum += top[half++].cost;
       facts.push(["Where did the money go?", money(spent), (D.meta.pays === "flat" ? "worth at list prices" : "estimated at list prices") + " · half in " + plural(half, "session"), moneyCard]); }
-    if (GUARD.state && find("Audit")) { const n = guardCount(), all = GUARD.state.rails.filter((r) => r.enabled).reduce((k, r) => k + r.recent, 0);
-      facts.push(["Did anything happen that should not have?", n ? plural(n, "finding") + " to review" : all ? "Nothing left to review" : "Nothing found", n ? "from the last 30 days" : fmt(GUARD.state.rails.filter((r) => r.enabled).length) + " policies checked", find("Audit")]); }
+    if (GUARD.state && find("Audit")) { const n = guardCount(), all = GUARD.state.rails.filter((r) => r.enabled).reduce((k, r) => k + r.n, 0);
+      facts.push(["Did anything happen that should not have?", n ? plural(n, "finding") + " to review" : all ? "Nothing left to review" : "Nothing found", n ? "in your history" : fmt(GUARD.state.rails.filter((r) => r.enabled).length) + " policies checked", find("Audit")]); }
     if (find("Skills that fit your work") && SKILLS.state) { const k = SKILLS.state.found.length;
       facts.push(["Is there a skill for what I keep doing?", SKILLS.state.items ? (k ? plural(k, "skill") + " that fit" : "None that fit yet") : "Not looked yet", SKILLS.state.items ? "of " + fmt(SKILLS.state.items) + " published" : "one click to look", find("Skills that fit your work")]); }
     if (find("You keep typing these")) { const n = (HB.often || []).length + (HB.openers || []).length;

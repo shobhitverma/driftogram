@@ -992,6 +992,11 @@ def main(argv: list[str] | None = None) -> int:
         stats = session.build()  # builds the page once; the server keeps it until the store changes
         say(f"{summary.turns:,} turns and {summary.actions:,} actions"
             + (f" ({summary.new_turns} new)" if summary.new_turns else "") + f", read in {time.time() - started:.0f}s.")
+        past = store.db.execute("SELECT MIN(day), SUM(turns) FROM history_day WHERE dim='total'").fetchone()
+        if past and past[1] and int(past[1]) > summary.turns * 1.05:  # more was read than is shown in full: say so, and how to keep it
+            keep = store.get("keep") or str(LIMITS.detail_days)
+            say(f"Your history goes back to {past[0]}: {int(past[1]):,} turns in all. The page shows the last {keep} days in full ({summary.turns:,} turns);")
+            say("older days are kept as daily counts, on the Over time view. To keep every turn in full: driftogram --keep forever")
         say(f"{stats['topics']} topics." if stats["topics"] else
             f"Topics need {LIMITS.min_turns_for_topics} turns; you have {stats['turns']}. The page shows what there is.")
         asked, did = stats.get("flags_asks", stats["flags"]), stats.get("flags_actions", 0)
