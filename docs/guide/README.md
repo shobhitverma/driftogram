@@ -1,6 +1,6 @@
 # Using Driftogram
 
-Driftogram audits and guards Claude Code, for risky business. You set policies for what
+Risky business, supervised. Driftogram audits and guards Claude Code. You set policies for what
 should not happen without you; Driftogram checks everything Claude Code did against them and
 lists each finding to review, and it can ask you first or stop an action as it happens. It
 reads the session history on your computer and opens one interactive page: the audit's

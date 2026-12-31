@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "driftogram"
 version = "0.1.9"
-description = "Audit and guard Claude Code, for risky business: your policies checked against everything it did, on your own computer."
+description = "Risky business, supervised. Driftogram audits and guards Claude Code: your policies checked against everything it did, on your own computer."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"

@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://driftogram.com"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/banner.png" alt="Driftogram: audit and guard Claude Code, for risky business" width="820"></a>
+  <a href="https://driftogram.com"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/banner.png" alt="Driftogram. Risky business, supervised. Audit and guard Claude Code." width="820"></a>
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 
 # Driftogram
 
-**Audit and guard Claude Code, for risky business.** When a wrong command costs money,
+**Risky business, supervised.** Driftogram audits and guards Claude Code. When a wrong command costs money,
 breaks a rule or leaks what should have stayed put, you need to know what Claude Code did.
 Set your policies: no force push, no deploy without you, no opened secret; in finance and
 accounting, no write to the ledger and no payment file changed. Driftogram audits every
