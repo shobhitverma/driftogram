@@ -1,0 +1,43 @@
+# Where Driftogram looks for skills and plugins that fit your work.
+#
+# Each source is a public file that lists skills, with a line about each. Driftogram downloads
+# the file when you ask it to, and does the matching on your own computer: nothing about your
+# history is sent anywhere.
+#
+# To add a source for everyone, add an entry here and open a pull request. To add one only
+# for yourself, put the same kind of entry in skill-sources.toml in Driftogram's folder
+# (~/.driftogram). An entry there with the name of one below and `enabled = false` switches
+# that one off.
+#
+#   name     what the page calls the source
+#   kind     "marketplace": a Claude Code plugin marketplace file (.claude-plugin/marketplace.json)
+#            "list": a Markdown list, one item a line:  - [Name](https://link) - what it does
+#            "json": a JSON list of objects with "name", "description" and "url"
+#   url      where the file is. https only. A raw file address, not a web page.
+#   home     the page a person would open to read about the source
+#   install  optional: the command that installs an item, with {name} where its name goes
+
+[[source]]
+name = "Claude plugin directory"
+kind = "marketplace"
+url = "https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/.claude-plugin/marketplace.json"
+home = "https://github.com/anthropics/claude-plugins-official"
+install = "/plugin install {name}@claude-plugins-official"
+
+[[source]]
+name = "Claude Code skills (VoltAgent)"
+kind = "list"
+url = "https://raw.githubusercontent.com/VoltAgent/claude-code-skills/main/README.md"
+home = "https://github.com/VoltAgent/claude-code-skills"
+
+[[source]]
+name = "Awesome Claude Skills (Composio)"
+kind = "list"
+url = "https://raw.githubusercontent.com/ComposioHQ/awesome-claude-skills/master/README.md"
+home = "https://github.com/ComposioHQ/awesome-claude-skills"
+
+[[source]]
+name = "Awesome Claude Code"
+kind = "list"
+url = "https://raw.githubusercontent.com/hesreallyhim/awesome-claude-code/main/README.md"
+home = "https://github.com/hesreallyhim/awesome-claude-code"

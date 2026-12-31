@@ -122,6 +122,15 @@ class Limits:
     map_sample: int = 3000  # the optional map's layout is learned on at most this many; the rest sit beside them
     fit_sample: int = 5000  # topics are fitted on at most this many items; the rest are placed into them
     chunk: int = 2000  # items handled at a time when placing, so memory does not grow with history
+    # Skills that fit the work: how close a prompt and a skill's line must be once what all have
+    # in common is taken away, and how many prompts it takes before a skill is suggested.
+    skills_close: float = 0.43
+    skills_min_prompts: int = 5
+    skills_min_sessions: int = 3
+    skills_min_turns: int = 60
+    skills_min_catalog: int = 30
+    skills_shown: int = 8
+    skills_per_source: int = 4000
 
 
 LIMITS = Limits()

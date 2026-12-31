@@ -27,7 +27,7 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="driftogram",
         description="Risky business, supervised. Driftogram audits and guards Claude Code: your policies checked against everything it did, and a local picture of the work.")
-    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze", "ask", "brief", "audit", "guard"], help="optional sub-command (guard is the former name of audit)")
+    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze", "ask", "brief", "audit", "guard", "skills"], help="optional sub-command (guard is the former name of audit)")
     p.add_argument("query", nargs="*", help="find, skill: what to look for, in your own words. ask: a question about your history. ignore: how the prompts to leave out start")
     p.add_argument("--version", action="version", version=f"driftogram {__version__}")
     p.add_argument("--no-open", action="store_true", help="print the address instead of opening a browser")
@@ -517,6 +517,35 @@ def _guard(store: Store, args) -> int:
     return 3 if args.check and action == "check" and serious else 0
 
 
+def _skills(store: Store, args) -> int:
+    """Skills and plugins that fit the work in the history. The lists are downloaded only on --update."""
+    from . import suggest
+
+    if args.update or "update" in args.query:
+        say("Reading the lists of skills. Nothing about your history is sent; the matching is done here.")
+        report = suggest.update(store)
+        for source in report["sources"]:
+            say(f"  {source['name']}: " + (f"{source['items']:,} items" if not source["error"] else f"could not be read ({source['error']})"))
+    found = suggest.state(store)
+    if not found["items"]:
+        print("No list of skills has been read yet. Read them: driftogram skills --update")
+        print("It downloads these public lists, and sends nothing about your history:")
+        for source in found["listed"]:
+            print(f"  {source['name']}" + (f"  {source['home']}" if source["home"] else ""))
+        print(f"Add your own, or switch one off, in {found['file']}")
+        return 0
+    if not found["found"]:
+        print(f"None of the {found['items']:,} skills listed is close to what you keep asking for, or you already use the ones that are.")
+        return 0
+    print(f"Skills close to what you keep asking for, from {found['items']:,} listed (read {_when(found['at'])}):")
+    for item in found["found"]:
+        print(f"\n{item['name']}  ({item['source']})")
+        print(f"  {item['about']}")
+        print(f"  close to {item['prompts']} of your prompts in {item['sessions']} sessions, such as “{item['examples'][0]}”")
+        print(f"  {item['install'] or item['url']}")
+    return 0
+
+
 def _brief(store: Store, days: int) -> int:
     """The last few days, written up by Claude or the local model."""
     from . import ai, notes
@@ -766,6 +795,8 @@ def main(argv: list[str] | None = None) -> int:
             return _brief(store, args.days or 7)
         if args.command in ("audit", "guard"):
             return _guard(store, args)
+        if args.command == "skills":
+            return _skills(store, args)
         for flag, value in (("keep", args.keep), ("history", args.history)):
             if value:
                 if value != "forever" and not value.isdigit():

@@ -1500,17 +1500,50 @@ function drawHome() {
       b ? b.parts.map((part) => [h("h3", { class: "hbrief" }, part.title), h("ul", { class: "hbrief" }, part.lines.map((text) => h("li", {}, text)))]) : null,
       b && b.parts.length ? h("p", { class: "hint" }, h("button", { class: "small", onclick: () => copyText(b.markdown, "The brief is copied as Markdown.") }, "Copy the brief"),
         " This is " + b.model + "’s reading of " + (b.source === "prompts" ? "what you typed in " : "its notes on ") + plural(b.read, "session") + ", not a count. ", h("button", { class: "link", onclick: () => { BRIEF.found = null; writeBrief(); } }, "Write it again")) : null) : null)); }
+  // ---- skills other people have published that fit what this person keeps asking for
+  if (!D.meta.project && p.text && SKILLS.state) {
+    const st = SKILLS.state, listed = st.listed || [], away = listed.filter((x) => !x.local);
+    const names = (list) => list.map((x, k) => [k ? ", " : "", x.home ? h("a", { href: x.home, target: "_blank", rel: "noopener noreferrer" }, x.name) : x.name]);
+    const look = (label) => LIVE ? h("button", { class: "small" + (st.items ? "" : " go"), disabled: SKILLS.busy ? "" : null, onclick: findSkills }, SKILLS.busy ? "Reading the lists…" : label) : null;
+    const promise = "Nothing about your history is sent: each list is downloaded whole, and the matching is done on this computer.";
+    const see = (item) => { if (!p.idIndex) p.idIndex = new Map(p.id.map((id, i) => [id, i])); return item.turns.map((id) => p.idIndex.get(id)).filter((i) => i !== undefined); };
+    if (!st.items) cards.push(card("wide quiet", "Skills that fit your work", "",
+      h("p", { class: "hlead" }, "Other people have published skills for a lot of common work. Driftogram can look for the ones close to what you keep asking for, and leave out the ones you already use."),
+      h("p", { class: "hint" }, look("Look for skills"), LIVE ? " It reads " : "In a terminal: ", LIVE ? null : code("driftogram skills --update"), LIVE ? null : ". It reads ", names(away), ". ", promise),
+      SKILLS.error ? h("p", { class: "hint warn" }, SKILLS.error) : null));
+    else cards.push(card("wide", "Skills that fit your work", st.found.length ? "published by others, close to what you keep asking for" : "",
+      st.found.length ? st.found.map((item) => h("div", { class: "hask" },
+        h("div", { class: "htext" },
+          h("div", {}, item.url ? h("a", { class: "hskill", href: item.url, target: "_blank", rel: "noopener noreferrer" }, item.name) : h("b", {}, item.name), h("span", { class: "badge off" }, item.source)),
+          h("div", { class: "hsub wrap" }, item.about),
+          h("div", { class: "hsub wrap" }, "Close to " + plural(item.prompts, "prompt") + " of yours in " + plural(item.sessions, "session") + ", such as “" + item.examples[0] + "”")),
+        h("button", { class: "small", onclick: () => seeTurns(see(item), "close to " + item.name) }, "See them"),
+        item.install ? h("button", { class: "small go", onclick: () => copyText(item.install, "Copied. Paste it into Claude Code to install " + item.name + ".") }, "Copy the install command") : null))
+        : h("p", { class: "hlead" }, "None of the " + fmt(st.items) + " skills listed is close to what you keep asking for, or you already use the ones that are."),
+      h("p", { class: "hint" }, "A skill is someone else’s work: read what it does before you install it. From " + fmt(st.items) + " listed in ", names(listed.filter((x) => x.home)), listed.some((x) => x.local) ? " and the plugin lists on this computer" : "", st.at ? ", read " + dateLabel(st.at) + ". " : ". ", look("Read the lists again"), " ", promise, " Add a list of your own in ", code("skill-sources.toml"), " in Driftogram’s folder."),
+      SKILLS.error ? h("p", { class: "hint warn" }, SKILLS.error) : null));
+  }
+
   // ---- cost is what people ask about first: its card goes right under the audit
   { const titled = (t) => cards.findIndex((c) => c.getAttribute && c.getAttribute("data-card") === t);
     const from = Math.max(titled("Where the money went"), titled("What your plan was used for"));
     if (from > 0) { const [moved] = cards.splice(from, 1); const audit = titled("Audit"), asked = titled("Ask your whole history a question"); cards.splice(Math.max(audit, asked, 0) + 1, 0, moved); } }
   // ---- start with: the questions this page answers, each a jump to its card
   const jumps = [["Where did the money go?", "Where the money went"], ["Where did the money go?", "What your plan was used for"], ["Did anything happen that should not have?", "Audit"],
-    ["What do I keep retyping?", "You keep typing these"], ["Why did things fail?", "Why actions failed"], ["What changed?", "What changed, and what went badly"]]
+    ["What do I keep retyping?", "You keep typing these"], ["Is there a skill for this?", "Skills that fit your work"], ["Why did things fail?", "Why actions failed"], ["What changed?", "What changed, and what went badly"]]
     .map(([q, title]) => [q, cards.find((c) => c.getAttribute && c.getAttribute("data-card") === title)]).filter(([, c]) => c);
   if (jumps.length > 1) cards.splice(1, 0, h("nav", { class: "hjump wide", "aria-label": "What this page answers" }, h("span", {}, "Start with"),
     jumps.map(([q, c]) => h("button", { class: "small", onclick: () => { c.scrollIntoView({ behavior: "smooth", block: "start" }); c.classList.add("lit"); setTimeout(() => c.classList.remove("lit"), 1600); } }, q))));
   box.replaceChildren(...cards);
+}
+
+// Skills that fit the work: the lists are read only when the person presses the button.
+const SKILLS = { state: D.skills || null, busy: false, error: "" };
+async function findSkills() {
+  if (SKILLS.busy) return;
+  Object.assign(SKILLS, { busy: true, error: "" }); drawHome();
+  try { SKILLS.state = await api("/api/skills/update", {}); D.skills = SKILLS.state; } catch (e) { SKILLS.error = "Could not read the lists: " + String(e.message || e); }
+  SKILLS.busy = false; if (showing("home")) drawHome();
 }
 
 // The week, written up by the local model from its notes. Kept until the page is reloaded.

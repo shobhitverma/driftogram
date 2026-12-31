@@ -31,6 +31,10 @@ def build_page(store: Store, project: str | None, names: str, name_model: str,
     from . import notes
 
     data["meta"]["answers"] = notes.answers_state(store)
+    if project is None and not sessions:  # skills that fit are about the whole history
+        from . import suggest
+
+        data["skills"] = suggest.state(store)
     stats = {
         "turns": data["asks"]["n"], "actions": data["actions"]["n"],
         "topics": sum(1 for t in data["asks"]["topics"] if t["parent"] == -1 and not t["provisional"]),
@@ -338,6 +342,31 @@ class App:
             raise ValueError("Nothing in your history is close to that question")
         return {"answer": found.text, "sessions": found.sessions, "read": found.read, "model": label,
                 "prompts": found.prompts, "pulled": found.pulled}
+
+    def skills_update(self) -> dict:
+        """Read the lists of skills again and match them. In a process of its own, so the
+        embedding model is let go afterwards."""
+        from . import suggest
+
+        if os.environ.get("DRIFTOGRAM_INPROCESS"):
+            store = self.open_store()
+            try:
+                suggest.update(store)
+                found = suggest.state(store)
+            finally:
+                store.close()
+        else:
+            import subprocess
+            import sys
+
+            done = subprocess.run([sys.executable, "-c", "import sys; from driftogram import suggest; sys.exit(suggest.main_update())"],
+                                  capture_output=True, text=True, check=False, timeout=300)
+            try:
+                found = json.loads(done.stdout.strip().splitlines()[-1])
+            except (ValueError, IndexError) as error:
+                raise ValueError("The lists of skills could not be read: " + ((done.stderr or "").strip().splitlines() or ["no output"])[-1][:200]) from error
+        self.invalidate()
+        return found
 
     def _answering(self, store: Any) -> Any:
         """Who answers, as a context: (settings, the function that asks, a name to show).
@@ -802,6 +831,8 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.search(body))
                 if path == "/api/ask":
                     return self._json(app.ask(body))
+                if path == "/api/skills/update":
+                    return self._json(app.skills_update())
                 if path == "/api/ai/answers":
                     return self._json(app.choose_answers(body))
                 if path == "/api/brief":

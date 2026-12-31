@@ -30,6 +30,7 @@ The page opens on **Highlights**. Each card is one finding and what to do about 
 |---|---|
 | **Find a session by what you remember** | Type it in your own words. The sessions closest in meaning are listed, each with the command that resumes it. |
 | **You keep typing these** | The prompts you have asked again and again. **Copy a skill request** copies a request for Claude Code to write a skill from them; **See them** lists the turns. Under them, **Short ones, typed word for word**: a few words typed five or more times, such as a commit-and-push at the end of the work, or a command of your own. **Copy a request to automate it** asks Claude Code whether a line in CLAUDE.md, a slash command or a hook fits. |
+| **Skills that fit your work** | Skills and plugins other people have published that are close to what you keep asking for, leaving out the ones you already use. Each says how many of your prompts it is close to, with one of them, and links to where it lives. **Look for skills** reads the public lists; see [below](#skills-that-fit-your-work). |
 | **You said go ahead N times** | Turns that were only a yes, and the topics they come up in. Each is a moment Claude stopped and waited. |
 | **You said no N times** | Plans you sent back, tools you refused, turns you stopped, by topic. These are your decisions, so they are not counted as failed actions. |
 | **Why actions failed** | Failed actions by cause: a command that ended in an error, an edit before a read, a hook or permission, something that was not there, a timeout. Click a cause to see the actions. |
@@ -71,6 +72,55 @@ of the questions the page answers; each one takes you to its card. **Ask your wh
 a question** takes a question and answers it from your own prompts closest to it, and from
 a local model's notes when there are any. Claude answers unless you set a local model to;
 see [who answers](08-insights-from-a-local-model.md#ask-a-question-of-your-whole-history).
+
+### Skills that fit your work
+
+People publish skills for a lot of common work: database migrations, tests in a given
+framework, release notes, a design system. It is easy to keep doing by hand what a skill
+would do for you, simply because you never came across it.
+
+Press **Look for skills** on the Highlights card, or run `driftogram skills --update`.
+Driftogram downloads a few public lists of skills and plugins, then compares each line of
+them with your own prompts, on your computer. A skill is suggested when it is close to at
+least five of your prompts in three or more sessions, and you do not already use it.
+
+- **Nothing about your history is sent.** Each list is one fixed address, downloaded whole.
+  Nothing is searched for on anyone's server; the matching happens here.
+- **Each suggestion shows its evidence**: how many of your prompts it is close to, one of
+  them, and **See them** for the rest.
+- **A skill is someone else's work.** Follow the link and read what it does before you
+  install it. Driftogram does not install anything.
+- The lists are read only when you ask. **Read the lists again** picks up what is new.
+
+![The card Skills that fit your work: eight skills, each with the list it came from, one line about what it does, how many prompts and sessions it is close to with one prompt quoted, and a See them button.](img/skills.webp "Skills matched to the example history. The prompts quoted are made up; the skills are real entries from the public lists.")
+
+**Where it looks.** The lists that come with Driftogram are the Claude plugin directory and
+three widely used community lists; the card names them, with links. Plugin marketplaces you
+have already added to Claude Code are read from your disk, with no download. To add a list
+of your own, or switch one off, write `skill-sources.toml` in Driftogram's folder
+(`~/.driftogram`):
+
+```toml
+[[source]]
+name = "Our team's skills"
+kind = "list"          # a Markdown list:  - [Name](https://link) - what it does
+url = "https://raw.githubusercontent.com/our-org/skills/main/README.md"
+home = "https://github.com/our-org/skills"
+
+[[source]]
+name = "Our marketplace"
+kind = "marketplace"   # a Claude Code plugin marketplace file
+url = "https://raw.githubusercontent.com/our-org/plugins/main/.claude-plugin/marketplace.json"
+install = "/plugin install {name}@our-org"
+
+[[source]]
+name = "Awesome Claude Code"   # the name of one that comes with Driftogram
+enabled = false                # switches it off
+```
+
+`kind` can also be `json`: a list of objects with `name`, `description` and `url`. Only
+`https` addresses are read. To add a list for everyone, see
+[CONTRIBUTING](../../CONTRIBUTING.md#adding-a-list-of-skills).
 
 ## Prompts and Actions
 

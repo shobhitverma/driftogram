@@ -557,3 +557,17 @@ def test_guardrails_are_written_tried_and_switched_from_the_page(running):
     status, text = call(base, "/api/guard/report.csv", token)
     assert status == 200 and text.startswith("when,policy,level") and ",Make,review," in text
 
+
+
+def test_the_page_reads_the_lists_of_skills_only_when_asked(running, monkeypatch):
+    from driftogram import suggest
+
+    base, token = running
+    asked = []
+    listing = b"- [make-helper](https://example.com/make) - Write and repair a Makefile and its targets for a project\n"
+    monkeypatch.setattr(suggest, "_download", lambda url: asked.append(url) or listing)
+    assert call(base, "/api/skills/update", None, {})[0] == 403 and asked == []
+    status, body = call(base, "/api/skills/update", token, {})
+    state = json.loads(body)
+    assert status == 200 and asked and all(url.startswith("https://") for url in asked)
+    assert state["items"] >= 1 and {"name", "home", "local"} <= set(state["listed"][0]) and isinstance(state["found"], list)

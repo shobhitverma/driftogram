@@ -45,7 +45,8 @@ These are the promises the tool makes to its users. A change that breaks one wil
 1. **Nothing leaves the machine** except what the user chooses: topic naming through
    their own `claude` command; a question, a week's write-up or a policy draft, sent to
    Claude the same way only when they ask for one, unless they set a local model to do it
-   (`--names keywords` turns all of Claude off); and the insights, which
+   (`--names keywords` turns all of Claude off); public lists of skills, downloaded whole
+   when they ask, with nothing from their history in the request; and the insights, which
    send session text only to the AI model they set with `driftogram ai use` (a policy set
    to ask the model as it happens sends that one action to the same model). From the page,
    that model can only be on this computer or the local network. No telemetry, no analytics,
@@ -77,6 +78,7 @@ These are the promises the tool makes to its users. A change that breaks one wil
 | `src/driftogram/search.py`, `skill.py`, `recap.py`, `share.py` | Find by meaning, the skill request, the Markdown recap, the share card |
 | `src/driftogram/ai.py`, `notes.py` | The connection to a local AI model; what it is asked about each session, the weekly brief, and answering a question from its notes plus the prompts a search by meaning finds for it |
 | `src/driftogram/guard.py` | The audit and the guard: policies (called guardrails in the code), the starter and ready-made sets, the check over stored actions, findings and their reviewed marks, the findings table, and the hook that checks an action before it runs. Standard library only, because the hook imports it on every action |
+| `src/driftogram/suggest.py`, `skill_sources.toml` | Skills that fit the work: the lists of skills to read, reading them, and matching them to the stored prompts on the person's computer |
 | `src/driftogram/build.py`, `render.py`, `server.py` | Builds the page data, renders it, serves it and answers the page's requests |
 | `src/driftogram/web/` | The page itself: plain HTML, CSS and JavaScript, no build step |
 | `src/driftogram/config.py` | Every threshold and default |
@@ -97,3 +99,25 @@ step in `store.py` that upgrades older files, and a test for it.
 
 By contributing you agree that your contribution is licensed under the
 [Apache License 2.0](LICENSE), the licence of this project.
+
+## Adding a list of skills
+
+Driftogram suggests skills that fit a person's work from public lists. The lists it reads by
+default are in [`src/driftogram/skill_sources.toml`](src/driftogram/skill_sources.toml). To
+add one, add an entry there and open a pull request:
+
+```toml
+[[source]]
+name = "What the page should call it"
+kind = "list"          # or "marketplace", or "json"; the file's header says what each is
+url = "https://raw.githubusercontent.com/owner/repo/main/README.md"
+home = "https://github.com/owner/repo"
+```
+
+A good source is public, kept up to date, served as a raw file over https, and has one line
+about each item. Try it first in your own `~/.driftogram/skill-sources.toml`, run
+`driftogram skills --update`, and say in the pull request how many items it gave. The whole
+file is downloaded and nothing is sent with the request; a source that needs a search
+request with words from someone's history does not fit, because that would send their work
+to a server.
+
