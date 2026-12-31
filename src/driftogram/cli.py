@@ -403,6 +403,9 @@ def _when(ts: float) -> str:
     return datetime.fromtimestamp(ts).strftime("%b %d %H:%M") if ts else ""
 
 
+_MODES = {"on": "on: it asks first, or stops", "watch": "on watch only: it writes down what it would have asked or stopped, and lets everything through", "off": "off"}
+
+
 def _guard(store: Store, args) -> int:
     """The audit: show policies and findings, add, remove, try, check the history, write a report, and switch real-time checking."""
     from . import guard
@@ -412,15 +415,27 @@ def _guard(store: Store, args) -> int:
     rest = " ".join(words[1:]).strip()
     fresh = guard.write_starters()
     if action == "live":
-        if rest not in ("on", "off"):
-            print(f"Real-time checking is {'on' if guard.live_is_on() else 'off'}. Change it: driftogram audit live on | off")
+        if rest not in ("on", "off", "watch"):
+            print(f"The guard is {_MODES[guard.mode()]}. Change it: driftogram audit live on | watch | off")
             return 0
         try:
-            print(guard.set_live(rest == "on"))
+            said = guard.set_live(rest != "off")
+            guard.set_watch(rest == "watch")
+            print("Watch only: nothing is asked or stopped. What would have been is listed by: driftogram audit check" if rest == "watch" else said)
         except ValueError as error:
             print(error)
             return 1
         return 0
+    if action == "status":
+        health = guard.health()
+        print(f"The guard is {_MODES[health['mode']]}.")
+        print("Connected through " + ("Driftogram's Claude Code plugin." if health["plugin"] else f"a hook in Claude Code's settings.json: {health['hook']}" if health["hook"]
+              else "nothing: there is no hook. Put it back with: driftogram audit live on"))
+        print(f"{health['policies']} policies on: {health['asks']} ask first, {health['stops']} stop the action, the rest are noted.")
+        print("A harmless command (ls -la): " + ("let through, nothing said." if health["quiet"] else "a policy matches it; check your patterns."))
+        print("A force push: " + ("caught by " + ", ".join(health["risky"]) + "." if health["risky"] else "no policy catches it."))
+        print("Last checked an action: " + (_when(health["seen"]) if health["seen"] else "not yet; it starts with your next Claude Code session") + ".")
+        return 0 if health["connected"] or health["mode"] == "off" else 1
     if action == "add" and args.pack:
         try:
             added = guard.add_pack(args.pack)
@@ -483,7 +498,8 @@ def _guard(store: Store, args) -> int:
         print("driftogram audit add --pack finance   add a ready-made set of policies")
         print("driftogram audit remove NAME | on NAME | off NAME")
         print('driftogram audit test "a command"     which policies it would break')
-        print("driftogram audit live on | off        also check each action as it happens, through a Claude Code hook")
+        print("driftogram audit live on | watch | off   the guard: check each action as it happens. watch: write down, never interrupt")
+        print("driftogram audit status               whether the guard is connected and what it would do")
         return 2
     found = guard.scan(store.db)
     state = guard.state(store.db, each=10_000)
@@ -507,7 +523,7 @@ def _guard(store: Store, args) -> int:
             if len(hits) > 5:
                 print(f"    … and {len(hits) - 5:,} more. All of them: the Audit view of the page, or driftogram audit report")
     print()
-    print(f"Real-time checking is {'on' if state['live'] else 'off (driftogram audit live on)'}.")
+    print(f"The guard is {_MODES[guard.mode()]}." + ("" if state["live"] else " Turn it on: driftogram audit live on"))
     from . import ai, notes
 
     if any(r["ask"] and r["enabled"] for r in state["rails"]):

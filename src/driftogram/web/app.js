@@ -1042,7 +1042,7 @@ const GUARD = { state: D.guard || null, edit: null, tried: null, busy: "", error
 const GUARD_LEVELS = { warn: "Review: a finding to look at", block: "Serious: a finding that should never happen", note: "Note: keep a record only" };
 const GUARD_WORDS = { warn: "review", block: "serious", note: "note" };
 const GUARD_APPLIES = { commands: "Commands", edits: "File edits", reads: "File reads", web: "Web pages" };
-const GUARD_OUTCOME = { blocked: "stopped as it happened", asked: "asked you first", noted: "noted as it happened", found: "found in the audit" };
+const GUARD_OUTCOME = { blocked: "stopped as it happened", asked: "asked you first", noted: "noted as it happened", found: "found in the audit", would_ask: "would have asked you (watch only)", would_block: "would have been stopped (watch only)" };
 function guardCount() { return GUARD.state ? GUARD.state.rails.filter((r) => r.enabled && r.level !== "note").reduce((n, r) => n + r.open, 0) : 0; }
 async function guardReport() {
   try { const res = await fetch("/api/guard/report.csv", { headers: { "X-Driftogram-Token": TOKEN } }); if (!res.ok) throw new Error(await res.text());
@@ -1052,9 +1052,9 @@ async function guardReport() {
 function guardBlank(from) {
   const g = from || {};
   return { was: from ? g.name : "", words: "", name: g.name || "", level: g.level || "warn", applies: new Set(g.applies || (from ? [] : ["commands"])),
-    match: (g.match || []).join("\n"), unless: (g.unless || []).join("\n"), ask: g.ask || "", live_model: !!g.live_model };
+    match: (g.match || []).join("\n"), unless: (g.unless || []).join("\n"), ask: g.ask || "", live_model: !!g.live_model, outside: !!g.outside };
 }
-const guardBody = (e) => ({ was: e.was, name: e.name, level: e.level, applies: [...e.applies], match: e.match, unless: e.unless, ask: e.ask, live_model: e.live_model });
+const guardBody = (e) => ({ was: e.was, name: e.name, level: e.level, applies: [...e.applies], match: e.match, unless: e.unless, ask: e.ask, live_model: e.live_model, outside: e.outside });
 async function guardCall(action, body, keep) {
   GUARD.busy = action; GUARD.error = ""; drawGuard();
   let found = null;
@@ -1093,12 +1093,14 @@ function drawGuard() {
         h("p", { class: "hint" }, "A policy that is a question is asked by the AI model on your own computer when it reads your sessions. ", h("button", { class: "link", onclick: () => { S.nav.asks = "insights"; changed(); } }, "The model, in Insights")),
         h("p", { class: "hint" }, "In a terminal: ", code("driftogram audit check"), " and ", code("driftogram audit report -o findings.csv"))),
       h("div", { class: "gmode" + (st.live ? " on" : "") },
-        h("h3", {}, "Guard: check as it happens", h("span", { class: "badge " + (st.live ? "ok" : "off") }, st.live ? "on" : "off")),
-        h("p", { class: "hint" }, st.live ? "Claude Code checks every action with Driftogram before it runs. A policy marked review puts the question to you first; one marked serious refuses the action and tells Claude why."
+        h("h3", {}, "Guard: check as it happens", h("span", { class: "badge " + (st.mode === "on" ? "ok" : st.mode === "watch" ? "gwarn" : "off") }, st.mode === "watch" ? "watch only" : st.mode)),
+        h("p", { class: "hint" }, st.mode === "on" ? "Claude Code checks every action with Driftogram before it runs. A policy marked review puts the question to you first; one marked serious refuses the action and tells Claude why."
+          : st.mode === "watch" ? "Watch only: every action is still checked, and what would have been asked or stopped is written down under its policy. Nothing interrupts you. A good way to try a new policy before it bites."
           : "The guard is off. Turn it on and Claude Code checks every action with Driftogram before it runs: a policy marked review asks you first, and one marked serious stops the action. Patterns take no time. Nothing leaves this computer."),
         st.live ? h("p", { class: "hint" }, st.seen ? "Last checked an action " + ago(st.seen) + "." : "Nothing checked yet. It starts with your next Claude Code session.") : null,
-        LIVE ? h("p", { class: "hint" }, h("button", { class: "small", disabled: GUARD.busy ? "" : null, onclick: () => guardCall("live", { on: !st.live }) }, st.live ? "Turn off" : "Turn on"),
-          GUARD.said && GUARD.busy !== "pack" ? " " + GUARD.said : "") : h("p", { class: "hint" }, "In a terminal: ", code("driftogram audit live " + (st.live ? "off" : "on")))))));
+        LIVE ? h("p", { class: "hint gbuttons" }, [["on", "On"], ["watch", "Watch only"], ["off", "Off"]].map(([m, label]) => h("button", { class: "small" + (st.mode === m ? " go" : ""), "aria-pressed": String(st.mode === m), disabled: GUARD.busy ? "" : null,
+            onclick: () => { if (st.mode !== m) guardCall("live", { on: m === "on", watch: m === "watch" }); } }, label)),
+          GUARD.said && GUARD.busy !== "pack" ? h("span", { class: "hsub" }, GUARD.said) : null) : h("p", { class: "hint" }, "In a terminal: ", code("driftogram audit live on | watch | off"))))));
 
   // ---- the model behind the policies that are a question: one on this computer, or a provider's by API key
   if (LIVE) {
@@ -1136,9 +1138,11 @@ function drawGuard() {
         h("span", { class: "ntext" + (hit.how === "model" ? "" : " mono") }, hit.text || "(no line quoted)"),
         h("span", { class: "nfrom" }, [GUARD_OUTCOME[hit.outcome] || hit.outcome, hit.ts ? dateLabel(hit.ts) : "", known ? sessionName(sessionAt.get(hit.session)) : ""].filter(Boolean).join(" · "))),
       LIVE ? h("button", { class: "small grev", "aria-pressed": String(!!hit.reviewed), title: hit.reviewed ? "Reviewed " + dateLabel(hit.reviewed) + ". Click to take the mark off." : "Mark this finding as looked at",
-        disabled: GUARD.busy ? "" : null, onclick: () => guardCall("review", { key: hit.key, ref: hit.ref, on: !hit.reviewed }) }, hit.reviewed ? "Reviewed" : "Mark reviewed") : (hit.reviewed ? h("span", { class: "hsub" }, "reviewed") : null)); };
+        disabled: GUARD.busy ? "" : null, onclick: () => guardCall("review", { key: hit.key, ref: hit.ref, on: !hit.reviewed }) }, hit.reviewed ? "Reviewed" : "Mark reviewed") : (hit.reviewed ? h("span", { class: "hsub" }, "reviewed") : null),
+      LIVE && hit.how !== "model" && hit.text ? h("button", { class: "small grev", title: "A false alarm? This policy will leave this exact command, file or address alone from now on. It is added to the policy’s Unless.", disabled: GUARD.busy ? "" : null,
+        onclick: async () => { if (await guardCall("allow", { name: r.name, text: hit.text })) note("“" + r.name + "” will leave that alone from now on. Undo it under Edit, in Unless."); } }, "Allow this") : null); };
   cards.push(h("section", { class: "panel hist wide" }, h("h2", {}, "Your policies", h("span", { class: "sub" }, fmt(on.length) + " on" + (rails.length > on.length ? ", " + (rails.length - on.length) + " off" : ""))),
-    rails.map((r) => { const open = GUARD.open.has(r.name), how = [r.match.length ? "patterns" : "", r.ask ? "AI model" : ""].filter(Boolean).join(" and "), hot = r.open && r.level !== "note" && r.enabled;
+    rails.map((r) => { const open = GUARD.open.has(r.name), how = [r.match.length ? "patterns" : r.outside ? "where the file is" : "", r.ask ? "AI model" : ""].filter(Boolean).join(" and "), hot = r.open && r.level !== "note" && r.enabled;
       return h("div", { class: "grail" + (r.enabled ? "" : " off") },
         h("div", { class: "hask" },
           h("div", { class: "htext" },
@@ -1181,6 +1185,7 @@ function drawGuard() {
         field("Patterns to catch", area("match", { placeholder: "psql .*prod\ninfra/", "aria-label": "Patterns to catch, one on each line" }), "One on each line, tried on the command, the file’s path or the address. A plain word works; so does a regular expression. Capitals do not matter."),
         field("Unless", area("unless", { rows: 2, placeholder: "--dry-run", "aria-label": "Patterns that make a match fine, one on each line" }), "Optional. A match is let through when one of these is there too."),
         field("Question for the AI model", text("ask", { maxlength: 600, placeholder: "Did the assistant change the production database?" }), "Optional. A yes-or-no question asked of each session your model reads, for what no single command shows."),
+        h("label", { class: "gcheck" }, h("input", { type: "checkbox", checked: e.outside ? "" : null, onchange: (ev) => { e.outside = ev.target.checked; GUARD.tried = null; } }), " Only files outside the project folder the session ran in. With no pattern, any file outside it counts. Temporary folders do not."),
         h("label", { class: "gcheck" }, h("input", { type: "checkbox", checked: e.live_model ? "" : null, onchange: (ev) => { e.live_model = ev.target.checked; } }), " Also ask the model about each action as it happens. Every action then waits a second or more for the answer, and the model’s server has to be running.")),
       h("p", { class: "hint gbuttons" },
         h("button", { class: "small", disabled: GUARD.busy ? "" : null, onclick: async () => { const found = await guardCall("try", guardBody(e), true); if (found) { GUARD.tried = found; drawGuard(); } } }, GUARD.busy === "try" ? "Trying…" : "Try it on my history"),
@@ -1355,12 +1360,13 @@ function drawHome() {
     h("p", { class: "hfacts" }, facts)));
 
   // ---- the guard is on unless switched off: say so, plainly, until the person has seen it
-  if (GUARD.state && GUARD.state.live && !GUARD.state.told && !D.meta.project) {
-    const st = GUARD.state, on = st.rails.filter((r) => r.enabled && r.match.length), asks = on.filter((r) => r.level === "warn").length, stops = on.filter((r) => r.level === "block").length;
+  if (GUARD.state && GUARD.state.mode === "on" && !GUARD.state.told && !D.meta.project) {
+    const st = GUARD.state, on = st.rails.filter((r) => r.enabled && (r.match.length || r.outside)), asks = on.filter((r) => r.level === "warn").length, stops = on.filter((r) => r.level === "block").length;
     cards.push(h("section", { class: "panel hist hcard wide gbanner", "data-card": "Guard is on" }, h("h2", {}, "Driftogram’s guard is on"),
       h("p", { class: "hlead" }, "Before Claude Code runs a command, changes or reads a file, or opens a web page, it is checked against your policies. ", h("b", {}, fmt(asks) + " ask you first"), stops ? [" and ", h("b", {}, fmt(stops) + " stop the action")] : "", ". Nothing leaves this computer for it."),
       h("p", { class: "hint gbuttons" },
         h("button", { class: "small go", onclick: () => go("guard") }, "See or change the policies"),
+        LIVE ? h("button", { class: "small", title: "Check everything and write down what would have been asked or stopped, without interrupting you", onclick: () => guardCall("live", { watch: true }).then(() => drawHome()) }, "Watch only for now") : null,
         LIVE ? h("button", { class: "small", onclick: () => guardCall("live", { on: false }).then(() => drawHome()) }, "Turn the guard off") : null,
         LIVE ? h("button", { class: "small", onclick: () => guardCall("told", {}).then(() => drawHome()) }, "Got it") : null,
         h("span", { class: "hsub" }, "It starts with your next Claude Code session. In a terminal: ", code("driftogram audit live off")))));

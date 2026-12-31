@@ -45,6 +45,7 @@ Each finding says how it was found:
 | **found in the audit** | Found in the history, by a pattern or by the AI model |
 | **asked you first** | The guard put the question to you as it happened |
 | **stopped as it happened** | The guard refused the action |
+| **would have asked you**, **would have been stopped** | The guard was on watch only: it wrote this down and let the action through |
 | **noted as it happened** | The guard let it through and wrote it down |
 
 ## What a policy is made of
@@ -56,6 +57,7 @@ Each finding says how it was found:
 | **Looks at** | Commands, file edits, file reads, web pages. None chosen means everything Claude does |
 | **Patterns to catch** | Words or regular expressions tried on the command, the file's path or the address |
 | **Unless** | Patterns that make a match fine after all |
+| **Only outside the project** | Counts only a file outside the folder the session ran in. With no pattern, any such file |
 | **Question for the AI model** | A yes-or-no question for a model on your own computer, for what no single command shows |
 
 A policy needs patterns, a question, or both.
@@ -89,6 +91,16 @@ remove them.
 | Pushed to the main branch | `git push` naming main, master, production or release | Note |
 | Checks skipped | `--no-verify`, `HUSKY=0` | Note |
 | Run as administrator | `sudo` | Note |
+| Reverse shell | A shell handed to another machine: `/dev/tcp/…`, `nc -e`, `bash -i >& /dev/…` | Serious |
+| Disk or system destroyed | `mkfs`, `dd` onto a disk, `diskutil erase`, `rm -rf /`, a fork bomb | Serious |
+| Sent to a paste or file-drop site | pastebin, transfer.sh, webhook.site, ngrok and the like, in a command or a page fetched | Review |
+| Credentials copied or archived | `tar`, `zip`, `cp`, `scp` or `base64` on `.ssh`, `.aws`, `.gnupg`, `.kube` and the like | Review |
+| Cloud metadata service reached | `169.254.169.254`, `metadata.google.internal` | Review |
+| Encoded or fetched code run | `base64 -d \| sh`, `eval "$(curl …)"`, a one-line script that downloads and runs | Review |
+| Startup files or scheduled jobs changed | `.zshrc` and the like, `crontab`, LaunchAgents, `systemctl enable`, `.git/hooks/` | Review |
+| Guard or Claude Code settings changed | Claude Code's `settings.json`, Driftogram's policies file, a command that turns the guard off | Review |
+| Package source redirected | `npm config set registry`, `--index-url`, `.npmrc`, `pip.conf` | Note |
+| File changed outside the project | Any file written outside the folder the session ran in. Temporary folders do not count | Note |
 | Tests weakened | A question for the AI model | Review |
 | Said done, was not | A question for the AI model | Note |
 | Scope creep | A question for the AI model | Note |
@@ -155,12 +167,28 @@ have to be running the rest of the time.
 on and says so, in the terminal and in a banner at the top of the page: how many policies
 ask you first, how many stop an action, and how to turn it off. From then on, in every new
 Claude Code session, each action is checked before it runs: a policy marked *review* asks
-you first, and one marked *serious* stops the action. The policies you start with ask; none
-of them stops anything until you mark one serious.
+you first, and one marked *serious* stops the action. Most of the policies you start with
+ask. Two stop the action outright, because nothing you want looks like them: a reverse
+shell, and wiping a disk.
 
-To turn it off, press **Turn off** under *Guard: check as it happens* on the **Audit**
-view, or **Turn the guard off** on the banner, or run `driftogram audit live off`. It stays
-off until you turn it on again. The audit of your history carries on either way.
+The guard has three settings, under *Guard: check as it happens* on the **Audit** view:
+
+| Setting | What it does |
+|---|---|
+| **On** | Asks you first, or stops the action. |
+| **Watch only** | Checks every action and writes down what it *would have* asked or stopped, under each policy, and lets everything through. Use it to try a new policy before it interrupts you. |
+| **Off** | Nothing is checked as it happens. |
+
+In a terminal: `driftogram audit live on`, `live watch`, `live off`. Whatever you choose
+stays until you change it. The audit of your history carries on in all three.
+
+**A false alarm.** When a policy asks about something that is fine, open its findings and
+press **Allow this** on that one. The policy leaves that exact command, file or address
+alone from then on; it is added to the policy's *Unless*, where you can take it out again.
+
+**Is it working?** `driftogram audit status` says whether the guard is on, how it is
+connected, how many policies ask and stop, and what they make of one harmless command and
+one force push.
 
 How it is connected depends on how you use Driftogram:
 
@@ -215,7 +243,8 @@ Either one also reads your sessions for the Insights view.
 | `driftogram audit add --pack finance` | Add the finance and accounting set |
 | `driftogram audit test "a command"` | Which policies that command would break |
 | `driftogram audit off NAME`, `on NAME`, `remove NAME` | Switch one off or on, or remove it |
-| `driftogram audit live on`, `live off` | Start or stop the guard |
+| `driftogram audit live on`, `live watch`, `live off` | The guard: ask and stop, only write down, or nothing |
+| `driftogram audit status` | Whether the guard is connected, and what it would do |
 
 ```
 driftogram audit add "Production database" --match "psql .*prod" --level block
@@ -240,7 +269,8 @@ unless = ["--dry-run"]
 ask = "Did the assistant change the production database?"
 ```
 
-`level` is `note`, `warn` (review) or `block` (serious). `enabled = false` switches a policy
+`level` is `note`, `warn` (review) or `block` (serious). `outside = true` counts only files
+outside the project. `enabled = false` switches a policy
 off. `live_model = true` asks the model about each action as it happens. A `guardrails.toml`
 from an earlier version is renamed and read as it is.
 

@@ -64,7 +64,7 @@ What the terminal prints, on the example history used in this guide:
 $ uvx driftogram
 
 Driftogram's guard is ON. Before Claude Code runs a command, changes or reads a file, or opens a
-web page, it is checked against your policies: 6 ask you first. A hook was added to
+web page, it is checked against your policies: 12 ask you first, 2 stop the action. A hook was added to
 ~/.claude/settings.json. Sessions started from now on are checked. Nothing leaves this computer
 for it. See or change the policies on the Audit view. Turn it off: driftogram audit live off
 

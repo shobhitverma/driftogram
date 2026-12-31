@@ -585,7 +585,13 @@ class App:
             if action == "try":
                 return guard.preview(store.db, body)
             if action == "live":
-                said = guard.set_live(bool(body.get("on")))
+                said = guard.set_live(bool(body.get("on")) or bool(body.get("watch")))
+                guard.set_watch(bool(body.get("watch")))
+                if body.get("watch"):
+                    said = "Watch only: nothing is asked or stopped. What would have been is written down here."
+            elif action == "allow":
+                guard.allow(name, str(body.get("text") or ""))
+                said = ""
             elif action == "save":
                 guard.put(body, was=str(body.get("was") or ""))
                 said = ""
@@ -882,7 +888,7 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.monitor(body))
                 if path == "/api/monitor/delete":
                     return self._json(app.monitor(body, remove=True))
-                if path.startswith("/api/guard/") and path.rsplit("/", 1)[1] in ("save", "delete", "switch", "try", "draft", "live", "pack", "review", "told"):
+                if path.startswith("/api/guard/") and path.rsplit("/", 1)[1] in ("save", "delete", "switch", "try", "draft", "live", "pack", "review", "told", "allow"):
                     return self._json(app.guard(body, path.rsplit("/", 1)[1]))
                 if path == "/api/analyse":
                     return self._json(app.read_sessions(body))
