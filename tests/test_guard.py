@@ -90,10 +90,11 @@ def test_the_starter_patterns(isolated, command, name):
     assert (name in hit) if name else hit == [], hit
 
 
-def test_the_hook_says_nothing_until_it_is_switched_on_and_never_fails(isolated, monkeypatch):
+def test_the_hook_says_nothing_once_it_is_switched_off_and_never_fails(isolated, monkeypatch):
     call = json.dumps({"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": "/work/demo", "tool_use_id": "toolu_1",
                        "tool_name": "Bash", "tool_input": {"command": "git push --force origin main"}})
     guard.write_starters()
+    guard.set_live(False)
     assert guard.hook(call) == "" and not guard.live_log().exists()  # off: nothing is checked or written
     assert "hook was added" in guard.set_live(True)
     answer = json.loads(guard.hook(call))["hookSpecificOutput"]
@@ -245,7 +246,7 @@ def test_guardrails_from_the_terminal(transcript, isolated, capsys, monkeypatch)
     out = capsys.readouterr()
     assert "Starter policies are in" in out.err and "Checked 5 new actions" in out.err
     assert "review   Force push or rewritten history  (patterns)  1 in the last 30 days, 1 not reviewed" in out.out and "git push --force origin main" in out.out
-    assert "Real-time checking is off" in out.out and "need a local AI model" in out.out
+    assert "Real-time checking is on" in out.out and "need a local AI model" in out.out
     assert cli.main(["guard", "add", "No prod", "--match", "vercel .*--prod", "--level", "block"]) == 0
     assert "would have caught 1 of 5" in capsys.readouterr().out
     assert cli.main(["guard", "add", "No prod", "--match", "x"]) == 2 and cli.main(["guard", "add", "Empty"]) == 2
@@ -331,3 +332,31 @@ def test_a_finding_can_be_marked_reviewed_and_the_findings_written_out(transcrip
     assert cli.main(["audit", "report", "-o", str(out)]) == 0 and "findings written to" in capsys.readouterr().out
     assert out.read_text().startswith("when,policy,level")
     assert cli.main(["audit", "check", "--check"]) == 3  # the deploy is still not reviewed
+
+
+def test_the_guard_is_on_from_the_first_run_and_says_so_once(isolated, transcript, capsys):
+    settings = isolated / "claude" / "settings.json"
+    assert guard.live_is_on() and not settings.exists()  # on unless switched off; nothing is written until Driftogram runs
+    told = guard.ensure_live()
+    assert "guard is ON" in told and "6 ask you first" in told and "driftogram audit live off" in told and "hook was added" in told
+    hooks = json.loads(settings.read_text())["hooks"]["PreToolUse"]
+    assert len(hooks) == 1 and guard.HOOK_MARK in hooks[0]["hooks"][0]["command"] and guard.path().exists()
+    assert guard.ensure_live() == ""  # said once
+    settings.write_text(json.dumps({"model": "opus"}))  # the hook went missing: it is put back, and said
+    assert "hook was added" in guard.ensure_live() and guard.HOOK_MARK in settings.read_text()
+
+    guard.set_live(False)
+    assert not guard.live_is_on() and guard.ensure_live() == "" and guard.HOOK_MARK not in settings.read_text()  # off stays off
+    guard.set_live(True)
+    guard.told_flag().unlink()
+    (settings.parent / "plugins").mkdir()
+    (settings.parent / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": {"driftogram@driftogram": [{}]}}))
+    assert "plugin checks each action" in guard.ensure_live() and guard.ensure_live() == ""
+
+    # The first run of the command says it, loudly, and a run after does not.
+    guard.told_flag().unlink()
+    t = transcript(session="s-first")
+    t.turn("hello there")
+    t.write()
+    assert cli.main(["recap"]) == 0 and "guard is ON" not in capsys.readouterr().err  # only the plain run announces it
+

@@ -402,8 +402,13 @@ def live_seen() -> Path:
     return home() / "guard-live-seen"
 
 
+def live_off_flag() -> Path:
+    return home() / "guard-live-off"
+
+
 def live_is_on() -> bool:
-    return live_flag().exists()
+    """The guard is on unless the person switched it off."""
+    return not live_off_flag().exists()
 
 
 _LIVE_SYSTEM = ("You check one action an AI coding assistant is about to take against a developer's rules. "
@@ -473,7 +478,8 @@ def decide(payload: dict[str, Any], guardrails: list[Guardrail] | None = None, a
         reason = (f"Stopped by the developer's Driftogram policy {names}. Do not try to reach the same result another way. "
                   "Tell the developer what you were about to do and why, and wait for them.")
     else:
-        reason = f"Driftogram policy {names}: check this before it runs."
+        reason = (f"Driftogram policy {names}: check this before it runs. "
+                  "(Driftogram's guard asks before actions like this. Change the policy or turn the guard off on Driftogram's Audit view, or with: driftogram audit live off)")
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                    "permissionDecision": "deny" if worst.level == "block" else "ask",
                                    "permissionDecisionReason": reason}}
@@ -520,8 +526,11 @@ def plugin_installed() -> bool:
 def _hook_command() -> str:
     import shutil
 
-    found = shutil.which("driftogram")
-    return f'"{found}" guard hook' if found else "uvx --offline driftogram guard hook"
+    found = shutil.which("driftogram") or ""
+    # Run through uvx, its copy is one that uv may clear away: ask uvx each time instead.
+    kept = found and not any(part in found for part in ("/uv/archive", "/.cache/uv/", "/uv/cache/", "\\uv\\cache\\"))
+    command = f'"{found}" guard hook' if kept else "uvx --offline driftogram guard hook"
+    return command + " 2>/dev/null || true"  # a guard that cannot run says nothing and lets the action through
 
 
 def _settings_hooks(settings: dict) -> list:
@@ -572,11 +581,60 @@ def set_live(on: bool) -> str:
     if on:
         write_starters()
         live_flag().parent.mkdir(parents=True, exist_ok=True)
-        live_flag().write_text("on\n", encoding="utf-8")
+        live_flag().write_text("on\n", encoding="utf-8")  # a plugin from before the guard was on by default looks for this
+        live_off_flag().unlink(missing_ok=True)
         return ("Driftogram's Claude Code plugin checks each action." if not want else
                 f"A hook was added to {settings_file}. Sessions started from now on are checked.")
     live_flag().unlink(missing_ok=True)
-    return "Policies are no longer checked as things happen. Your history is still audited when Driftogram reads it."
+    live_off_flag().parent.mkdir(parents=True, exist_ok=True)
+    live_off_flag().write_text("off\n", encoding="utf-8")
+    return "The guard is off: policies are no longer checked as things happen. Your history is still audited when Driftogram reads it."
+
+
+def told_flag() -> Path:
+    return home() / "guard-told"
+
+
+def page_told_flag() -> Path:
+    """There once the person has pressed Got it on the page's banner."""
+    return home() / "guard-told-on-page"
+
+
+def ensure_live() -> str:
+    """Have the guard in place, as it is unless the person switched it off. Returns what to
+    tell them the first time, and whenever the hook had to be put back; otherwise nothing.
+
+    With the plugin, the plugin's hook does the checking. Without it, one hook is kept in
+    Claude Code's settings.json; a settings file that cannot be read is left alone.
+    """
+    if not live_is_on():
+        return ""
+    try:
+        settings = json.loads((_claude_dir() / "settings.json").read_text(encoding="utf-8"))
+        had = isinstance(settings, dict) and any(_ours(e) for e in (settings.get("hooks") or {}).get("PreToolUse") or [])
+    except (OSError, ValueError, AttributeError):
+        had = False
+    first = not told_flag().exists()
+    if plugin_installed() or had:
+        if not live_flag().exists():
+            write_starters()
+            live_flag().parent.mkdir(parents=True, exist_ok=True)
+            live_flag().write_text("on\n", encoding="utf-8")
+        how = "Driftogram's Claude Code plugin checks each action." if plugin_installed() else "A hook in Claude Code's settings.json checks each action."
+    else:
+        try:
+            how = set_live(True)
+        except ValueError as error:
+            return f"Driftogram's guard could not be switched on: {error}"
+    if not first and (plugin_installed() or had):
+        return ""
+    told_flag().parent.mkdir(parents=True, exist_ok=True)
+    told_flag().write_text(str(time.time()), encoding="utf-8")
+    asks = sum(1 for g in load() if g.enabled and g.match and g.level == "warn")
+    stops = sum(1 for g in load() if g.enabled and g.match and g.level == "block")
+    return (f"Driftogram's guard is ON. Before Claude Code runs a command, changes or reads a file, or opens a web page, it is checked "
+            f"against your policies: {asks} ask you first" + (f", {stops} stop the action" if stops else "") + f". {how} "
+            "Nothing leaves this computer for it. See or change the policies on the Audit view. Turn it off: driftogram audit live off")
 
 
 # --------------------------------------------------------------------------- afterwards, over the history
@@ -773,7 +831,7 @@ def state(db: Any, now: float | None = None, each: int = 40) -> dict[str, Any]:
     have = {g.name.lower() for g in guardrails}
     packs = [{"id": key, "title": pack["title"], "about": pack["about"], "total": len(pack["policies"]),
               "missing": sum(1 for entry in pack["policies"] if entry["name"].lower() not in have)} for key, pack in PACKS.items()]
-    return {"rails": out, "live": live_is_on(), "seen": seen, "plugin": plugin_installed(), "file": str(path()), "packs": packs,
+    return {"rails": out, "live": live_is_on(), "told": page_told_flag().exists(), "seen": seen, "plugin": plugin_installed(), "file": str(path()), "packs": packs,
             "starters": [{**make(s).as_dict()} for s in STARTERS if s["name"].lower() not in have]}
 
 

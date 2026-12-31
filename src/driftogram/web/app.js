@@ -1095,10 +1095,38 @@ function drawGuard() {
       h("div", { class: "gmode" + (st.live ? " on" : "") },
         h("h3", {}, "Guard: check as it happens", h("span", { class: "badge " + (st.live ? "ok" : "off") }, st.live ? "on" : "off")),
         h("p", { class: "hint" }, st.live ? "Claude Code checks every action with Driftogram before it runs. A policy marked review puts the question to you first; one marked serious refuses the action and tells Claude why."
-          : "Optional. Have Claude Code check every action with Driftogram before it runs: a policy marked review asks you first, and one marked serious stops the action. Patterns take no time. Nothing leaves this computer."),
+          : "The guard is off. Turn it on and Claude Code checks every action with Driftogram before it runs: a policy marked review asks you first, and one marked serious stops the action. Patterns take no time. Nothing leaves this computer."),
         st.live ? h("p", { class: "hint" }, st.seen ? "Last checked an action " + ago(st.seen) + "." : "Nothing checked yet. It starts with your next Claude Code session.") : null,
         LIVE ? h("p", { class: "hint" }, h("button", { class: "small", disabled: GUARD.busy ? "" : null, onclick: () => guardCall("live", { on: !st.live }) }, st.live ? "Turn off" : "Turn on"),
           GUARD.said && GUARD.busy !== "pack" ? " " + GUARD.said : "") : h("p", { class: "hint" }, "In a terminal: ", code("driftogram audit live " + (st.live ? "off" : "on")))))));
+
+  // ---- the model behind the policies that are a question: one on this computer, or a provider's by API key
+  if (LIVE) {
+    const ai = D.meta.ai || { set: false, providers: [] }, asked = rails.filter((r) => r.ask && r.enabled).length, K = GUARD.key || (GUARD.key = { open: false, id: "anthropic", url: "", model: "", key: "", busy: false, error: "" });
+    const pick = (id) => { const pr = ai.providers.find((x) => x.id === id) || {}; Object.assign(K, { id, url: pr.url || "", model: pr.model || "" }); drawGuard(); };
+    if (K.open && !K.url && K.id !== "other") { const pr = ai.providers.find((x) => x.id === K.id) || {}; K.url = pr.url || ""; K.model = pr.model || ""; }
+    const now = ai.providers.find((x) => x.id === K.id) || {};
+    const send = async () => { K.busy = true; K.error = ""; drawGuard();
+      try { await api("/api/ai/key", { url: K.url, model: K.model, key: K.key }); K.key = ""; location.reload(); } catch (e) { K.error = String(e.message || e); K.busy = false; drawGuard(); } };
+    cards.push(h("section", { class: "panel hist wide setup", id: "gmodel" }, h("h2", {}, "A model for the policies that are a question", h("span", { class: "sub" }, plural(asked, "policy").replace("policys", "policies") + " need one")),
+      h("p", { class: "hlead" }, ai.set ? [h("b", {}, ai.label), ai.remote ? " answers them, through its provider with your API key." : " answers them, on this computer."]
+        : [h("b", {}, "No model is connected yet."), " Policies with patterns are checked already. The ones that are a question, such as whether a test was weakened, wait for a model."]),
+      h("p", { class: "hint gbuttons" },
+        h("button", { class: "small" + (ai.set ? "" : " go"), onclick: () => { K.open = !K.open; drawGuard(); } }, ai.set && ai.remote ? "Change the API key or model" : "Connect with an API key"),
+        h("button", { class: "small" + (ai.set ? "" : " go"), onclick: () => { S.nav.asks = "insights"; changed(); } }, ai.set && !ai.remote ? "Change the model on this computer" : "Use a model on this computer"),
+        h("span", { class: "hsub" }, "Ollama, LM Studio, llama.cpp or a model file: nothing leaves your computer. An API key: quicker to set up, and your session text goes to that provider.")),
+      K.open ? h("div", { class: "gform" },
+        h("label", { class: "gfield" }, h("span", { class: "glabel" }, "Provider"), h("select", { class: "hfind", onchange: (ev) => pick(ev.target.value) }, ai.providers.map((x) => h("option", { value: x.id, selected: x.id === K.id ? "" : null }, x.name))),
+          now.keys ? h("span", { class: "ghint" }, "Get a key at ", h("a", { href: now.keys, target: "_blank", rel: "noopener noreferrer" }, now.keys.replace("https://", ""))) : null),
+        h("label", { class: "gfield" }, h("span", { class: "glabel" }, "Model"), h("input", { class: "hfind", value: K.model, placeholder: "the model’s name, as the provider writes it", autocomplete: "off", spellcheck: "false", oninput: (ev) => { K.model = ev.target.value; } }),
+          h("span", { class: "ghint" }, "A small, fast model is enough, and costs least.")),
+        h("label", { class: "gfield" }, h("span", { class: "glabel" }, "Address"), h("input", { class: "hfind", value: K.url, placeholder: "https://…/v1", autocomplete: "off", spellcheck: "false", oninput: (ev) => { K.url = ev.target.value; } })),
+        h("label", { class: "gfield" }, h("span", { class: "glabel" }, "API key"), h("input", { class: "hfind", type: "password", value: K.key, placeholder: "paste your key", autocomplete: "off", oninput: (ev) => { K.key = ev.target.value; } }),
+          h("span", { class: "ghint" }, "Kept in a file in Driftogram’s folder that only you can read. It is sent only to the address above.")),
+        h("p", { class: "hint gcheck" }, h("button", { class: "small go", disabled: K.busy ? "" : null, onclick: send }, K.busy ? "Checking the key…" : "Connect"),
+          " One small request checks that it works. After that, the text of each session is sent to this provider when its policies are asked, and the action about to run for a policy you set to ask as it happens. You pay the provider for it."),
+        K.error ? h("p", { class: "hint warn gcheck" }, K.error) : null) : null));
+  }
 
   // ---- each policy and its findings
   const seeSession = (hit, label) => { S.page = "asks"; S.nav.asks = "sessions"; pickItems(turnsOf([hit.session]), label); };
@@ -1325,6 +1353,18 @@ function drawHome() {
       h("p", { class: "hint" }, "Say it in your own words. It matches meaning, not exact words, and each session it finds comes with the command that resumes it."))
       : h("p", { class: "hint" }, "Search by meaning works on the live page: run ", code("driftogram"), "."),
     h("p", { class: "hfacts" }, facts)));
+
+  // ---- the guard is on unless switched off: say so, plainly, until the person has seen it
+  if (GUARD.state && GUARD.state.live && !GUARD.state.told && !D.meta.project) {
+    const st = GUARD.state, on = st.rails.filter((r) => r.enabled && r.match.length), asks = on.filter((r) => r.level === "warn").length, stops = on.filter((r) => r.level === "block").length;
+    cards.push(h("section", { class: "panel hist hcard wide gbanner", "data-card": "Guard is on" }, h("h2", {}, "Driftogram’s guard is on"),
+      h("p", { class: "hlead" }, "Before Claude Code runs a command, changes or reads a file, or opens a web page, it is checked against your policies. ", h("b", {}, fmt(asks) + " ask you first"), stops ? [" and ", h("b", {}, fmt(stops) + " stop the action")] : "", ". Nothing leaves this computer for it."),
+      h("p", { class: "hint gbuttons" },
+        h("button", { class: "small go", onclick: () => go("guard") }, "See or change the policies"),
+        LIVE ? h("button", { class: "small", onclick: () => guardCall("live", { on: false }).then(() => drawHome()) }, "Turn the guard off") : null,
+        LIVE ? h("button", { class: "small", onclick: () => guardCall("told", {}).then(() => drawHome()) }, "Got it") : null,
+        h("span", { class: "hsub" }, "It starts with your next Claude Code session. In a terminal: ", code("driftogram audit live off")))));
+  }
 
   // ---- a question of the whole history: Claude or the person's own model answers
   const line = (text, session, label) => h("button", { class: "nrow", title: "Click to see that session", onclick: () => { S.page = "asks"; S.nav.asks = "sessions"; pickItems(turnsOf([session]), label); } },

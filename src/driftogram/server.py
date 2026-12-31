@@ -31,6 +31,11 @@ def build_page(store: Store, project: str | None, names: str, name_model: str,
     from . import notes
 
     data["meta"]["answers"] = notes.answers_state(store)
+    from . import ai
+
+    chosen = ai.load()
+    data["meta"]["ai"] = {"set": chosen is not None, "label": chosen.label.split(" at ")[0] if chosen else "",
+                          "remote": bool(chosen and chosen.url and not ai.is_local(chosen.url)), "providers": ai.PROVIDERS}
     if project is None and not sessions:  # skills that fit are about the whole history
         from . import suggest
 
@@ -460,8 +465,36 @@ class App:
             "monitors": [{"name": m.name, "ask": m.ask, "level": m.level} for m in monitors],
             "waiting": waiting, "read": int(read), "folder": str(config.home()),
             "auto": bool(chosen and chosen.auto), "mains": ai.on_mains() if chosen and chosen.auto else None,
+            "remote": bool(chosen and chosen.url and not ai.is_local(chosen.url)), "providers": ai.PROVIDERS,
             "run": run,
         }
+
+    def ai_key(self, body: dict) -> dict:
+        """Choose a hosted model by its address and an API key. The person types the key into
+        the page; it is kept in a file only they can read. One small request checks it works."""
+        from dataclasses import replace
+
+        from . import ai, notes
+
+        url = str(body.get("url") or "").strip().rstrip("/")
+        model, key = str(body.get("model") or "").strip()[:200], str(body.get("key") or "").strip()
+        if not url.startswith("https://") and not ai.is_local(url):
+            raise ValueError("Give the provider's address, starting with https://")
+        if not model:
+            raise ValueError("Say which model, by the name the provider gives it")
+        if len(key) < 8:
+            raise ValueError("Paste the API key the provider gave you")
+        ai.save_key(key)
+        chosen = ai.Settings(url=url, model=model, context=32_000, remote=True, key_file=True)
+        try:
+            ai.chat(chosen, "Reply with one JSON object and nothing else.", 'Reply with {"ok": true}', max_tokens=30, timeout=30)
+        except ai.AIError as error:
+            ai.key_path().unlink(missing_ok=True)
+            raise ValueError(f"That did not work, so nothing was saved: {error}") from error
+        ai.save(replace(chosen, auto=self.kept_auto))
+        notes.write_default_monitors()
+        self.invalidate()
+        return self.ai_state()
 
     def ai_use(self, body: dict) -> dict:
         """Choose the model. From the page, only one on this computer or the local network."""
@@ -555,6 +588,10 @@ class App:
                 said = guard.set_live(bool(body.get("on")))
             elif action == "save":
                 guard.put(body, was=str(body.get("was") or ""))
+                said = ""
+            elif action == "told":
+                guard.page_told_flag().parent.mkdir(parents=True, exist_ok=True)
+                guard.page_told_flag().write_text("seen\n", encoding="utf-8")
                 said = ""
             elif action == "pack":
                 added = guard.add_pack(str(body.get("pack") or ""))
@@ -833,6 +870,8 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.ask(body))
                 if path == "/api/skills/update":
                     return self._json(app.skills_update())
+                if path == "/api/ai/key":
+                    return self._json(app.ai_key(body))
                 if path == "/api/ai/answers":
                     return self._json(app.choose_answers(body))
                 if path == "/api/brief":
@@ -843,7 +882,7 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.monitor(body))
                 if path == "/api/monitor/delete":
                     return self._json(app.monitor(body, remove=True))
-                if path.startswith("/api/guard/") and path.rsplit("/", 1)[1] in ("save", "delete", "switch", "try", "draft", "live", "pack", "review"):
+                if path.startswith("/api/guard/") and path.rsplit("/", 1)[1] in ("save", "delete", "switch", "try", "draft", "live", "pack", "review", "told"):
                     return self._json(app.guard(body, path.rsplit("/", 1)[1]))
                 if path == "/api/analyse":
                     return self._json(app.read_sessions(body))

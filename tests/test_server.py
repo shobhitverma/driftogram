@@ -571,3 +571,17 @@ def test_the_page_reads_the_lists_of_skills_only_when_asked(running, monkeypatch
     state = json.loads(body)
     assert status == 200 and asked and all(url.startswith("https://") for url in asked)
     assert state["items"] >= 1 and {"name", "home", "local"} <= set(state["listed"][0]) and isinstance(state["found"], list)
+
+
+def test_a_hosted_model_is_connected_only_with_an_address_a_model_and_a_key(running):
+    from driftogram import ai
+
+    base, token = running
+    assert call(base, "/api/ai/key", None, {"url": "https://api.example.com/v1", "model": "m", "key": "12345678"})[0] == 403
+    for body, said in (({"url": "http://api.example.com/v1", "model": "m", "key": "12345678"}, "https://"),
+                       ({"url": "https://api.example.com/v1", "model": "", "key": "12345678"}, "which model"),
+                       ({"url": "https://api.example.com/v1", "model": "m", "key": "short"}, "API key")):
+        status, text = call(base, "/api/ai/key", token, body)
+        assert status == 400 and said in text
+    status, text = call(base, "/api/ai/key", token, {"url": "https://127.0.0.1:1/v1", "model": "m", "key": "12345678"})
+    assert status == 400 and "nothing was saved" in text and not ai.key_path().exists() and ai.load() is None  # it did not answer: nothing kept

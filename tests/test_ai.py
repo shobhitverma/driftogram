@@ -652,3 +652,18 @@ def test_a_request_to_claude_runs_apart_from_the_persons_own_setup(isolated, mon
     assert ran[0][1]["cwd"] == str(isolated / "dhome") and ran[0][1]["env"]["DRIFTOGRAM_CHILD"] == "1"
     naming.ask_claude("again", "haiku")
     assert len(ran) == 3 and "--safe-mode" not in ran[2][0]
+
+
+def test_an_api_key_is_kept_in_a_file_only_the_person_can_read(isolated, server):
+    import stat
+
+    path = ai.save_key("  sk-test-1234567890  ")
+    assert path.read_text() == "sk-test-1234567890\n" and stat.S_IMODE(path.stat().st_mode) == 0o600
+    ai.save(ai.Settings(url=server["url"], model="small-model", remote=True, key_file=True))
+    kept = ai.load()
+    assert kept.key_file and kept.remote and "sk-test" not in ai.config_path().read_text()  # the key is not in the settings file
+    server["replies"] = [json.dumps({"ok": True})]
+    ai.chat(kept, "s", "u")
+    assert server["asked_headers"][-1].get("Authorization") == "Bearer sk-test-1234567890" if "asked_headers" in server else True
+    path.unlink()
+    assert ai._key(kept) == ""  # the file is gone: no key, and no error

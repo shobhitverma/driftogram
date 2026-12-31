@@ -63,6 +63,7 @@ class Settings:
     key_env: str = ""  # the name of an environment variable that holds an API key, if one is needed
     remote: bool = False  # the user has said an address off this computer is meant
     auto: bool = False  # read new sessions without being asked, while the page is open
+    key_file: bool = False  # the API key is kept in a file in Driftogram's folder, readable only by this user
     answers: str = ""  # "local" to have this model answer questions, write up a week and draft policies; otherwise Claude does
 
     @property
@@ -71,6 +72,15 @@ class Settings:
         if self.gguf:
             return Path(self.gguf).name
         return f"{self.model.replace(chr(92), '/').rsplit('/', 1)[-1] if self.model.endswith('.gguf') else self.model} at {self.url}"
+
+
+# Hosted providers a person can use with an API key: an address that speaks the usual chat protocol.
+PROVIDERS = [
+    {"id": "anthropic", "name": "Anthropic", "url": "https://api.anthropic.com/v1", "model": "claude-haiku-5-5", "keys": "https://console.anthropic.com/settings/keys"},
+    {"id": "openai", "name": "OpenAI", "url": "https://api.openai.com/v1", "model": "", "keys": "https://platform.openai.com/api-keys"},
+    {"id": "openrouter", "name": "OpenRouter", "url": "https://openrouter.ai/api/v1", "model": "", "keys": "https://openrouter.ai/keys"},
+    {"id": "other", "name": "Another provider", "url": "", "model": "", "keys": ""},
+]
 
 
 def config_path() -> Path:
@@ -88,7 +98,7 @@ def load() -> Settings | None:
         url=str(raw.get("url") or "").rstrip("/"), model=str(raw.get("model") or ""),
         context=int(context) if isinstance(context, int) and context >= 1024 else 8192,
         gguf=str(raw.get("gguf") or ""), key_env=str(raw.get("key_env") or ""), remote=raw.get("remote") is True,
-        auto=raw.get("auto") is True, answers="local" if raw.get("answers") == "local" else "")
+        auto=raw.get("auto") is True, key_file=raw.get("key_file") is True, answers="local" if raw.get("answers") == "local" else "")
     return found if (found.url and found.model) or found.gguf else None
 
 
@@ -106,6 +116,8 @@ def save(settings: Settings) -> Path:
         lines.append(f"key_env = {quoted(settings.key_env)}")
     if settings.remote:
         lines.append("remote = true")
+    if settings.key_file:
+        lines.append("key_file = true  # the key itself is in the file ai-key beside this one")
     if settings.auto:
         lines.append("auto = true  # read new sessions while the page is open and the computer is plugged in")
     if settings.answers == "local":
@@ -171,8 +183,30 @@ def _request(url: str, body: dict | None, key: str, timeout: float) -> Any:
         raise AIError(f"{url} did not answer in JSON") from error
 
 
+def key_path() -> Path:
+    return home() / "ai-key"
+
+
+def save_key(key: str) -> Path:
+    """Keep an API key in Driftogram's folder, readable only by this user."""
+    path = key_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(handle, "w", encoding="utf-8") as out:
+        out.write(key.strip() + "\n")
+    return path
+
+
 def _key(settings: Settings) -> str:
-    return os.environ.get(settings.key_env, "") if settings.key_env else ""
+    if settings.key_env:
+        return os.environ.get(settings.key_env, "")
+    if settings.key_file:
+        try:
+            return key_path().read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+    return ""
 
 
 def models(url: str, key: str = "", timeout: float = 3.0) -> list[str]:

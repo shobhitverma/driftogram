@@ -777,6 +777,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.quiet:
         return _hook_refresh()
 
+    if args.command is None and not os.environ.get("DRIFTOGRAM_CHILD"):
+        from . import guard
+
+        notice = guard.ensure_live()  # the guard is on unless it was switched off: say so the first time
+        if notice and not args.json:
+            say("")
+            say(notice)
+            say("")
+
     store = Store()
     try:
         if args.command == "forget":
