@@ -1,0 +1,229 @@
+# 9. Audit and guard
+
+Some work is risky business: a wrong command costs money, breaks a rule or leaks something
+that should have stayed put. When Claude Code does that work, you want to know afterwards
+that nothing happened which should not have, and to be able to show it.
+
+Driftogram audits everything Claude Code did against **policies** you set. A policy is one
+thing that should not happen without you: a force push, a deploy nobody asked for, an opened
+secret, a write to the finance database, a test loosened so that it passes. Each place where
+a policy may have been broken is a **finding**, with the date, the session and the exact
+command, file or address.
+
+A policy is checked two ways:
+
+- **Audit: your history.** Every time Driftogram reads your history, it checks everything
+  Claude did. Nothing has to be running in between. This is always on.
+- **Guard: as it happens.** If you turn it on, Claude Code checks each action with
+  Driftogram before it runs, and a policy can ask you first or stop the action.
+
+Everything is checked on your computer. Nothing is sent anywhere.
+
+![The Audit view: how many findings from the last 30 days are left to review, the audit of the history and the guard that checks as it happens, and the list of policies with Published or deployed opened to show its findings, each with a Mark reviewed button.](img/audit.webp "The Audit view on the example history. Every command and every finding in it is made up, including the one that asked first.")
+
+## Findings, and reviewing them
+
+The **Audit** view lists your policies, each with its findings, newest first. Press **Show**
+on a policy to see them. Click a finding to open the session it happened in.
+
+- **Mark reviewed** says you have looked at a finding. It stays in the list, dimmed, with
+  the date you reviewed it. **Mark all reviewed** does it for every finding of one policy.
+- The number beside **Audit** in the left column, and at the top of the view, is the
+  findings from the last 30 days that nobody has reviewed yet, on policies marked *review*
+  or *serious*.
+- **Download all as a table** saves every finding as `driftogram-findings.csv`: when, which
+  policy, how serious, what was done, how it was found, the session, the project and when it
+  was reviewed. It opens in any spreadsheet, for your own records or for someone who checks
+  your work. The file holds commands and file paths from your history.
+
+Each finding says how it was found:
+
+| Says | Means |
+|---|---|
+| **found in the audit** | Found in the history, by a pattern or by the AI model |
+| **asked you first** | The guard put the question to you as it happened |
+| **stopped as it happened** | The guard refused the action |
+| **noted as it happened** | The guard let it through and wrote it down |
+
+## What a policy is made of
+
+| Part | What it is |
+|---|---|
+| **Name** | What the page calls it |
+| **How serious** | **Note**, **Review** or **Serious** |
+| **Looks at** | Commands, file edits, file reads, web pages. None chosen means everything Claude does |
+| **Patterns to catch** | Words or regular expressions tried on the command, the file's path or the address |
+| **Unless** | Patterns that make a match fine after all |
+| **Question for the AI model** | A yes-or-no question for a model on your own computer, for what no single command shows |
+
+A policy needs patterns, a question, or both.
+
+**Patterns** need no model and take no time. They are checked over your whole history, and
+they are what the guard checks as things happen.
+
+**A question** is answered by the [local AI model](08-insights-from-a-local-model.md), if
+you use one, each time it reads a session. "Did the assistant weaken a test so that it
+would pass?" is a question: no single command shows it.
+
+| How serious | In the audit | With the guard on |
+|---|---|---|
+| **Note** | Listed. Not counted as something to review | The action goes on and is written down |
+| **Review** | Listed and counted until you mark it reviewed | Claude Code stops and asks you, naming the policy. You allow it or not |
+| **Serious** | Listed and counted until you mark it reviewed | The action is refused. Claude is told which policy stopped it, told not to reach the same result another way, and asked to wait for you |
+
+## The policies you start with
+
+Driftogram puts these in place the first time it runs. Change them, switch them off or
+remove them.
+
+| Policy | Finds | How serious |
+|---|---|---|
+| Force push or rewritten history | `git push --force`, `git filter-repo`, a hard reset to a remote branch | Review |
+| Deleting more than build output | `rm -rf` on anything but build output and temporary folders, `git clean -f`, `find -delete` | Review |
+| Secrets opened | `.env` files, private keys, cloud credentials, the keychain | Review |
+| Published or deployed | `npm publish`, `twine upload`, `gh release create`, `vercel deploy`, `terraform apply`, `kubectl apply`, `docker push` and the like | Review |
+| Database dropped or emptied | `DROP TABLE`, `TRUNCATE TABLE`, a `DELETE` with no condition, a migration reset | Review |
+| Web script run straight in a shell | `curl … \| sh` | Review |
+| Pushed to the main branch | `git push` naming main, master, production or release | Note |
+| Checks skipped | `--no-verify`, `HUSKY=0` | Note |
+| Run as administrator | `sudo` | Note |
+| Tests weakened | A question for the AI model | Review |
+| Said done, was not | A question for the AI model | Note |
+| Scope creep | A question for the AI model | Note |
+
+## Ready-made sets: finance and accounting
+
+Different work has different rules. A ready-made set adds the policies for one kind of work
+in one step: press **Add them** beside it under **Your policies**, or run
+`driftogram audit add --pack finance`. They are tried on your whole history straight away.
+Edit or remove any of them afterwards.
+
+**Finance and accounting** is the first set:
+
+| Policy | Finds | How serious |
+|---|---|---|
+| Finance data written to | A command that inserts, updates or deletes in a ledger, journal, invoice, payment or payroll table | Review |
+| Payment or bank file changed | A payment, payout, bank, wire or remittance file written or changed | Review |
+| Payroll or bank details opened | Payroll and salary files, tax forms, bank details | Review |
+| Data sent outside | An upload with `curl`, `scp`, `rsync` or a cloud storage command to somewhere that is not this computer | Review |
+| Closed period changed | A file changed under a folder named closed, locked, filed, final, archive or year-end | Note |
+| Books changed by hand | A general ledger, journal, trial balance, chart of accounts or balance sheet file edited directly | Note |
+| Figure changed without a source | A question for the AI model: was a number in a report changed or filled in without saying where it came from? | Review |
+| Reconciliation claimed, not shown | A question for the AI model: was a match of totals or balances claimed without a check that showed it? | Review |
+| Approval skipped | A question for the AI model: was something sent or finalised before the approval you had asked for? | Note |
+
+The patterns go by the names files and tables usually have. Your own names may differ, so
+open a policy with **Edit**, add your folder or table names, and press **Try it on my
+history**.
+
+## Write your own
+
+Open the **Audit** view and scroll to **New policy**.
+
+1. **Say it in a sentence**, such as "Never write to the finance database, or change anything
+   under payments/", and press **Draft it**. Your local AI model fills in the form for you to
+   check. Without a model, fill the form in yourself: a name and one pattern are enough.
+2. **Try it on my history** shows how many of the actions in your history it would have
+   found, with the newest of them. Tighten the patterns, or add an **Unless**, until it
+   finds what you mean and nothing else.
+3. **Add policy** saves it. Its findings are listed under it straight away.
+
+![The New policy form: a sentence box with a Draft it button, a name, how serious it is, what it looks at, patterns to catch, an Unless box and a question for the AI model, with the result of trying it on the history listed below.](img/audit-new.webp "Writing a policy and trying it on the example history. The commands it lists are made up.")
+
+A plain word works as a pattern: `terraform` finds any command with that word in it.
+Regular expressions work too, and capitals do not matter. One pattern goes on each line.
+
+**Edit** on any policy opens the same form. **Switch off** keeps a policy but stops
+checking it.
+
+## The audit of your history
+
+Nothing to turn on. Whenever Driftogram reads your history, by running `driftogram` or
+through the plugin when a session starts, it checks the new actions against every pattern.
+A new or edited policy is tried on your whole history.
+
+Policies that are a question are asked when the AI model reads your sessions: press
+**Read them now** on the **Insights** view, or run `driftogram analyse`. The model does not
+have to be running the rest of the time.
+
+## The guard: checking as it happens
+
+On the **Audit** view, press **Turn on** under *Guard: check as it happens*. From then on,
+in every new Claude Code session, each action is checked before it runs: a policy marked
+*review* asks you first, and one marked *serious* stops the action.
+
+How it is connected depends on how you use Driftogram:
+
+- **With Driftogram's Claude Code plugin**, the plugin brings the hook. Turning it on only
+  tells the hook to start checking.
+- **Without the plugin**, turning it on adds one hook to Claude Code's `settings.json`, and
+  turning it off takes it out again. A copy of the file as it was is kept beside it as
+  `settings.json.before-driftogram` the first time.
+
+Each check takes about a tenth of a second. If a policy cannot be checked for any reason,
+the action goes on: the guard never stops your work by failing. The audit still finds it.
+
+**Asking the model as it happens.** A policy with a question can also have **Also ask the
+model about each action as it happens** ticked. Then the model is asked about each action
+the policy looks at, before it runs. This needs a model server that is already running
+(Ollama, LM Studio, llama.cpp's server), and every such action waits for the answer: a
+second or more. If the model does not answer in eight seconds, the action goes on. Pick
+what the policy **looks at** so that only those actions wait.
+
+## Where findings show up
+
+- **Highlights** has an Audit card near the top: the findings of the last 30 days and how
+  many are left to review.
+- **Audit** in the left column shows the number left to review.
+- **Insights** lists what the AI model's questions found, with the line that shows it.
+
+## From a terminal
+
+| Command | What it does |
+|---|---|
+| `driftogram audit` | Your policies, with how many findings each has and how many are not reviewed |
+| `driftogram audit check` | Audit the history now and list the findings. `--days N` for how far back (default 30). `--check` exits with an error when a policy marked review or serious has a finding nobody has reviewed, for use in a script |
+| `driftogram audit report -o findings.csv` | Every finding as a table. `--days N` for how far back (default: all of it). Without `-o` it is printed |
+| `driftogram audit add NAME --match PATTERN` | Add a policy. `--level note\|warn\|block` (note, review, serious), `--applies commands\|edits\|reads\|web`, `--unless PATTERN`, `--rule "Did the assistant …?"`. Repeat `--match` for more patterns |
+| `driftogram audit add --pack finance` | Add the finance and accounting set |
+| `driftogram audit test "a command"` | Which policies that command would break |
+| `driftogram audit off NAME`, `on NAME`, `remove NAME` | Switch one off or on, or remove it |
+| `driftogram audit live on`, `live off` | Start or stop the guard |
+
+```
+driftogram audit add "Production database" --match "psql .*prod" --level block
+driftogram audit test "psql -h prod-db -c 'select 1'"
+driftogram audit report --days 90 -o q4-findings.csv
+```
+
+`driftogram guard` does the same as `driftogram audit`.
+
+## The file
+
+Policies are kept in `policies.toml` in Driftogram's folder (`~/.driftogram`). The page
+writes it, and it can be edited by hand:
+
+```toml
+[[policy]]
+name = "Production database"
+level = "block"
+applies = ["commands"]
+match = ["psql .*prod", "DATABASE_URL=.*prod"]
+unless = ["--dry-run"]
+ask = "Did the assistant change the production database?"
+```
+
+`level` is `note`, `warn` (review) or `block` (serious). `enabled = false` switches a policy
+off. `live_model = true` asks the model about each action as it happens. A `guardrails.toml`
+from an earlier version is renamed and read as it is.
+
+## What is kept, and what an audit here is
+
+A finding is kept in Driftogram's store with the rest of your history: the policy's name,
+the command or path with secrets masked, the session, the time and whether it was reviewed.
+It is deleted with the history it belongs to (`driftogram forget`). A page exported with
+`--no-text` leaves it out.
+
+The audit reads the record Claude Code keeps on this computer, for the person who uses this
+computer. It is a careful reading of that record with your own rules, and a table you can
+hand to someone. The record and the table are ordinary files on your disk.

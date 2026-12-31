@@ -1,6 +1,6 @@
 {
   "name": "driftogram",
-  "description": "Driftogram: guardrails for Claude Code, and a local, private map of your history.",
+  "description": "Driftogram: audit and guard Claude Code, for risky business. Local and private.",
   "owner": {
     "name": "Shobhit Verma"
   },
@@ -8,7 +8,7 @@
     {
       "name": "driftogram",
       "source": "./plugin",
-      "description": "Guardrails for Claude Code, and a local map of what it did, with what was caught and what changed flagged."
+      "description": "Audit and guard Claude Code, for risky business: your policies checked against everything it did, with findings to review."
     }
   ]
 }

@@ -1,11 +1,11 @@
 #!/bin/sh
-# Driftogram guardrails, checked as things happen: runs before each action Claude Code takes.
+# Driftogram's guard: policies checked as things happen. Runs before each action Claude Code takes.
 #
 # It must never get in the way, so it:
 #   - does nothing at all unless real-time checking was switched on (driftogram guard live on),
 #   - never installs anything (uvx --offline uses only what is already there),
-#   - says nothing unless a guardrail asks first or stops the action,
-#   - always exits 0: a guardrail that cannot be checked lets the action through.
+#   - says nothing unless a policy asks first or stops the action,
+#   - always exits 0: a policy that cannot be checked lets the action through.
 
 # One of Driftogram's own requests to Claude: stand aside.
 [ -n "$DRIFTOGRAM_CHILD" ] && exit 0

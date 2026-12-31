@@ -1,9 +1,10 @@
 # Using Driftogram
 
-Driftogram puts guardrails on Claude Code and shows you what it did. You say what should not
-happen without you, and Driftogram asks you first or stops the action. It also reads the
-session history on your computer and opens one interactive page: what your guardrails
-caught, a tree of everything you asked for grouped by topic, and what is unusual or changing.
+Driftogram audits and guards Claude Code, for risky business. You set policies for what
+should not happen without you; Driftogram checks everything Claude Code did against them and
+lists each finding to review, and it can ask you first or stop an action as it happens. It
+reads the session history on your computer and opens one interactive page: the audit's
+findings, a tree of everything you asked for grouped by topic, and what is unusual or changing.
 
 | Read this | When you want to |
 |---|---|
@@ -15,7 +16,7 @@ caught, a tree of everything you asked for grouped by topic, and what is unusual
 | [6. Worked examples](06-worked-examples.md) | Answer a question: what used my tokens, where was that session, what do I keep retyping |
 | [7. How it works](07-how-it-works.md) | Know how topics are found, what the numbers mean, and what the words mean |
 | [8. Insights from a local AI model](08-insights-from-a-local-model.md) | Have a model on your own computer read your sessions and answer questions about them |
-| [9. Guardrails](09-guardrails.md) | Say what should not happen in a session, have it stopped or asked about as it happens, and see what was caught |
+| [9. Audit and guard](09-audit.md) | Set policies, review the findings against your whole history, download them as a table, add the finance and accounting set, and have an action asked about or stopped as it happens |
 
 The pictures in these pages use an example history of a small shop team. No real
 prompt appears in them.
