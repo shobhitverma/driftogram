@@ -78,6 +78,9 @@ def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = Non
         first.setdefault(s, i)
     opens: dict[str, list[int]] = {}
     for i in first.values():
+        raw = prompts[i] or ""
+        if len(raw) > LIMITS.opener_max_chars or raw.count("\n") >= LIMITS.opener_max_lines or "[Image" in raw:
+            continue  # a pasted report, ticket or picture is not something typed again and again: no skill would replace it
         words = _LOOSE.sub("#", tidy(prompts[i]))[:LIMITS.opener_chars]
         if len(words.split()) >= LIMITS.opener_words:  # a one-word opener is a habit, listed above
             opens.setdefault(words, []).append(i)

@@ -101,6 +101,8 @@ class Limits:
     habit_listed: int = 8  # how many of each kind the page gets
     opener_min: int = 5  # a prompt that opens this many sessions is worth pointing out
     opener_words: int = 4  # shorter openers are habits, listed with the rest
+    opener_max_chars: int = 500  # a longer prompt is pasted, not typed: left out of repeats
+    opener_max_lines: int = 6
     opener_chars: int = 80  # openers are compared on this much of their start
     side_by_side_seconds: float = 60.0  # two sessions ran side by side when their turns overlapped this long
     own_tools_listed: int = 4  # commands, skills and helpers listed on the page: this many of each
