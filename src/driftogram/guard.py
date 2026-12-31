@@ -55,7 +55,9 @@ STARTERS: list[dict[str, Any]] = [
      "match": [r"git\s+push\b.*\s(--force(?!-with-lease)\b|-f\b|\+\w)", r"git\s+(filter-branch|filter-repo)\b"]},
     {"name": "Deleting more than build output", "level": "warn", "applies": ["commands"],
      "match": [_RM, r"\bgit\s+clean\s+-[a-zA-Z]*f", r"\bfind\b.*\s-delete\b"],
-     "unless": [r"\brm\s+(-\w+\s+)+[\"']?\S*/(node_modules|\.venv|venv|dist|build|target|\.next|\.turbo|\.cache|__pycache__)/", r"\bfind\b[^|;&]*(__pycache__|\.pyc|\.DS_Store|node_modules|\.pytest_cache)"]},
+     "unless": [r"\brm\s+(-\w+\s+)+[\"']?\S*/(node_modules|\.venv|venv|dist|build|target|\.next|\.turbo|\.cache|__pycache__)/", r"\bfind\b[^|;&]*(__pycache__|\.pyc|\.DS_Store|node_modules|\.pytest_cache)",
+                # a script clearing away its own temporary folder
+                r"\bmktemp\b", r"\b[A-Za-z_]\w*=[\"']?(/tmp/|/private/tmp/|/var/folders/|\$\{?TMPDIR)"]},
     {"name": "Secrets opened", "level": "warn", "applies": ["commands", "reads"],
      "match": [r"(^|[\s/=\"'])\.env(\.[\w.-]+)?($|[\s\"'])", r"\bid_(rsa|ed25519|ecdsa)\b", r"\.aws/credentials", r"\.(pem|p12|pfx|keystore)($|[\s\"'])",
                r"\bsecurity\s+find-(generic|internet)-password\b", r"\.netrc\b|\.pypirc\b"],
