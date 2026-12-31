@@ -2066,13 +2066,13 @@ loadHash(); applyTheme(); toolColour(0); $("search").value = F().text; render();
 if (LIVE) (async function watchActions() {
   let state; try { state = await api("/api/progress"); } catch (e) { return; }
   if (!state.actions) return;
-  const bar = h("div", { class: "pending", role: "status" }, "Still reading what Claude did. The Actions page fills in when that is done; everything else is ready.");
+  const bar = h("div", { class: "pending", role: "status" }, "Still reading what Claude did. The Actions page fills in when that is done; everything else is ready. ", h("button", { class: "link", onclick: () => bar.style.display = "none" }, "Hide"));
   document.body.append(bar);
   const timer = setInterval(async () => { let now; try { now = await api("/api/progress"); } catch (e) { return; }
     if (now.actions) return;
     clearInterval(timer);
     if (S.page === "actions") { location.reload(); return; }
-    bar.replaceChildren("What Claude did is read as well. ", h("button", { class: "small go", onclick: () => location.reload() }, "Reload for the complete Actions page"), " ", h("button", { class: "link", onclick: () => bar.remove() }, "Not now")); }, 4000);
+    bar.style.display = ""; bar.replaceChildren("What Claude did is read as well. ", h("button", { class: "small go", onclick: () => location.reload() }, "Reload for the complete Actions page"), " ", h("button", { class: "link", onclick: () => bar.remove() }, "Not now")); }, 4000);
 })();
 // The typefaces are inside the page but still load a moment after the first draw; the canvases need a second one.
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(render);
