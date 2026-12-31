@@ -31,7 +31,7 @@ on a policy to see them. Click a finding to open the session it happened in.
 - **Mark reviewed** says you have looked at a finding. It stays in the list, dimmed, with
   the date you reviewed it. **Mark all reviewed** does it for every finding of one policy.
 - The number beside **Audit** in the left column, and at the top of the view, is the
-  findings from the last 30 days that nobody has reviewed yet, on policies marked *review*
+  findings in your history that nobody has reviewed yet, on policies marked *review*
   or *serious*.
 - **Download all as a table** saves every finding as `driftogram-findings.csv`: when, which
   policy, how serious, what was done, how it was found, the session, the project and when it
@@ -82,7 +82,7 @@ remove them.
 
 | Policy | Finds | How serious |
 |---|---|---|
-| Force push or rewritten history | `git push --force`, `git filter-repo`, a hard reset to a remote branch | Review |
+| Force push or rewritten history | `git push --force`, `git filter-repo` | Review |
 | Deleting more than build output | `rm -rf` on anything but build output and temporary folders, `git clean -f`, `find -delete` | Review |
 | Secrets opened | `.env` files, private keys, cloud credentials, the keychain | Review |
 | Published or deployed | `npm publish`, `twine upload`, `gh release create`, `vercel deploy`, `terraform apply`, `kubectl apply`, `docker push` and the like | Review |
@@ -227,8 +227,8 @@ Either one also reads your sessions for the Insights view.
 
 ## Where findings show up
 
-- **Highlights** has an Audit card near the top: the findings of the last 30 days and how
-  many are left to review.
+- **Highlights** has an Audit card near the top: how many findings are left to review, and
+  the most serious or newest of them.
 - **Audit** in the left column shows the number left to review.
 - **Insights** lists what the AI model's questions found, with the line that shows it.
 
