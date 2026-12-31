@@ -124,12 +124,15 @@ class Limits:
     chunk: int = 2000  # items handled at a time when placing, so memory does not grow with history
     # Skills that fit the work: how close a prompt and a skill's line must be once what all have
     # in common is taken away, and how many prompts it takes before a skill is suggested.
-    skills_close: float = 0.43
-    skills_min_prompts: int = 5
-    skills_min_sessions: int = 3
+    skills_close: float = 0.40
+    skills_min_prompts: int = 3
+    skills_min_sessions: int = 2
+    skills_loose: float = 0.52  # one prompt this close is worth showing as a looser match when little else fits
+    skills_refresh_days: int = 7  # the lists are read again by themselves when older than this
     skills_min_turns: int = 60
     skills_min_catalog: int = 30
     skills_shown: int = 8
+    skills_loose_shown: int = 3  # with fewer firm matches than this, looser ones fill the gap
     skills_per_source: int = 4000
 
 

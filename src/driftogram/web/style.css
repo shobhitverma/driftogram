@@ -366,6 +366,12 @@ body.landing .hists.home { max-width: 1120px; margin: 0 auto; width: 100%; }
 .hero .hfind { font-size: 17px; padding: 12px 14px; background: var(--surface); }
 .hero .hline .small { font-size: 14.5px; padding: 0 20px; border-radius: 8px; }
 .hero .hfacts { margin: 14px 0 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.hfacts2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; padding: 0 4px 4px; }
+.hfact { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.hfact:hover { border-color: var(--text-2); }
+.hfact .hq { font-size: 12.5px; color: var(--text-2); }
+.hfact b { font: 600 22px/1.2 var(--serif, inherit); letter-spacing: -.01em; }
+.hfact .hs { font-size: 12.5px; color: var(--text-2); }
 .hjump { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 4px 4px; color: var(--text-2); font-size: 13px; }
 .hjump .small { font-size: 13.5px; padding: 6px 12px; border-radius: 999px; }
 .hcard.lit { box-shadow: 0 0 0 2px var(--s3); transition: box-shadow .2s; }

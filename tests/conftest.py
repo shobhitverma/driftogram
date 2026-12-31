@@ -72,6 +72,11 @@ def isolated(tmp_path, monkeypatch):
     # Naming is on by default. No test may reach the real `claude` command or spend tokens;
     # with this, `claude` is simply "not found". A test that wants names puts in its own stand-in.
     monkeypatch.setattr("driftogram.naming.shutil.which", lambda name: None)
+    # Nor the network: a test that reads lists of skills puts in its own stand-in for the download.
+    def no_network(url):
+        raise OSError("no network in tests")
+
+    monkeypatch.setattr("driftogram.suggest._download", no_network)
     return tmp_path
 
 

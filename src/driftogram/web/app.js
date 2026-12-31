@@ -1141,7 +1141,9 @@ function drawGuard() {
         disabled: GUARD.busy ? "" : null, onclick: () => guardCall("review", { key: hit.key, ref: hit.ref, on: !hit.reviewed }) }, hit.reviewed ? "Reviewed" : "Mark reviewed") : (hit.reviewed ? h("span", { class: "hsub" }, "reviewed") : null),
       LIVE && hit.how !== "model" && hit.text ? h("button", { class: "small grev", title: "A false alarm? This policy will leave this exact command, file or address alone from now on. It is added to the policy’s Unless.", disabled: GUARD.busy ? "" : null,
         onclick: async () => { if (await guardCall("allow", { name: r.name, text: hit.text })) note("“" + r.name + "” will leave that alone from now on. Undo it under Edit, in Unless."); } }, "Allow this") : null); };
-  cards.push(h("section", { class: "panel hist wide" }, h("h2", {}, "Your policies", h("span", { class: "sub" }, fmt(on.length) + " on" + (rails.length > on.length ? ", " + (rails.length - on.length) + " off" : ""))),
+  cards.push(h("section", { class: "panel hist wide" }, h("h2", {}, "Your policies", h("span", { class: "sub" }, (() => { const pat = on.filter((r) => r.match.length || r.outside), q = on.filter((r) => r.ask && !r.match.length && !r.outside);
+      return fmt(on.length) + " on: " + fmt(pat.filter((r) => r.level === "warn").length) + " ask first, " + fmt(pat.filter((r) => r.level === "block").length) + " stop the action, " + fmt(pat.filter((r) => r.level === "note").length) + " only note, "
+        + fmt(q.length) + " are questions for a model" + (rails.length > on.length ? " · " + (rails.length - on.length) + " off" : ""); })())),
     rails.map((r) => { const open = GUARD.open.has(r.name), how = [r.match.length ? "patterns" : r.outside ? "where the file is" : "", r.ask ? "AI model" : ""].filter(Boolean).join(" and "), hot = r.open && r.level !== "note" && r.enabled;
       return h("div", { class: "grail" + (r.enabled ? "" : " off") },
         h("div", { class: "hask" },
@@ -1149,7 +1151,7 @@ function drawGuard() {
             h("div", {}, h("b", {}, r.name), h("span", { class: "badge g" + r.level }, r.enabled ? GUARD_WORDS[r.level] : "off")),
             h("div", { class: "hsub wrap" }, "checked by " + how + (r.applies.length ? " · " + r.applies.map((a) => GUARD_APPLIES[a].toLowerCase()).join(", ") : "") + (r.live_model ? " · the model is asked as it happens" : ""))),
           r.n ? h("button", { class: "small" + (hot ? " hot" : ""), "aria-expanded": String(open), onclick: () => { open ? GUARD.open.delete(r.name) : GUARD.open.add(r.name); drawGuard(); } },
-            (open ? "Hide " : "Show ") + plural(r.n, "finding") + (r.unreviewed ? " · " + fmt(r.unreviewed) + " to review" : " · all reviewed")) : h("span", { class: "hsub" }, "no findings"),
+            (open ? "Hide " : "Show ") + plural(r.n, "finding") + (r.level === "note" ? " · noted only" : r.unreviewed ? " · " + fmt(r.unreviewed) + " to review" : " · all reviewed")) : h("span", { class: "hsub" }, "no findings"),
           LIVE ? h("button", { class: "small", disabled: GUARD.busy ? "" : null, onclick: () => { GUARD.edit = guardBlank(r); GUARD.tried = null; GUARD.error = ""; drawGuard(); $("gform").scrollIntoView({ block: "nearest" }); } }, "Edit") : null,
           LIVE ? h("button", { class: "small", disabled: GUARD.busy ? "" : null, "aria-label": (r.enabled ? "Switch off " : "Switch on ") + r.name, onclick: () => guardCall("switch", { name: r.name, on: !r.enabled }) }, r.enabled ? "Switch off" : "Switch on") : null),
         open ? h("div", { class: "ghits" }, r.hits.slice(0, GUARD.all.has(r.name) ? r.hits.length : 8).map((hit) => hitRow(hit, r)),
@@ -1273,7 +1275,6 @@ function drawInsights() {
         h("li", {}, h("b", {}, "How each session ended"), " and where it went wrong, with what it cost."),
         h("li", {}, h("b", {}, "What you had to tell Claude more than once"), ", ready to paste into CLAUDE.md."),
         h("li", {}, h("b", {}, "Policies that are a question"), ", asked of every session, each yes listed with the line that shows it."),
-        h("li", {}, h("b", {}, "Policies that are a question"), ", such as whether a test was weakened, asked of every session."),
         h("li", {}, h("b", {}, "Sharper answers"), " when you ask your history a question: they draw on the notes as well as your prompts.")),
       h("p", { class: "hint" }, "The model runs on this computer, and nothing leaves it. ", LIVE ? "Choose one below, then have it read your sessions." : h("span", {}, "In a terminal: ", code("driftogram ai"), ", then ", code("driftogram analyse"), "."))), ...cards);
     return;
@@ -1363,13 +1364,13 @@ function drawHome() {
   if (GUARD.state && GUARD.state.mode === "on" && !GUARD.state.told && !D.meta.project) {
     const st = GUARD.state, on = st.rails.filter((r) => r.enabled && (r.match.length || r.outside)), asks = on.filter((r) => r.level === "warn").length, stops = on.filter((r) => r.level === "block").length;
     cards.push(h("section", { class: "panel hist hcard wide gbanner", "data-card": "Guard is on" }, h("h2", {}, "Driftogram’s guard is on"),
-      h("p", { class: "hlead" }, "Before Claude Code runs a command, changes or reads a file, or opens a web page, it is checked against your policies. ", h("b", {}, fmt(asks) + " ask you first"), stops ? [" and ", h("b", {}, fmt(stops) + " stop the action")] : "", ". Nothing leaves this computer for it."),
+      h("p", { class: "hlead" }, "From your next Claude Code session, ", h("b", {}, fmt(asks) + " policies ask you first"), stops ? [" and ", h("b", {}, fmt(stops) + " stop an action")] : "", " before it runs: a force push, a deploy, an opened secret. Checked on this computer."),
       h("p", { class: "hint gbuttons" },
         h("button", { class: "small go", onclick: () => go("guard") }, "See or change the policies"),
         LIVE ? h("button", { class: "small", title: "Check everything and write down what would have been asked or stopped, without interrupting you", onclick: () => guardCall("live", { watch: true }).then(() => drawHome()) }, "Watch only for now") : null,
         LIVE ? h("button", { class: "small", onclick: () => guardCall("live", { on: false }).then(() => drawHome()) }, "Turn the guard off") : null,
         LIVE ? h("button", { class: "small", onclick: () => guardCall("told", {}).then(() => drawHome()) }, "Got it") : null,
-        h("span", { class: "hsub" }, "It starts with your next Claude Code session. In a terminal: ", code("driftogram audit live off")))));
+      )));
   }
 
   // ---- a question of the whole history: Claude or the person's own model answers
@@ -1385,6 +1386,10 @@ function drawHome() {
       hot.length ? hot.slice(0, 4).map((r) => h("button", { class: "hrow", title: "Click to see its findings", onclick: () => toGuard(r.name) },
         h("span", { class: "hlabel" }, r.name), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (r.recent / hot.reduce((m, x) => Math.max(m, x.recent), 1)) * 100) + "%" })), h("span", { class: "hval" }, fmt(r.recent) + " · " + GUARD_WORDS[r.level])))
         : h("p", { class: "hlead" }, h("b", {}, fmt(on.length) + (on.length === 1 ? " policy" : " policies")), " checked against everything Claude Code did: a force push, a deploy, a deleted folder, an opened secret."),
+      (() => { const newest = on.filter((r) => r.level !== "note").flatMap((r) => r.hits.filter((x) => !x.reviewed && x.text).slice(0, 3).map((x) => ({ r, x }))).sort((a, b) => (b.x.ts || 0) - (a.x.ts || 0))[0];
+        return newest ? h("button", { class: "nrow", title: "Click to review it", onclick: () => toGuard(newest.r.name) },
+          h("span", { class: "ntext" }, "Newest: ", h("span", { class: newest.x.how === "model" ? "" : "mono" }, newest.x.text.length > 90 ? newest.x.text.slice(0, 88) + "…" : newest.x.text)),
+          h("span", { class: "nfrom" }, newest.r.name + (newest.x.ts ? " · " + dateLabel(newest.x.ts) : ""))) : null; })(),
       h("p", { class: "hint" }, "Each finding is one action or session where a policy may have been broken. " + (st.live ? "Checked as it happens too. " : ""),
         more(serious ? "Review them" : "See your policies, or write your own", () => toGuard()))));
   }
@@ -1488,7 +1493,7 @@ function drawHome() {
           top.slice(0, 4).map((g) => costRow((D.meta.sessions[g.s] || {}).name || "session", g.cost, top[0].cost, "Click to see this session", () => go("sessions", () => { S.f.asks.facets.session = [g.s]; })))),
         dear.length ? h("div", {}, h("h3", { class: "hbrief" }, "By prompt"),
           dear.map((c) => costRow("“" + c.text + "”", p.cost[c.i], p.cost[dear[0].i], "Click to see this prompt and what it did", () => seeTurns([c.i], "a costly prompt")))) : null),
-      h("p", { class: "hint" }, more("All sessions, costliest first", () => go("sessions", () => { S.order = "cost"; })), " · ", more("Every topic by cost", () => go("overview", () => { S.measure = "cost"; })),
+      h("p", { class: "hint" }, more("All sessions, costliest first", () => go("sessions", () => { S.order = "cost"; })), " · ", p.hasTopics ? more("Every topic by cost", () => go("overview", () => { S.measure = "cost"; })) : null,
         LIVE ? [" · ", flat ? more("I pay for what I use", () => setPays("usage")) : more("I pay a flat monthly fee", () => setPays("flat"))] : null,
         flat ? " These figures are what the same work would cost at list prices, not what you paid." : "")));
   }
@@ -1528,7 +1533,6 @@ function drawHome() {
         h("li", {}, h("b", {}, "How each session ended"), " and where it went wrong, with what it cost."),
         h("li", {}, h("b", {}, "What you had to tell Claude more than once"), ", ready to paste into CLAUDE.md."),
         h("li", {}, h("b", {}, "Policies that are a question"), ", asked of every session. For example: did the assistant weaken a test to make it pass?"),
-        h("li", {}, h("b", {}, "Policies that are a question"), ", such as whether a test was weakened, asked of every session."),
         h("li", {}, h("b", {}, "Sharper answers"), " when you ask your history a question: they draw on the notes as well as your prompts.")),
       h("p", { class: "hint" }, LIVE ? h("button", { class: "small go", onclick: () => go("insights") }, "Choose a model") : null, " Works with Ollama, LM Studio, llama.cpp or a GGUF file.", LIVE ? "" : h("span", {}, " In a terminal: ", code("driftogram ai"), ", then ", code("driftogram analyse"), "."))));
   }
@@ -1557,10 +1561,10 @@ function drawHome() {
       h("p", { class: "hlead" }, h("b", {}, "There may already be a skill for what you keep doing by hand."), " People have published skills for a lot of common work. Driftogram knows what you keep asking for, so it can find the ones that fit, and leave out the ones you already use."),
       h("p", { class: "hint" }, look("Look for skills"), LIVE ? " It reads " : "In a terminal: ", LIVE ? null : code("driftogram skills --update"), LIVE ? null : ". It reads ", names(away), ". ", promise),
       SKILLS.error ? h("p", { class: "hint warn" }, SKILLS.error) : null));
-    else cards.push(card("wide", "Skills that fit your work", st.found.length ? "published by others, close to what you keep asking for" : "",
+    else cards.push(card("wide", "Skills that fit your work", st.found.length ? (st.found.every((x) => x.loose) ? "nothing fits firmly yet; these are the nearest" : "published by others, close to what you keep asking for") : "",
       st.found.length ? st.found.map((item) => h("div", { class: "hask" },
         h("div", { class: "htext" },
-          h("div", {}, item.url ? h("a", { class: "hskill", href: item.url, target: "_blank", rel: "noopener noreferrer" }, item.name) : h("b", {}, item.name), h("span", { class: "badge off" }, item.source)),
+          h("div", {}, item.url ? h("a", { class: "hskill", href: item.url, target: "_blank", rel: "noopener noreferrer" }, item.name) : h("b", {}, item.name), h("span", { class: "badge off" }, item.source), item.loose ? h("span", { class: "badge gwarn", title: "Close to one or two of your prompts, not to many: worth a look, not a firm match" }, "looser match") : null),
           h("div", { class: "hsub wrap" }, item.about),
           h("div", { class: "hsub wrap" }, "Close to " + plural(item.prompts, "prompt") + " of yours in " + plural(item.sessions, "session") + ", such as “" + item.examples[0] + "”")),
         h("button", { class: "small", onclick: () => seeTurns(see(item), "close to " + item.name) }, "See them"),
@@ -1578,12 +1582,23 @@ function drawHome() {
   { const titled = (t) => cards.findIndex((c) => c.getAttribute && c.getAttribute("data-card") === t);
     const from = titled("Skills that fit your work");
     if (from > 0) { const [moved] = cards.splice(from, 1); cards.splice(Math.max(titled("Audit"), titled("Ask your whole history a question"), 0) + 1, 0, moved); } }
-  // ---- start with: the questions this page answers, each a jump to its card
-  const jumps = [["Where did the money go?", "Where the money went"], ["Where did the money go?", "What your plan was used for"], ["Did anything happen that should not have?", "Audit"], ["Is there a skill for what I keep doing?", "Skills that fit your work"],
-    ["What do I keep retyping?", "You keep typing these"], ["Why did things fail?", "Why actions failed"], ["What changed?", "What changed, and what went badly"]]
-    .map(([q, title]) => [q, cards.find((c) => c.getAttribute && c.getAttribute("data-card") === title)]).filter(([, c]) => c);
-  if (jumps.length > 1) cards.splice(1, 0, h("nav", { class: "hjump wide", "aria-label": "What this page answers" }, h("span", {}, "Start with"),
-    jumps.map(([q, c]) => h("button", { class: "small", onclick: () => { c.scrollIntoView({ behavior: "smooth", block: "start" }); c.classList.add("lit"); setTimeout(() => c.classList.remove("lit"), 1600); } }, q))));
+  // ---- start with: what this page found about this person, each a jump to its card
+  { const find = (title) => cards.find((c) => c.getAttribute && c.getAttribute("data-card") === title);
+    const facts = [];
+    const moneyCard = find("Where the money went") || find("What your plan was used for");
+    if (moneyCard) { const top = sessions.slice().sort((a, b) => b.cost - a.cost); let half = 0, sum = 0; while (half < top.length && sum < spent / 2) sum += top[half++].cost;
+      facts.push(["Where did the money go?", money(spent) + (D.meta.pays === "flat" ? " at list prices" : ""), "half of it in " + plural(half, "session"), moneyCard]); }
+    if (GUARD.state && find("Audit")) { const n = guardCount(), all = GUARD.state.rails.filter((r) => r.enabled).reduce((k, r) => k + r.recent, 0);
+      facts.push(["Did anything happen that should not have?", n ? plural(n, "finding") + " to review" : all ? "Nothing left to review" : "Nothing found", n ? "from the last 30 days" : fmt(GUARD.state.rails.filter((r) => r.enabled).length) + " policies checked", find("Audit")]); }
+    if (find("Skills that fit your work") && SKILLS.state) { const k = SKILLS.state.found.length;
+      facts.push(["Is there a skill for what I keep doing?", SKILLS.state.items ? (k ? plural(k, "skill") + " that fit" : "None that fit yet") : "Not looked yet", SKILLS.state.items ? "of " + fmt(SKILLS.state.items) + " published" : "one click to look", find("Skills that fit your work")]); }
+    if (find("You keep typing these")) { const n = (HB.often || []).length + (HB.openers || []).length;
+      facts.push(["What do I keep retyping?", plural(n, "prompt"), "typed again and again", find("You keep typing these")]); }
+    if (find("Why actions failed")) { const c = find("Why actions failed"), m = (c.querySelector("h2 .sub") || {}).textContent || "";
+      facts.push(["Why did things fail?", (m.match(/^[\d,]+/) || ["Some"])[0] + " failed actions", m.replace(/^[\d,]+\s*/, ""), c]); }
+    if (facts.length > 1) cards.splice(1, 0, h("nav", { class: "hfacts2 wide", "aria-label": "What this page found" }, facts.slice(0, 4).map(([q, big, small, c]) =>
+      h("button", { class: "hfact", onclick: () => { c.scrollIntoView({ behavior: "smooth", block: "start" }); c.classList.add("lit"); setTimeout(() => c.classList.remove("lit"), 1600); } },
+        h("span", { class: "hq" }, q), h("b", {}, big), h("span", { class: "hs" }, small))))); }
   box.replaceChildren(...cards);
 }
 

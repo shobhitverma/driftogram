@@ -30,6 +30,7 @@ from .store import Store
 DEFAULTS = Path(__file__).with_name("skill_sources.toml")
 KINDS = ("marketplace", "list", "json")
 MAX_BYTES = 5_000_000
+MATCHING = 2  # raise when the way items are matched changes, so a kept result is worked out again
 TABLE = """CREATE TABLE IF NOT EXISTS skill_catalog (
   source TEXT, name TEXT, url TEXT, about TEXT, install TEXT, vector BLOB, PRIMARY KEY (source, name))"""
 # One item of a Markdown list:  - [Name](https://link) - what it does   (bold and "by [someone](…)" allowed)
@@ -220,11 +221,16 @@ def find(store: Store, limit: int | None = None) -> list[dict[str, Any]]:
         centre += store.get_embeddings(ids[start : start + LIMITS.chunk], model).sum(axis=0)
     centre /= len(ids)
     close: dict[int, list[tuple[float, int]]] = {}
+    best = np.full(catalog.shape[0], -1.0, dtype=np.float32)  # each item's closest prompt, for a looser match
+    best_at = np.zeros(catalog.shape[0], dtype=np.int64)
     for start in range(0, len(ids), LIMITS.chunk):
         part = _unit(store.get_embeddings(ids[start : start + LIMITS.chunk], model) - centre.astype(np.float32))
         scores = part @ catalog.T
         for i, j in zip(*np.nonzero(scores >= LIMITS.skills_close)):
             close.setdefault(int(j), []).append((float(scores[i, j]), start + int(i)))
+        top, where = scores.max(axis=0), scores.argmax(axis=0)
+        better = top > best
+        best[better], best_at[better] = top[better], where[better] + start
     have = _have(store)
     found = []
     for j, hits in close.items():
@@ -239,6 +245,20 @@ def find(store: Store, limit: int | None = None) -> list[dict[str, Any]]:
                       "turns": [turns[i]["id"] for _, i in hits[:200]],
                       "examples": [" ".join((turns[i]["prompt"] or "").split())[:140] for _, i in hits[:2]]})
     found.sort(key=lambda f: -f["score"])
+    if len(found) < LIMITS.skills_loose_shown:  # little fits firmly: add the nearest few, and say they are looser
+        named = {f["name"] for f in found}
+        for j in np.argsort(-best):
+            row = rows[int(j)]
+            parts = {p for p in re.split(r"[:/@\s]+", row["name"].lower()) if len(p) > 2}
+            if best[j] < LIMITS.skills_loose or len(found) >= LIMITS.skills_loose_shown:
+                break
+            if row["name"] in named or (parts and parts <= have) or row["name"].lower() in have:
+                continue
+            hits = sorted(close.get(int(j), [(float(best[j]), int(best_at[j]))]), reverse=True)
+            found.append({"name": row["name"], "about": row["about"], "url": row["url"], "source": row["source"], "install": row["install"], "loose": True,
+                          "prompts": len(hits), "sessions": len({turns[i]["session"] for _, i in hits}), "score": 0.0,
+                          "turns": [turns[i]["id"] for _, i in hits], "examples": [" ".join((turns[i]["prompt"] or "").split())[:140] for _, i in hits[:2]]})
+            named.add(row["name"])
     kept: list[dict[str, Any]] = []
     for item in found:  # two items close to the same prompts say the same thing: keep the stronger
         mine = set(item["turns"])
@@ -247,6 +267,22 @@ def find(store: Store, limit: int | None = None) -> list[dict[str, Any]]:
         if len(kept) >= (limit or LIMITS.skills_shown):
             break
     return kept
+
+
+def auto(store: Store) -> bool:
+    """Whether the lists are read without being asked. On unless switched off: driftogram skills off"""
+    return store.get("skills_auto") != "off"
+
+
+def due(store: Store, now: float | None = None) -> bool:
+    """Whether it is time to read the lists by themselves: never read, or read long enough ago."""
+    if not auto(store):
+        return False
+    try:
+        at = float(json.loads(store.get("skills_fetched") or "{}").get("at") or 0)
+    except ValueError:
+        at = 0.0
+    return (time.time() if now is None else now) - at > LIMITS.skills_refresh_days * 86400.0
 
 
 def state(store: Store) -> dict[str, Any]:
@@ -258,7 +294,7 @@ def state(store: Store) -> dict[str, Any]:
     except ValueError:
         fetched = {}
     count = store.db.execute("SELECT COUNT(*) FROM skill_catalog").fetchone()[0]
-    key = f"{count}:{fetched.get('at', 0)}:{store.db.execute('SELECT COUNT(*) FROM turn').fetchone()[0]}"
+    key = f"{MATCHING}:{count}:{fetched.get('at', 0)}:{store.db.execute('SELECT COUNT(*) FROM turn').fetchone()[0]}"
     try:
         kept = json.loads(store.get("skills_found") or "{}")
     except ValueError:
@@ -267,7 +303,7 @@ def state(store: Store) -> dict[str, Any]:
         kept = {"key": key, "found": find(store) if count else []}
         store.set("skills_found", json.dumps(kept))
     return {"at": fetched.get("at", 0), "sources": fetched.get("sources", []), "items": count, "found": kept["found"],
-            "listed": [{"name": s.name, "home": s.home, "local": bool(s.path)} for s in sources()], "file": str(user_path())}
+            "listed": [{"name": s.name, "home": s.home, "local": bool(s.path)} for s in sources()], "file": str(user_path()), "auto": auto(store)}
 
 
 def main_update() -> int:

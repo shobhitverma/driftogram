@@ -119,7 +119,8 @@ def _run_naming(store: Store, summary: pipeline.Summary, mode: str, model_name: 
             say(f"Could not name {kind} topics with Claude ({result.error}). Using keyword names; will retry on the next run.")
         elif result.names:
             named += len(result.names)
-            say(f"Named {len(result.names)} {kind} topics with {model_name}.")
+            what = "topics of what you asked for" if kind == "asks" else "groups of what Claude did"
+            say(f"Named {len(result.names)} {what} with Claude ({model_name}).")
     if everything:
         # Keep trying on later runs only while nothing at all came back.
         store.set("names_pending", "1" if failed and not named else "0")
@@ -533,10 +534,35 @@ def _guard(store: Store, args) -> int:
     return 3 if args.check and action == "check" and serious else 0
 
 
+def _look_for_skills(store: Store, report) -> None:
+    """Read the public lists of skills when they have never been read, or not for a week.
+    Nothing about the history is sent. A list that cannot be reached is no reason to stop."""
+    from . import suggest
+
+    try:
+        if store.count("turn") < LIMITS.skills_min_turns or not suggest.due(store):
+            return
+        first = not store.get("skills_fetched")
+        if report:
+            report("Looking for skills that fit your work", 0, 0)
+        found = suggest.update(store)
+        fits = len(suggest.state(store)["found"])
+        if first:
+            say(f"Looked through {found['items']:,} published skills for ones that fit your work: {fits} found. Each list was downloaded whole;")
+            say("nothing about your history was sent. They are read again weekly. To stop that: driftogram skills off")
+    except Exception as error:  # noqa: BLE001 - no network, or a list that moved: the page opens without it
+        say(f"Could not look for skills this time ({str(error)[:120]}). The page opens without them.")
+
+
 def _skills(store: Store, args) -> int:
     """Skills and plugins that fit the work in the history. The lists are downloaded only on --update."""
     from . import suggest
 
+    if args.query and args.query[0] in ("on", "off"):
+        store.set("skills_auto", args.query[0])
+        print("The lists of skills are read by themselves on the first run and weekly after that." if args.query[0] == "on"
+              else "The lists of skills are read only when you ask: driftogram skills --update, or the button on the page.")
+        return 0
     if args.update or "update" in args.query:
         say("Reading the lists of skills. Nothing about your history is sent; the matching is done here.")
         report = suggest.update(store)
@@ -881,6 +907,7 @@ def main(argv: list[str] | None = None) -> int:
         if report and mode == "claude" and (name_everything or any(summary.new_topics.values())):
             report("Naming topics with Claude", 0, 0)
         _run_naming(store, summary, mode, model_name, everything=name_everything)
+        _look_for_skills(store, report)
         store.set("ready", "1")
 
         if summary.turns == 0:
