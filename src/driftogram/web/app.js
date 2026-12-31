@@ -1145,7 +1145,7 @@ function drawGuard() {
       h("div", { class: "gform" },
         field("Name", text("name", { maxlength: 60, placeholder: "Production database touched" })),
         field("How serious", h("select", { class: "hfind", onchange: (ev) => { e.level = ev.target.value; } }, Object.entries(GUARD_LEVELS).map(([k, v]) => h("option", { value: k, selected: e.level === k ? "" : null }, v))),
-          "All three are listed in the audit. With real-time checking on, review also asks you first and serious stops the action."),
+          "All three are listed in the audit. With the guard on, review also asks you first and serious stops the action."),
         h("div", { class: "gfield" }, h("span", { class: "glabel" }, "Looks at"),
           h("div", { class: "gchecks" }, Object.entries(GUARD_APPLIES).map(([k, v]) => h("label", {}, h("input", { type: "checkbox", checked: e.applies.has(k) ? "" : null, onchange: (ev) => { ev.target.checked ? e.applies.add(k) : e.applies.delete(k); GUARD.tried = null; } }), " " + v))),
           h("span", { class: "ghint" }, "None ticked means everything Claude does.")),
@@ -1161,7 +1161,7 @@ function drawGuard() {
       h("div", { "aria-live": "polite" },
         GUARD.error ? h("p", { class: "hint warn" }, GUARD.error) : null,
         tried ? (tried.model ? h("p", { class: "hint" }, "There is no pattern to try: a question is answered by the AI model when it reads your sessions.")
-          : [h("p", { class: "hint" }, h("b", {}, tried.count ? "It would have caught " + plural(tried.count, "action") : "It would have caught nothing"), " of the " + fmt(tried.looked) + " in your history." + (tried.count > tried.examples.length ? " The newest:" : "")),
+          : [h("p", { class: "hint" }, h("b", {}, tried.count ? "It would have found " + plural(tried.count, "action") : "It would have found nothing"), " of the " + fmt(tried.looked) + " in your history." + (tried.count > tried.examples.length ? " The newest:" : "")),
             tried.examples.map((x) => h("div", { class: "nrow ghit" }, h("span", { class: "ntext mono" }, x.target), h("span", { class: "nfrom" }, dateLabel(x.ts) + (sessionAt.has(x.session) ? " · " + sessionName(sessionAt.get(x.session)) : ""))))]) : null),
       !e.was && st.starters.length ? h("div", { class: "hchips" }, h("span", {}, "Ready-made"), st.starters.map((g) => h("button", { class: "small", onclick: () => { GUARD.edit = { ...guardBlank(g), was: "" }; GUARD.tried = null; drawGuard(); } }, g.name))) : null));
     async function draft() {
