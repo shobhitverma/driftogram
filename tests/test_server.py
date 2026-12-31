@@ -128,7 +128,7 @@ def test_progress_page_until_ready(history):
         state = json.loads(call(base, "/api/progress", token)[1])
         assert state.pop("samples") == []  # nothing has been read into this store yet
         assert state.pop("elapsed") >= 0 and "left" in state and state.pop("left") in (None, 0)
-        assert 0.1 < state.pop("overall") < 0.3 and state.pop("left_all") is None and state.pop("facts") == {}
+        assert 0.1 < state.pop("overall") < 0.3 and state.pop("left_all") is None and state.pop("facts") == {} and state.pop("actions") is False
         assert state == {"phase": "Embedding turns", "done": 128, "total": 512, "ready": False, "error": "",
                          "steps": ["Reading sessions"]}
         progress.fail("offline")

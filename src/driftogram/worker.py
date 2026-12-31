@@ -33,6 +33,7 @@ def _emit(value: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="driftogram.worker")
     parser.add_argument("--stages", default="")
+    parser.add_argument("--kinds", default="asks,actions", help="what to embed and fit: what was asked, what Claude did, or both")
     parser.add_argument("--page", metavar="FILE", help="build the page into this file instead of refreshing")
     parser.add_argument("--project", default="")
     parser.add_argument("--sessions", default="")
@@ -75,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     store = Store()
     try:
         summary = pipeline.refresh(
-            store, quiet=args.quiet, force_refit=args.refit, stages=tuple(args.stages.split(",")),
+            store, quiet=args.quiet, force_refit=args.refit, stages=tuple(args.stages.split(",")), kinds=tuple(args.kinds.split(",")),
             report=lambda phase, done, total: _emit({"p": [phase, done, total]}))
     except ModelUnavailable as exc:
         _emit({"error": str(exc)})
@@ -87,9 +88,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_stage(stages: tuple[str, ...], refit: bool, quiet: bool,
-              report: Callable[[str, int, int], None] | None, tier: str = "auto") -> pipeline.Summary:
+              report: Callable[[str, int, int], None] | None, tier: str = "auto",
+              kinds: tuple[str, ...] = ("asks", "actions")) -> pipeline.Summary:
     """Run stages in a child process and return its summary."""
-    command = [sys.executable, "-m", "driftogram.worker", "--stages", ",".join(stages), "--tier", tier]
+    command = [sys.executable, "-m", "driftogram.worker", "--stages", ",".join(stages), "--tier", tier, "--kinds", ",".join(kinds)]
     if refit:
         command.append("--refit")
     if quiet:
@@ -182,6 +184,36 @@ def refresh_in_workers(refit: bool, quiet: bool, report: Callable[[str, int, int
     second.new_turns, second.new_actions, second.files_found = first.new_turns, first.new_actions, first.files_found
     second.automatic = first.automatic
     return second
+
+
+def refresh_asks_first(refit: bool, quiet: bool, report: Callable[[str, int, int], None] | None, tier: str = "auto",
+                       enough: int = 0) -> tuple[pipeline.Summary, bool]:
+    """Read everything, then make what was asked ready, and leave what Claude did for afterwards
+    when there is a lot of it: the page can open on the prompts while the actions are embedded.
+
+    Returns the summary and whether the actions were left for ``finish_actions``.
+    """
+    first = run_stage(("ingest",), False, quiet, report, tier)
+    if first.skipped:
+        return first, False
+    store = Store()
+    try:
+        waiting = pipeline.pending_actions(store)
+    finally:
+        store.close()
+    later = enough > 0 and waiting >= enough and not refit
+    kinds: tuple[str, ...] = ("asks",) if later else ("asks", "actions")
+    run_stage(("embed",), False, quiet, report, tier, kinds)
+    second = run_stage(("fit",), refit, quiet, report, tier, kinds)
+    second.new_turns, second.new_actions, second.files_found = first.new_turns, first.new_actions, first.files_found
+    second.automatic = first.automatic
+    return second, later
+
+
+def finish_actions(quiet: bool, report: Callable[[str, int, int], None] | None, tier: str = "auto") -> pipeline.Summary:
+    """Embed and group what Claude did, after the page has opened on what was asked."""
+    run_stage(("embed",), False, quiet, report, tier, ("actions",))
+    return run_stage(("fit",), False, quiet, report, tier, ("actions",))
 
 
 if __name__ == "__main__":

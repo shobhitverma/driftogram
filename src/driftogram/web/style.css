@@ -460,3 +460,5 @@ button.gsee { cursor: pointer; }
 .gcheck { grid-column: 1 / -1; font-size: 13px; color: var(--text-2); }
 .gbuttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 .gbuttons .small { font-size: 13.5px; padding: 6px 14px; }
+.pending { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50; max-width: min(92vw, 720px); padding: 10px 16px; border-radius: 12px; background: var(--text); color: var(--page); font-size: 13.5px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+.pending .link { color: inherit; }

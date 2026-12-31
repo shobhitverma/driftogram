@@ -101,17 +101,29 @@ def _action_floor(store: Store) -> float:
     return dt.datetime.combine(dt.date.today() - dt.timedelta(days=keep), dt.time.min).timestamp()
 
 
-def embed_missing(store: Store, quiet: bool, deadline: float | None = None, report: Report | None = None) -> None:
+def pending_actions(store: Store) -> int:
+    """How many distinct actions still wait to be embedded: what a first run spends most of its time on."""
+    embed_model = store.get("embed_model", config.EMBED_MODEL) or config.EMBED_MODEL
+    marks = ",".join("?" * len(EMBEDDED_ACTION_KINDS))
+    return int(store.db.execute(
+        f"SELECT COUNT(DISTINCT text_hash) FROM action WHERE kind IN ({marks}) AND ts >= ?"
+        " AND text_hash NOT IN (SELECT key FROM embedding WHERE model = ?)", (*EMBEDDED_ACTION_KINDS, _action_floor(store), embed_model)).fetchone()[0])
+
+
+def embed_missing(store: Store, quiet: bool, deadline: float | None = None, report: Report | None = None,
+                  kinds: tuple[str, ...] = ("asks", "actions")) -> None:
     embed_model = store.get("embed_model", config.EMBED_MODEL) or config.EMBED_MODEL
     jobs: list[tuple[str, dict[str, str]]] = []
-    turns = {r["id"]: (r["prompt"] + "\n" + (r["reply_excerpt"] or "")).strip()
-             for r in store.rows("SELECT id, prompt, reply_excerpt FROM turn WHERE kind='normal'")}
-    jobs.append(("Embedding turns", turns))
-    marks = ",".join("?" * len(EMBEDDED_ACTION_KINDS))
-    actions = {r["text_hash"]: _action_text(r) for r in store.rows(
-        f"SELECT text_hash, tool, description, target FROM action WHERE kind IN ({marks}) AND ts >= ?",
-        (*EMBEDDED_ACTION_KINDS, _action_floor(store)))}
-    jobs.append(("Embedding actions", actions))
+    if "asks" in kinds:
+        turns = {r["id"]: (r["prompt"] + "\n" + (r["reply_excerpt"] or "")).strip()
+                 for r in store.rows("SELECT id, prompt, reply_excerpt FROM turn WHERE kind='normal'")}
+        jobs.append(("Embedding turns", turns))
+    if "actions" in kinds:
+        marks = ",".join("?" * len(EMBEDDED_ACTION_KINDS))
+        actions = {r["text_hash"]: _action_text(r) for r in store.rows(
+            f"SELECT text_hash, tool, description, target FROM action WHERE kind IN ({marks}) AND ts >= ?",
+            (*EMBEDDED_ACTION_KINDS, _action_floor(store)))}
+        jobs.append(("Embedding actions", actions))
     for label, texts in jobs:
         missing = store.missing_embeddings(list(texts), embed_model)
         # Shortest first: a batch is padded to its longest text, so batches of alike lengths
@@ -571,7 +583,7 @@ STAGES = ("ingest", "embed", "fit")
 
 def refresh(store: Store, quiet: bool = False, allow_fit: bool = True, force_refit: bool = False,
             budget_seconds: float | None = None, report: Report | None = None,
-            stages: tuple[str, ...] = STAGES) -> Summary:
+            stages: tuple[str, ...] = STAGES, kinds: tuple[str, ...] = ("asks", "actions")) -> Summary:
     """Bring the store up to date. With ``allow_fit`` off (the hook), topics are never refitted.
 
     ``stages`` lets the command run reading-and-embedding and topic fitting in separate
@@ -591,9 +603,9 @@ def refresh(store: Store, quiet: bool = False, allow_fit: bool = True, force_ref
                 if summary.automatic > 0:  # kept until a run that can speak has told the user
                     store.set("automatic_untold", str(int(store.get("automatic_untold") or 0) + summary.automatic))
             if "embed" in stages:
-                embed_missing(store, quiet, deadline, report)
+                embed_missing(store, quiet, deadline, report, kinds)
                 update_similarity(store)
-            for kind in KINDS if "fit" in stages else ():
+            for kind in [k for k in KINDS if k in kinds] if "fit" in stages else ():
                 if deadline and time.time() > deadline:
                     break
                 active = store.active_model(kind)

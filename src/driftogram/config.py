@@ -134,6 +134,9 @@ class Limits:
     chunk: int = 2000  # items handled at a time when placing, so memory does not grow with history
     # Skills that fit the work: how close a prompt and a skill's line must be once what all have
     # in common is taken away, and how many prompts it takes before a skill is suggested.
+    # A first run with at least this many actions to embed opens the page on the prompts first
+    # and embeds the actions afterwards. Smaller runs are quick enough to do in one go.
+    actions_later: int = 3000
     skills_close: float = 0.40
     skills_min_prompts: int = 3
     skills_min_sessions: int = 2

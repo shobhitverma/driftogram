@@ -135,6 +135,7 @@ class App:
         self.stats: dict[str, int] = {}
         self.model: Any = None  # the local AI model, kept ready between questions (made on first use)
         self.kept_auto = False  # the choice to read by itself, carried over a change of model
+        self.actions_pending = False  # the page opened on the prompts; what Claude did is still being embedded
         self.auto_tried = 0.0  # when a read last started by itself; a user's Stop sets it far ahead
         self.reading: dict[str, Any] = {"running": False, "done": 0, "total": 0, "stopped": "", "read": 0, "stop": False, "started": 0.0}
         self._samples: list[str] = []
@@ -831,7 +832,7 @@ def make_handler(app: App, token: str, port_holder: list[int]):
             if url.path == "/api/progress":
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")
-                return self._json(dict(app.progress.snapshot(), samples=app.samples(), facts=app.facts()))
+                return self._json(dict(app.progress.snapshot(), samples=app.samples(), facts=app.facts(), actions=app.actions_pending))
             if url.path == "/api/ai":
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")

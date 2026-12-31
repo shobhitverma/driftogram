@@ -893,8 +893,15 @@ def main(argv: list[str] | None = None) -> int:
         session = (_open_page(project, mode, model_name, args.no_open, args.session)
                    if args.command is None and not args.json else None)
         report = session.progress.update if session else None
+        later = False  # with a lot of actions to embed, the page opens on the prompts and the actions follow
         try:
-            summary = _refresh(store, quiet=args.json, refit=args.refit, report=report, tier=tier.name)
+            if session is not None and not args.refit and not os.environ.get("DRIFTOGRAM_INPROCESS"):
+                from .worker import refresh_asks_first
+
+                store.db.commit()
+                summary, later = refresh_asks_first(False, False, report, tier.name, enough=LIMITS.actions_later)
+            else:
+                summary = _refresh(store, quiet=args.json, refit=args.refit, report=report, tier=tier.name)
         except ModelUnavailable as exc:
             say(str(exc))
             return _stop(session, "The embedding model could not be downloaded. Check your connection and run driftogram again.", 2)
@@ -1003,6 +1010,12 @@ def main(argv: list[str] | None = None) -> int:
         say(f"{stats['flags']} item{'' if stats['flags'] == 1 else 's'} flagged as interesting"
             + (f": {asked} in what you asked, {did} in what Claude did (the Actions page)." if did else "."))
         _price_note(store)
+        if later:
+            import threading
+
+            session.app.actions_pending = True
+            say("The page is ready. What Claude did is still being read for the Actions page; this carries on by itself.")
+            threading.Thread(target=_finish_actions, args=(session, mode, model_name, tier.name), daemon=True).start()
         session.progress.finish()
         return _wait(session)
     finally:
@@ -1017,6 +1030,25 @@ def _refresh(store: Store, quiet: bool, refit: bool, report, tier: str = "auto")
 
     store.db.commit()
     return refresh_in_workers(refit, quiet, report, tier)
+
+
+def _finish_actions(session: Session, mode: str, model_name: str, tier: str) -> None:
+    """After the page has opened: embed and group what Claude did, name the groups, and let the page know."""
+    from .worker import finish_actions
+
+    try:
+        summary = finish_actions(True, None, tier)
+        store = Store()
+        try:
+            _run_naming(store, summary, mode, model_name, everything=False)
+        finally:
+            store.close()
+        say("What Claude did is read as well: the Actions page is complete. Reload the page to see it.")
+    except Exception as error:  # noqa: BLE001 - the page already works; this part can be done by the next run
+        say(f"Reading what Claude did stopped ({str(error)[:160]}). The next run of driftogram finishes it.")
+    finally:
+        session.app.actions_pending = False
+        session.app.invalidate()
 
 
 class Session:
