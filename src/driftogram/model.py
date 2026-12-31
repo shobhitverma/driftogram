@@ -453,6 +453,9 @@ def fit(
         # about as well as the best, the finer one is used, as far as there are colours for.
         even = [(parts, score) for parts, score in scored
                 if max(tree.weight[q] for q in parts) <= limits.dominant_share * float(w.sum())] or scored
+        wanted = max((k for size, k in limits.topics_at_least if n >= size), default=2)
+        even = ([found for found in even if wanted <= len(found[0]) <= max(wanted, limits.max_colours)]  # as far as there are colours for
+                or [found for found in even if len(found[0]) >= wanted] or even)
         parts, best = max(even, key=lambda found: (found[1], -len(found[0])))
         for finer, score in even:
             if len(parts) < len(finer) <= limits.max_colours and score >= best - limits.finer_within:

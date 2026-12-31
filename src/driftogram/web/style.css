@@ -317,6 +317,9 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
   .rail-title, .foot { display: none; }
   .nav { flex-direction: row; }
   .nav button { white-space: nowrap; }
+  .rail { scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  .rail::-webkit-scrollbar { display: none; }
+  .nav { padding-right: 36px; }
   .board { display: flex; flex-direction: column; overflow: visible; }
   .board > [data-panel] { min-height: 280px; }
   .board > .map-panel { height: 62vh; }
@@ -465,3 +468,4 @@ button.gsee { cursor: pointer; }
 .pending { position: fixed; left: 12px; right: 12px; bottom: 14px; margin: 0 auto; width: fit-content; max-width: min(calc(100vw - 24px), 720px); z-index: 50; padding: 9px 14px; border-radius: 12px; background: var(--text); color: var(--page); font-size: 13px; line-height: 1.45; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
 .pending .link { color: inherit; }
 .pending .go { background: var(--page); color: var(--text); border-color: transparent; margin: 0 4px; }
+th.day.named { white-space: nowrap; overflow: visible; text-align: left; }

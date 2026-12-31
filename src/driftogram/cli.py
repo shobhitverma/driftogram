@@ -120,7 +120,7 @@ def _run_naming(store: Store, summary: pipeline.Summary, mode: str, model_name: 
         elif result.names:
             named += len(result.names)
             what = "topics of what you asked for" if kind == "asks" else "groups of what Claude did"
-            say(f"Named {len(result.names)} {what} with Claude ({model_name}).")
+            say(f"Named {len(result.names)} {what}, their parts included, with Claude ({model_name}).")
     if everything:
         # Keep trying on later runs only while nothing at all came back.
         store.set("names_pending", "1" if failed and not named else "0")
@@ -1004,7 +1004,7 @@ def main(argv: list[str] | None = None) -> int:
             keep = store.get("keep") or str(LIMITS.detail_days)
             say(f"Your history goes back to {past[0]}: {int(past[1]):,} turns in all. The page shows the last {keep} days in full ({summary.turns:,} turns);")
             say("older days are kept as daily counts, on the Over time view. To keep every turn in full: driftogram --keep forever")
-        say(f"{stats['topics']} topics." if stats["topics"] else
+        say(f"{stats['topics']} topics at the top level." if stats["topics"] else
             f"Topics need {LIMITS.min_turns_for_topics} turns; you have {stats['turns']}. The page shows what there is.")
         asked, did = stats.get("flags_asks", stats["flags"]), stats.get("flags_actions", 0)
         say(f"{stats['flags']} item{'' if stats['flags'] == 1 else 's'} flagged as interesting"

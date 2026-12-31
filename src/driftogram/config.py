@@ -83,6 +83,9 @@ class Limits:
     many_parts_from: int = 400  # a topic this large may have up to eight sub-topics, not five
     max_colours: int = 8
     max_topics: int = 12  # the tree is divided into at most this many topics
+    # A long history divided into two or three topics says little, and makes cost by topic three buckets:
+    # from this many items on, at least this many topics are looked for, when the tree divides that far.
+    topics_at_least: tuple[tuple[int, int], ...] = ((400, 4), (1000, 5), (2500, 6))
     finer_within: float = 0.02  # divisions that separate this nearly as well as the best: the finer one is used
     provisional_min: int = 8
     refit_growth: float = 2.0

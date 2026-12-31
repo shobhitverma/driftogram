@@ -34,7 +34,7 @@ def test_no_history_is_a_clear_message_not_a_crash(capsys):
 def test_default_run_builds_and_serves(history, no_server, capsys):
     assert cli.main([]) == 0
     err = capsys.readouterr().err
-    assert "45 turns and 90 actions" in err and "topics." in err and "flagged" in err
+    assert "45 turns and 90 actions" in err and "topics at the top level." in err and "flagged" in err
     assert "readable only by you" in err  # first run says where history is kept and for how long
     assert no_server and no_server[0][1] == "claude"  # naming is on unless switched off
     state = no_server[0][3].progress.snapshot()

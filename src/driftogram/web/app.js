@@ -242,6 +242,7 @@ function drawNav() {
   const more = VIEWS.findIndex((v) => v.more);
   $("nav").replaceChildren(...VIEWS.flatMap((v, k) => [k === more ? h("div", { class: "rail-title more" }, "More") : null, h("button", { "aria-current": v.id === cur ? "page" : null, onclick: () => { if (v.id === "home" || v.id === "insights" || v.id === "guard") S.page = "asks"; S.nav[S.page] = v.id; changed(); } }, // these two are about your prompts
     h("span", {}, viewTitle(v)), v.id === "flags" && p.flagList.length ? h("span", { class: "n" }, fmt(p.flagList.length)) : v.id === "guard" && guardCount() ? h("span", { class: "n alert", title: "Findings in your history, on a policy marked review or serious, that nobody has marked reviewed" }, fmt(guardCount())) : v.id === "list" ? h("span", { class: "n" }, fmt(count(M))) : null)]).filter(Boolean));
+  if (innerWidth <= 1040) { const now = $("nav").querySelector("[aria-current]"); if (now && now.scrollIntoView) now.scrollIntoView({ inline: "center", block: "nearest" }); }  // on a phone the row scrolls: keep the open view in sight
   $("view-title").textContent = (S.page === "actions" ? "Actions · " : "") + viewTitle(viewDef());
   const about = (S.page === "actions" && viewDef().aboutActions) || viewDef().about || "";
   $("view-about").textContent = about; $("view-about").hidden = !about;
@@ -899,7 +900,9 @@ function drawHeat() {
     if (p.ts[i] >= cut) { nRecent += wt; recent.set(p.topic[i], (recent.get(p.topic[i]) || 0) + wt); } else { nBefore += wt; before.set(p.topic[i], (before.get(p.topic[i]) || 0) + wt); }
   }
   const compare = D.meta.compare && nRecent && nBefore;
-  const head = h("tr", {}, h("th", {}), Array.from({ length: cols }, (_, j) => { const k = first + j; const d = new Date((b.start(k) + TZ + 43200) * 1000); const show = cols <= 20 || d.getUTCDate() === 1 || j === 0 || j === cols - 1; return h("th", { class: "day" }, show ? String(d.getUTCDate()) : ""); }),
+  const head = h("tr", {}, h("th", {}), Array.from({ length: cols }, (_, j) => { const k = first + j; const d = new Date((b.start(k) + TZ + 43200) * 1000); const show = cols <= 20 || d.getUTCDate() === 1 || j === 0 || j === cols - 1; // The first column and each first of a month carry the month's name: a bare "1" says nothing across three months.
+      const named = j === 0 || d.getUTCDate() === 1 || (b.width > 1 && d.getUTCDate() <= b.width);
+      return h("th", { class: "day" + (named && show ? " named" : "") }, show || named ? (named ? d.toLocaleDateString(undefined, { month: "short", timeZone: "UTC" }) + " " : "") + String(d.getUTCDate()) : ""); }),
     compare ? h("th", { class: "delta" }, "last " + D.meta.nowDays + " days vs before") : null);
   const rows = p.tops.map((t) => {
     const row = cnt.get(t.id), selected = f.topics.includes(t.id);
@@ -1865,7 +1868,7 @@ function keywordsFor(p, idxs) {
 let currentKeywords = [];
 function drawSummary(idxs) {
   const p = PG(), f = F(), box = $("summary"), active = isActive(f);
-  $("list-title").textContent = active ? fmt(idxs.length) + " " + WORDS[S.page][idxs.length === 1 ? 0 : 1] + " in this selection" : "All " + WORDS[S.page][1];
+  $("list-title").textContent = active ? fmt(idxs.length) + " " + WORDS[S.page][idxs.length === 1 ? 0 : 1] + " in this selection" : flaggedOnly(f) ? fmt(idxs.length) + " flagged " + WORDS[S.page][idxs.length === 1 ? 0 : 1] : "All " + WORDS[S.page][1];
   const lines = [h("div", { class: "line count" }, h("b", {}, fmt(idxs.length)), " of " + fmt(p.n) + " " + WORDS[S.page][1] + (active ? " match." : "."))];
   currentKeywords = [];
   if (active && idxs.length) {
@@ -1915,10 +1918,20 @@ async function saveView(name, idxs, ask) {
   } catch (e) { note("Could not save the view: " + (e.message || e)); }
   if (btn) { btn.disabled = false; btn.textContent = "Name this selection with Claude"; }
 }
+// A long paste (a log, a terminal dump) is shown by its first lines, with the rest one click away.
+function longText(text) {
+  const lines = text.split("\n");
+  if (text.length <= 900 && lines.length <= 14) return h("div", {}, text);
+  const short = lines.slice(0, 10).join("\n").slice(0, 700), box = h("div", {}, short + "… ");
+  box.append(h("button", { class: "link", onclick: () => box.replaceChildren(text) }, "Show all " + fmt(text.length) + " characters"));
+  return box;
+}
+// On the Flags view, with nothing picked, the list is what is flagged, not every turn there is.
+const flaggedOnly = (f) => viewDef().id === "flags" && !isActive(f);
 function drawList() {
   const p = PG(), f = F(), box = $("list"), idxs = [];
   if (f.ranked && f.items) { for (const i of f.items) if (M[i]) idxs.push(i); } // search results: closest first
-  else for (let i = p.n - 1; i >= 0; i--) if (M[i]) idxs.push(i);
+  else { const only = flaggedOnly(f); for (let i = p.n - 1; i >= 0; i--) if (M[i] && (!only || p.flags[i])) idxs.push(i); }
   drawSummary(idxs); drawSelbar(idxs);
   if (!showing("list")) return;
   const page = idxs.slice(0, S.shown), missing = page.filter((i) => !textOf(p, i));
@@ -1936,7 +1949,7 @@ function drawList() {
     if (cmd) tags.push(h("button", { class: "small", title: cmd, onclick: () => copyText(cmd, "Copied. Paste it in a terminal to carry on that session.") }, "Copy resume command"));
     if (LIVE && p.name === "asks" && !p.short[i]) tags.push(h("button", { class: "small", title: "Other turns that mean the same, in any session", onclick: () => findSimilar(i) }, "Find similar"));
     return h("div", { class: "item" }, h("span", { class: "dot", style: "background:" + itemColour(p, i, f) }), h("span", { class: "when" }, dateLabel(p.ts[i], true)),
-      h("div", { class: "body" }, h("div", {}, t ? (t.text || (p.name === "actions" ? p.toolNames[p.tool[i]] : "")) : "…"), t && t.error ? h("div", { class: "err" }, t.error) : null, h("div", { class: "sub" }, tags.map((x) => (typeof x === "string" ? h("span", {}, x) : x)))));
+      h("div", { class: "body" }, longText(t ? (t.text || (p.name === "actions" ? p.toolNames[p.tool[i]] : "")) : "…"), t && t.error ? h("div", { class: "err" }, t.error) : null, h("div", { class: "sub" }, tags.map((x) => (typeof x === "string" ? h("span", {}, x) : x)))));
   });
   if (idxs.length > S.shown) rows.push(h("div", { class: "more" }, "Showing " + S.shown + " of " + fmt(idxs.length) + ". ", h("button", { class: "small", onclick: () => { S.shown += 300; drawList(); } }, "Show more")));
   box.replaceChildren(...rows);
