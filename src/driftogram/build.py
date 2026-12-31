@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import re
@@ -98,6 +99,10 @@ def _topics(store: Store, model_id: int | None) -> dict[int, dict]:
     return out
 
 
+# A title that is a path, a branch or an id is no title: the first prompt says more.
+_NOT_A_TITLE = re.compile(r"^\S*[/\\]\S*$|^[\w.-]*[-_][0-9a-f]{6,}$|^[0-9a-f-]{16,}$")
+
+
 def session_names(store: Store, use_prompts: bool = True) -> list[dict[str, Any]]:
     """Every session, most recent first, with a name.
 
@@ -115,17 +120,20 @@ def session_names(store: Store, use_prompts: bool = True) -> list[dict[str, Any]
     first_prompt: dict[str, str] = {}
     if use_prompts:
         titles = {r["id"]: r["title"] for r in store.rows("SELECT id, title FROM session") if r["title"]}
-        first_prompt = {r["session"]: r["prompt"] for r in store.rows(
-            "SELECT session, prompt, MIN(ts) FROM turn WHERE kind='normal' GROUP BY session")}
+        first_prompt = {r["session"]: r["prompt"] for r in store.rows(  # a short one (a greeting) only when there is nothing longer
+            "SELECT session, prompt, MIN(ts) FROM turn WHERE prompt != '' GROUP BY session")}
+        first_prompt.update({r["session"]: r["prompt"] for r in store.rows(
+            "SELECT session, prompt, MIN(ts) FROM turn WHERE kind='normal' AND prompt != '' GROUP BY session")})
     out = []
     for sid, (first, last, turns) in spans.items():
-        if sid in titles:
+        if sid in titles and not (_NOT_A_TITLE.search(titles[sid]) and first_prompt.get(sid)):
             name, source = titles[sid], "title"
         elif first_prompt.get(sid):
             prompt = " ".join(first_prompt[sid].split())
             name, source = (prompt[:57] + "…" if len(prompt) > 58 else prompt), "first prompt"
         else:
-            name, source = f"session {sid[:8]}", "id"
+            when = dt.datetime.fromtimestamp(first).strftime("%b %-d, %H:%M") if first else sid[:8]
+            name, source = f"Session of {when}", "id"
         out.append({"id": sid, "name": name, "source": source, "first": int(first or 0), "last": int(last or 0),
                     "turns": int(turns)})
     out.sort(key=lambda s: (-s["last"], s["id"]))
@@ -249,6 +257,11 @@ def build(store: Store, project: str | None = None, text: str = "auto", now: flo
     ask_bits, ask_flags, topic_flags = flagrules.ask_flags(
         ts, topic, dist, radius, tokens, sessions, kinds, n_failed, compacted, sim_prev, topics, has_topics, now,
         repeat=np.array([r["repeat_id"] or 0 for r in rows], dtype=int))
+    for flag in ask_flags:  # say which ask: a row of "Asked again and again" with no words tells nobody anything
+        if flag.type == "repeat" and flag.item is not None:
+            said = " ".join(str(rows[flag.item]["prompt"] or "").split())
+            if said:
+                flag.label = f"Asked again and again: “{said[:60]}{'…' if len(said) > 60 else ''}” ({flag.label.split('(', 1)[-1]}"
     for t, names in topic_flags.items():
         if t in topics:
             topics[t]["flags"] = names

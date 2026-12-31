@@ -26,8 +26,14 @@ MODEL_UNAVAILABLE = 3
 
 
 def _emit(value: dict) -> None:
-    sys.stdout.write(json.dumps(value) + "\n")
-    sys.stdout.flush()
+    try:
+        sys.stdout.write(json.dumps(value) + "\n")
+        sys.stdout.flush()
+    except BrokenPipeError:  # the command that started this was stopped: leave quietly, with no traceback
+        import os
+
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        raise SystemExit(0) from None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -187,7 +193,7 @@ def refresh_in_workers(refit: bool, quiet: bool, report: Callable[[str, int, int
 
 
 def refresh_asks_first(refit: bool, quiet: bool, report: Callable[[str, int, int], None] | None, tier: str = "auto",
-                       enough: int = 0) -> tuple[pipeline.Summary, bool]:
+                       enough: int = 0, plan: Callable[[int, int], None] | None = None) -> tuple[pipeline.Summary, bool]:
     """Read everything, then make what was asked ready, and leave what Claude did for afterwards
     when there is a lot of it: the page can open on the prompts while the actions are embedded.
 
@@ -198,10 +204,12 @@ def refresh_asks_first(refit: bool, quiet: bool, report: Callable[[str, int, int
         return first, False
     store = Store()
     try:
-        waiting = pipeline.pending_actions(store)
+        waiting, turns = pipeline.pending_actions(store), pipeline.pending_turns(store)
     finally:
         store.close()
     later = enough > 0 and waiting >= enough and not refit
+    if plan:
+        plan(turns, 0 if later else waiting)
     kinds: tuple[str, ...] = ("asks",) if later else ("asks", "actions")
     run_stage(("embed",), False, quiet, report, tier, kinds)
     second = run_stage(("fit",), refit, quiet, report, tier, kinds)

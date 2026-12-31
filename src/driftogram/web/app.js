@@ -886,7 +886,7 @@ yr.addEventListener("pointerleave", hideTip);
 function drawHeat() {
   const p = PG(), f = F(), box = $("heat");
   const b = bins(p), m = mask(S.page, "topic"), first = Math.max(0, b.n - 60), cols = b.n - first;
-  $("heat-sub").textContent = "share of each " + (b.width > 1 ? "week" : "day") + (byCost() ? "'s cost" : byTokens() ? "'s tokens" : "") + " by " + (p.name === "asks" ? "topic" : "action group");
+  $("heat-sub").textContent = "how your work drifted: a row for each " + (p.name === "asks" ? "topic" : "action group") + ", a column for each " + (b.width > 1 ? "week" : "day") + " · darker is a larger share of that " + (b.width > 1 ? "week" : "day") + (byCost() ? "'s cost" : byTokens() ? "'s tokens" : "");
   const tot = new Float64Array(b.n), cnt = new Map(p.tops.map((t) => [t.id, new Float64Array(b.n)]));
   const now = D.meta.now, cut = now - D.meta.nowDays * DAY, recent = new Map(), before = new Map(); let nRecent = 0, nBefore = 0;
   for (let i = 0; i < p.n; i++) {
@@ -1493,7 +1493,7 @@ function drawHome() {
     const costRow = (label, value, most, title, onclick) => h("button", { class: "hrow", title, onclick },
       h("span", { class: "hlabel" }, label), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (value / most) * 100) + "%" })), h("span", { class: "hval" }, money(value)));
     cards.push(card("wide", flat ? "What your plan was used for" : "Where the money went", flat ? "worth at list prices · you pay a flat fee" : "estimated, at list prices",
-      h("p", { class: "hlead" }, h("b", {}, plural(half, "session")), " of " + fmt(sessions.length) + " took half of it."),
+      h("p", { class: "hlead" }, h("b", {}, plural(half, "session")), " of " + fmt(sessions.length) + " took half of the cost."),
       (() => { const day = new Set(); for (let i = 0; i < p.n; i++) day.add(Math.floor((p.ts[i] + (D.meta.tzOffsetMinutes || 0) * 60) / 86400));
         const long = new Set(); for (let i = 0; i < p.n; i++) if (p.flags[i] & p.bits.long_session) long.add(p.session[i]);
         const inLong = sessions.reduce((sum, g) => sum + (long.has(g.s) ? g.cost : 0), 0), share = inLong / spent;
@@ -1602,7 +1602,7 @@ function drawHome() {
     const facts = [];
     const moneyCard = find("Where the money went") || find("What your plan was used for");
     if (moneyCard) { const top = sessions.slice().sort((a, b) => b.cost - a.cost); let half = 0, sum = 0; while (half < top.length && sum < spent / 2) sum += top[half++].cost;
-      facts.push(["Where did the money go?", money(spent), (D.meta.pays === "flat" ? "worth at list prices" : "estimated at list prices") + " · half in " + plural(half, "session"), moneyCard]); }
+      facts.push(["Where did the money go?", money(spent), (D.meta.pays === "flat" ? "worth at list prices" : "estimated at list prices") + " · half of it in " + plural(half, "session"), moneyCard]); }
     if (GUARD.state && find("Audit")) { const n = guardCount(), all = GUARD.state.rails.filter((r) => r.enabled).reduce((k, r) => k + r.n, 0);
       facts.push(["Did anything happen that should not have?", n ? plural(n, "finding") + " to review" : all ? "Nothing left to review" : "Nothing found", n ? "in your history" : fmt(GUARD.state.rails.filter((r) => r.enabled).length) + " policies checked", find("Audit")]); }
     if (find("Skills that fit your work") && SKILLS.state) { const k = SKILLS.state.found.length;

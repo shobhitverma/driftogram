@@ -585,3 +585,26 @@ def test_a_hosted_model_is_connected_only_with_an_address_a_model_and_a_key(runn
         assert status == 400 and said in text
     status, text = call(base, "/api/ai/key", token, {"url": "https://127.0.0.1:1/v1", "model": "m", "key": "12345678"})
     assert status == 400 and "nothing was saved" in text and not ai.key_path().exists() and ai.load() is None  # it did not answer: nothing kept
+
+
+def test_estimate_follows_the_work_that_is_left() -> None:
+    """Once the size of the run is known, the time left comes from it, at this computer's measured pace."""
+    from driftogram.server import Progress
+
+    now = [0.0]
+    progress = Progress(clock=lambda: now[0])
+    progress.update("Reading sessions", 5, 10)
+    now[0] = 4.0
+    assert progress.snapshot()["left_all"] is None  # nothing is known of the size yet
+    progress.plan(turns=4000, actions=0)
+    progress.update("Embedding turns", 0, 4000)
+    now[0] = 6.0
+    early = progress.snapshot()["left_all"]
+    assert 60 <= early <= 150  # 4,000 turns are not "under a minute"
+    now[0] = 4.0 + 80.0
+    progress.update("Embedding turns", 2000, 4000)  # half done in 80 s: twice as slow as planned
+    slow = progress.snapshot()
+    assert 80 <= slow["left_all"] <= 200 and 0.3 < slow["overall"] < 0.6
+    progress.update("Building the page", 0, 0)
+    now[0] += 1.0
+    assert progress.snapshot()["left_all"] <= 30

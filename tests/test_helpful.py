@@ -31,7 +31,7 @@ def test_an_ask_that_comes_back_in_several_sessions_is_grouped_and_flagged(trans
 
     data = build.build(store)
     again = [f for f in data["asks"]["flagList"] if f["type"] == "repeat"]
-    assert len(again) == 1 and again[0]["label"] == "Asked again and again (4 times in 4 sessions)"
+    assert len(again) == 1 and again[0]["label"].startswith("Asked again and again: “") and again[0]["label"].endswith("” (4 times in 4 sessions)")
     assert len(again[0]["items"]) == 4
     assert all(data["asks"]["flags"][i] & ASK_BITS["repeat"] for i in again[0]["items"])
     assert sum(1 for bits in data["asks"]["flags"] if bits & ASK_BITS["repeat"]) == 4

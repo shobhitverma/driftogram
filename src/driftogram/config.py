@@ -8,6 +8,24 @@ from pathlib import Path
 
 #: First line of every naming request, so the reader can skip Driftogram's own traffic.
 NAMING_MARKER = "DRIFTOGRAM-NAMING-REQUEST v1"
+@dataclass(frozen=True)
+class Timing:
+    """Roughly how long each step of a first run takes, in seconds, for the waiting page's estimate.
+    Measured on first runs over real histories; the page corrects them by this computer's own pace."""
+
+    per_turn: float = 0.017  # embedding one turn
+    per_action: float = 0.008  # embedding one distinct action
+    fit: float = 3.0
+    fit_per_turn: float = 0.0008
+    fit_per_action: float = 0.0005
+    naming: float = 6.0
+    skills: float = 10.0
+    build: float = 3.0
+    build_per_turn: float = 0.002
+
+
+TIMING = Timing()
+
 #: Claude Code's own housekeeping commands. They say nothing about how someone works, and no skill would replace them.
 BUILT_IN_COMMANDS = frozenset({
     "/login", "/logout", "/model", "/clear", "/compact", "/help", "/config", "/exit", "/quit", "/resume", "/status", "/cost", "/doctor", "/fast",

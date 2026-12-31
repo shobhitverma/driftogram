@@ -77,7 +77,7 @@ def test_export_without_text_does_not_leak_prompts_through_session_names(isolate
     store = Store()
     pipeline.refresh(store, quiet=True)
     names = [s["name"] for s in build.build(store, text="none")["meta"]["sessions"]]
-    assert names == ["session cccc3333", "session bbbb2222", "session aaaa1111"]
+    assert len(set(names)) == 3 and all(n.startswith("Session of ") for n in names)  # by when it began: never from a prompt or an id
 
 
 def test_page_data_carries_sessions_and_can_be_limited_to_some(isolated):

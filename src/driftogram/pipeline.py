@@ -110,6 +110,13 @@ def pending_actions(store: Store) -> int:
         " AND text_hash NOT IN (SELECT key FROM embedding WHERE model = ?)", (*EMBEDDED_ACTION_KINDS, _action_floor(store), embed_model)).fetchone()[0])
 
 
+def pending_turns(store: Store) -> int:
+    """How many turns still wait to be embedded."""
+    embed_model = store.get("embed_model", config.EMBED_MODEL) or config.EMBED_MODEL
+    return int(store.db.execute("SELECT COUNT(*) FROM turn WHERE kind='normal' AND id NOT IN (SELECT key FROM embedding WHERE model = ?)",
+                                (embed_model,)).fetchone()[0])
+
+
 def embed_missing(store: Store, quiet: bool, deadline: float | None = None, report: Report | None = None,
                   kinds: tuple[str, ...] = ("asks", "actions")) -> None:
     embed_model = store.get("embed_model", config.EMBED_MODEL) or config.EMBED_MODEL

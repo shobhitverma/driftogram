@@ -899,7 +899,7 @@ def main(argv: list[str] | None = None) -> int:
                 from .worker import refresh_asks_first
 
                 store.db.commit()
-                summary, later = refresh_asks_first(False, False, report, tier.name, enough=LIMITS.actions_later)
+                summary, later = refresh_asks_first(False, False, report, tier.name, enough=LIMITS.actions_later, plan=session.progress.plan)
             else:
                 summary = _refresh(store, quiet=args.json, refit=args.refit, report=report, tier=tier.name)
         except ModelUnavailable as exc:

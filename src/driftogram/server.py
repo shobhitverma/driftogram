@@ -73,6 +73,8 @@ class Progress:
         self._started = clock()
         self._step_started = (self._started, 0)  # when the current step began, and how far along it was
         self._overall = 0.0  # how far the whole run is; it only goes forward
+        self._plan: list[tuple[str, float]] = []  # the steps still to come and the seconds each should take, once that is known
+        self._rate = 1.0  # how this computer compares with the plan, measured on a counted step
         self._state: dict[str, Any] = {"phase": "Starting", "done": 0, "total": 0, "ready": ready, "error": "",
                                        "steps": []}
 
@@ -83,6 +85,29 @@ class Progress:
                     self._state["steps"].append(self._state["phase"])
                 self._step_started = (self._clock(), int(done))
             self._state.update(phase=phase, done=int(done), total=int(total))
+
+    def plan(self, turns: int, actions: int) -> None:
+        """Say how much there is to do, once the sessions are read: the estimate is then made from the
+        work itself, not from fixed shares of the bar, so a long history is not promised a short wait."""
+        t = config.TIMING
+        with self._lock:
+            self._plan = [("Embedding turns", turns * t.per_turn), ("Embedding actions", actions * t.per_action),
+                          ("Finding topics", t.fit + turns * t.fit_per_turn), ("Placing new turns", 0.0),
+                          ("Finding action groups", (t.fit + actions * t.fit_per_action) if actions else 0.0),
+                          ("Naming", t.naming), ("Looking for skills", t.skills), ("Building", t.build + turns * t.build_per_turn)]
+
+    def _left(self, now: float, began: float, part: float | None) -> float | None:
+        """Seconds left by the plan: the rest of this step, and the steps after it at this computer's measured pace."""
+        phase = self._state["phase"]
+        at = next((k for k, (name, _) in enumerate(self._plan) if phase.startswith(name)), None)
+        if at is None:
+            return None
+        spent, planned = now - began, self._plan[at][1]
+        if part is not None and part >= 0.1 and spent >= 2 and planned > 0 and self._plan[at][0].startswith("Embedding"):
+            self._rate = min(4.0, max(0.25, (spent / part) / planned))
+        this = (spent / part - spent) if part is not None and part >= 0.1 else max(planned * (self._rate if self._plan[at][0].startswith("Finding") else 1.0) - spent, min(planned, 3.0))
+        scaled = sum(seconds * (self._rate if name.startswith(("Embedding", "Finding")) else 1.0) for name, seconds in self._plan[at + 1:])
+        return this + scaled
 
     def finish(self) -> None:
         with self._lock:
@@ -112,7 +137,11 @@ class Progress:
                 self._overall = max(self._overall, min(0.99, place[0] + place[1] * part))
             elapsed = now - self._started
             left_all = None
-            if self._overall >= 0.1 and elapsed >= 5:
+            planned = self._left(now, began, done / total if total > 0 else None) if self._plan else None
+            if planned is not None:  # by the work that is left
+                left_all = int(round(planned))
+                self._overall = max(self._overall, min(0.99, elapsed / (elapsed + planned))) if elapsed > 0 else self._overall
+            elif not self._plan and self._overall >= 0.25 and elapsed >= 5:  # nothing is known of the size yet: only once well in
                 left_all = int(round(elapsed * (1.0 - self._overall) / self._overall))
             return dict(self._state, steps=list(self._state["steps"]), elapsed=int(elapsed), left=left,
                         overall=round(self._overall, 4), left_all=left_all)
