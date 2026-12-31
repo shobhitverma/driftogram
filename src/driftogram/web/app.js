@@ -1508,7 +1508,7 @@ function drawHome() {
     const promise = "Nothing about your history is sent: each list is downloaded whole, and the matching is done on this computer.";
     const see = (item) => { if (!p.idIndex) p.idIndex = new Map(p.id.map((id, i) => [id, i])); return item.turns.map((id) => p.idIndex.get(id)).filter((i) => i !== undefined); };
     if (!st.items) cards.push(card("wide quiet", "Skills that fit your work", "",
-      h("p", { class: "hlead" }, "Other people have published skills for a lot of common work. Driftogram can look for the ones close to what you keep asking for, and leave out the ones you already use."),
+      h("p", { class: "hlead" }, h("b", {}, "There may already be a skill for what you keep doing by hand."), " People have published skills for a lot of common work. Driftogram knows what you keep asking for, so it can find the ones that fit, and leave out the ones you already use."),
       h("p", { class: "hint" }, look("Look for skills"), LIVE ? " It reads " : "In a terminal: ", LIVE ? null : code("driftogram skills --update"), LIVE ? null : ". It reads ", names(away), ". ", promise),
       SKILLS.error ? h("p", { class: "hint warn" }, SKILLS.error) : null));
     else cards.push(card("wide", "Skills that fit your work", st.found.length ? "published by others, close to what you keep asking for" : "",
@@ -1528,9 +1528,13 @@ function drawHome() {
   { const titled = (t) => cards.findIndex((c) => c.getAttribute && c.getAttribute("data-card") === t);
     const from = Math.max(titled("Where the money went"), titled("What your plan was used for"));
     if (from > 0) { const [moved] = cards.splice(from, 1); const audit = titled("Audit"), asked = titled("Ask your whole history a question"); cards.splice(Math.max(audit, asked, 0) + 1, 0, moved); } }
+  // ---- skills that fit the work go right under the audit: the card most people did not know to ask for
+  { const titled = (t) => cards.findIndex((c) => c.getAttribute && c.getAttribute("data-card") === t);
+    const from = titled("Skills that fit your work");
+    if (from > 0) { const [moved] = cards.splice(from, 1); cards.splice(Math.max(titled("Audit"), titled("Ask your whole history a question"), 0) + 1, 0, moved); } }
   // ---- start with: the questions this page answers, each a jump to its card
-  const jumps = [["Where did the money go?", "Where the money went"], ["Where did the money go?", "What your plan was used for"], ["Did anything happen that should not have?", "Audit"],
-    ["What do I keep retyping?", "You keep typing these"], ["Is there a skill for this?", "Skills that fit your work"], ["Why did things fail?", "Why actions failed"], ["What changed?", "What changed, and what went badly"]]
+  const jumps = [["Where did the money go?", "Where the money went"], ["Where did the money go?", "What your plan was used for"], ["Did anything happen that should not have?", "Audit"], ["Is there a skill for what I keep doing?", "Skills that fit your work"],
+    ["What do I keep retyping?", "You keep typing these"], ["Why did things fail?", "Why actions failed"], ["What changed?", "What changed, and what went badly"]]
     .map(([q, title]) => [q, cards.find((c) => c.getAttribute && c.getAttribute("data-card") === title)]).filter(([, c]) => c);
   if (jumps.length > 1) cards.splice(1, 0, h("nav", { class: "hjump wide", "aria-label": "What this page answers" }, h("span", {}, "Start with"),
     jumps.map(([q, c]) => h("button", { class: "small", onclick: () => { c.scrollIntoView({ behavior: "smooth", block: "start" }); c.classList.add("lit"); setTimeout(() => c.classList.remove("lit"), 1600); } }, q))));

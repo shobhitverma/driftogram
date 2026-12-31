@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://driftogram.com"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/banner.png" alt="Driftogram. Risky business, supervised. Audit and guard Claude Code." width="820"></a>
+  <a href="https://driftogram.com"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/banner.png" alt="Driftogram. Risky business, supervised. Audit and guard Claude Code, and find the skills that fit your work." width="820"></a>
 </p>
 
 <p align="center">
@@ -17,6 +17,12 @@ accounting, no write to the ledger and no payment file changed. Driftogram audit
 session already on your computer against them and lists each finding with the exact command,
 for you to review or hand to someone. It can also guard as it happens: ask you first, or
 stop the action.
+
+**And it finds the skills you are missing.** People have published skills for a lot of
+common work, and most of us keep doing by hand what one of them would do for us, because we
+never came across it. Driftogram already knows what you keep asking for. It matches that
+against public lists of skills and plugins, on your own computer, and tells you: you asked
+for a database migration 25 times in 18 sessions, and here is a skill for exactly that.
 
 ```
 uvx driftogram
@@ -38,8 +44,8 @@ Driftogram reads the Claude Code session history that is already on your compute
 one interactive page:
 
 - **Audit.** A policy is one thing that should not happen without you: a force push, a deploy nobody asked for, a deleted folder, an opened secret. Driftogram checks every policy over your whole history and lists each finding with its date, session and exact command, file or address. Mark findings reviewed, and download them all as a table for your records or for whoever checks your work. Starter policies come with it, and a ready-made set for finance and accounting adds writes to finance data, payment and bank files, payroll and bank details, data sent outside and figures changed without a source. Write your own on the page and try them on your history before you save them.
-- **Guard.** Turn it on and the same policies are checked as things happen, through a Claude Code hook: a policy marked review asks you first, and one marked serious stops the action.
 - **Skills that fit your work.** People publish skills for a lot of common work, and it is easy never to come across the one that would help. Driftogram downloads public lists of skills and plugins when you ask, compares them with your own prompts on your computer, and suggests the ones close to what you keep asking for that you do not already use. Nothing about your history is sent. Add lists of your own in `~/.driftogram/skill-sources.toml`.
+- **Guard.** Turn it on and the same policies are checked as things happen, through a Claude Code hook: a policy marked review asks you first, and one marked serious stops the action.
 - **Find a session by what you remember.** Type it in your own words; the sessions closest in meaning are listed, each with the command that resumes it.
 - **The prompts you keep typing**, long and short, each with a ready-made request for Claude Code to turn it into a skill, a command or a line in CLAUDE.md.
 - **How you work with it**: how often you only said yes, what you said no to, why actions failed, the hours Claude worked, and the sessions you ran side by side.

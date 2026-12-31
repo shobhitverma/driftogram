@@ -1,6 +1,6 @@
 {
   "name": "driftogram",
-  "description": "Risky business, supervised. Driftogram audits and guards Claude Code, locally and privately.",
+  "description": "Risky business, supervised. Driftogram audits and guards Claude Code, and finds the skills that fit your work, locally and privately.",
   "owner": {
     "name": "Shobhit Verma"
   },
@@ -8,7 +8,7 @@
     {
       "name": "driftogram",
       "source": "./plugin",
-      "description": "Risky business, supervised. Your policies checked against everything Claude Code did, with findings to review."
+      "description": "Risky business, supervised. Your policies checked against everything Claude Code did, and published skills matched to the work you keep doing."
     }
   ]
 }
