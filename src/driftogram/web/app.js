@@ -40,7 +40,9 @@ function prep(p, name) {
   p.name = name;
   p.X = Float32Array.from(p.x); p.Y = Float32Array.from(p.y);
   p.topicById = new Map(p.topics.map((t) => [t.id, t]));
-  p.tops = p.topics.filter((t) => t.parent === -1 && !t.hidden);
+  // Largest first, by the turns here now, and a topic with none of them left is not shown at all.
+  { const here = new Map(); for (let i = 0; i < p.n; i++) if (p.topic[i] >= 0) here.set(p.topic[i], (here.get(p.topic[i]) || 0) + 1);
+    p.tops = p.topics.filter((t) => t.parent === -1 && !t.hidden && here.get(t.id)).sort((a, b) => here.get(b.id) - here.get(a.id)); }
   p.subsOf = new Map();
   for (const t of p.topics) if (t.parent !== -1) (p.subsOf.get(t.parent) || p.subsOf.set(t.parent, []).get(t.parent)).push(t);
   // Label positions: the middle of each topic's and sub-topic's dots.
@@ -1349,7 +1351,7 @@ function drawHome() {
   // ---- find: the search is the feature people come back for
   const examples = p.topics.filter((t) => t.parent !== -1 && t.name && !/·/.test(t.name)).sort((a, b) => b.size - a.size).slice(0, 4).map((t) => t.name.toLowerCase());
   const ask = (q) => { $("search").value = q; S.page = "asks"; searchByMeaning(); };
-  const input = h("input", { type: "search", class: "hfind", placeholder: "where I fixed the webhook retries…", name: "find", "aria-label": "Find a session by what you remember", autocomplete: "off", spellcheck: "false",
+  const input = h("input", { type: "search", class: "hfind", placeholder: examples.length ? "where I worked on " + examples[0] + "…" : "where I fixed the webhook retries…", name: "find", "aria-label": "Find a session by what you remember", autocomplete: "off", spellcheck: "false",
     onkeydown: (e) => { if (e.key === "Enter" && e.target.value.trim()) ask(e.target.value.trim()); } });
   const facts = plural(sessions.length, "session") + (D.work && D.work.days ? " on " + plural(D.work.days, "active day") : " over " + (days <= 1 ? "one day" : days + " days")) + ", " + plural(p.n, "turn") + (spent >= 0.005 ? (D.meta.pays === "flat" ? ", worth about " : ", about ") + money(spent) + " at list prices" : "") + ".";
   cards.push(h("section", { class: "hero wide" },
@@ -1359,7 +1361,11 @@ function drawHome() {
       examples.length ? h("div", { class: "hchips" }, h("span", {}, "Try"), examples.map((q) => h("button", { class: "small", onclick: () => ask(q) }, q))) : null,
       h("p", { class: "hint" }, "Say it in your own words. It matches meaning, not exact words, and each session it finds comes with the command that resumes it."))
       : h("p", { class: "hint" }, "Search by meaning works on the live page: run ", code("driftogram"), "."),
-    h("p", { class: "hfacts" }, facts)));
+    h("p", { class: "hfacts" }, facts),
+    (() => { const HH = D.history; if (!HH || !HH.weeks || !HH.keepDays || D.meta.project) return null;
+      const all = HH.weeks.reduce((n, w) => n + (w.turns || 0), 0);
+      return all > p.n * 1.05 ? h("p", { class: "hint" }, "Your history goes back to " + dateLabel(Date.parse(HH.first) / 1000) + ": " + fmt(all) + " turns in all. This page shows the last " + HH.keepDays + " days in full; older days are on ",
+        more("Over time", () => go("time")), ". To keep every turn in full, run ", code("driftogram --keep forever"), ".") : null; })()));
 
   // ---- the guard is on unless switched off: say so, plainly, until the person has seen it
   if (GUARD.state && GUARD.state.mode === "on" && !GUARD.state.told && !D.meta.project) {
@@ -1634,7 +1640,7 @@ async function askHistory(q) {
   ASKED.busy = false; if (showing("home")) drawHome();
 }
 function askCard(card, line, plural, code) {
-  const samples = ["What keeps going wrong, and what should I tell Claude so it stops?", "What did I leave unfinished this month?", "What did I decide, and why?"];
+  const samples = ["Summarise what I have been working on, and what kept going wrong.", "What keeps going wrong, and what should I tell Claude so it stops?", "What did I leave unfinished this month?"];
   if (!LIVE) return card("wide quiet", "Ask your whole history a question", "", h("p", { class: "hint" }, "In a terminal: ", code('driftogram ask "what keeps going wrong with the deploys?"')));
   const input = h("input", { type: "search", class: "hfind", name: "ask", value: ASKED.q, placeholder: "what keeps going wrong with the deploys…", "aria-label": "A question about your whole history", autocomplete: "off", disabled: ASKED.busy ? "" : null,
     onkeydown: (e) => { if (e.key === "Enter") askHistory(e.target.value); } });
@@ -1653,7 +1659,7 @@ function askCard(card, line, plural, code) {
       ASKED.error ? h("p", { class: "hint warn" }, "Could not answer: " + ASKED.error) : null,
       a ? h("p", { class: "hanswer" }, a.answer || "The model gave no answer.") : null,
       a && (a.prompts || []).length ? [h("p", { class: "hint" }, "It rests on what you typed:"), a.prompts.filter((q) => sessionAt.has(q.session)).map((q) => line("“" + q.text + "”", q.session, "answer: " + ASKED.q.slice(0, 30)))] : null,
-      a && a.sessions.length ? [h("p", { class: "hint" }, (a.prompts || []).length ? "And on these sessions:" : "It rests on these sessions:"), a.sessions.filter((id) => sessionAt.has(id)).map((id) => line(((NOTED.notes || {})[id] || {}).summary || sessionName(sessionAt.get(id)), id, "answer: " + ASKED.q.slice(0, 30)))] : null,
+      a && a.sessions.length && (a.read || !(a.prompts || []).length) ? [h("p", { class: "hint" }, (a.prompts || []).length ? "And on these sessions:" : "It rests on these sessions:"), a.sessions.filter((id) => sessionAt.has(id)).map((id) => line(((NOTED.notes || {})[id] || {}).summary || sessionName(sessionAt.get(id)), id, "answer: " + ASKED.q.slice(0, 30)))] : null,
       a ? h("p", { class: "hint" }, "This is " + a.model + "’s reading" + (a.read ? " of the notes on your sessions" : "") + (a.pulled ? (a.read ? " and of " : " of ") + plural(a.pulled, "prompt") + " of yours closest to the question" : "") + ", not a count. Check it against the sessions.") : null));
 }
 

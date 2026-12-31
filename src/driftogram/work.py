@@ -48,6 +48,7 @@ def summary(turns: Sequence[Any], actions: Sequence[Any], causes: Sequence[int] 
         running.append((end, session))
 
     tools: dict[tuple[str, str], dict[str, Any]] = {}
+    used_in: set[tuple[tuple[str, str], Any]] = set()
     for k, a in enumerate(actions):
         tool = a["tool"] or ""
         if a["kind"] == "command" and tool.startswith("/"):
@@ -61,6 +62,11 @@ def summary(turns: Sequence[Any], actions: Sequence[Any], causes: Sequence[int] 
         else:
             continue
         entry = tools.setdefault(key, {"kind": key[0], "name": key[1][:60], "tool": tool, "n": 0, "failed": 0, "tokens": 0, "last": 0})
+        if key[0] == "command":  # a command leaves several rows behind for one use: count the turns it was used in
+            turn = a["turn_id"] if "turn_id" in a.keys() else None
+            if turn is not None and (key, turn) in used_in:
+                continue
+            used_in.add((key, turn))
         entry["n"] += 1
         entry["failed"] += int(bool(causes[k] > 1) if causes is not None else not a["ok"])
         entry["tokens"] += int(a["tokens"] or 0)

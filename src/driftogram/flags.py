@@ -75,6 +75,7 @@ def ask_flags(
 
     real = [t for t, info in topics.items() if info.get("parent", -1) == -1 and not info.get("provisional")]
     week = limits.now_days * DAY
+    surging: list[tuple[int, int]] = []
     for t in real:
         mine = ts[(topic == t)]
         if not len(mine):
@@ -86,8 +87,7 @@ def ask_flags(
             weeks = max((now - week - float(ts.min())) / week, 1.0)
             average = len(earlier) / weeks
             if recent >= limits.surge_min and recent > limits.surge_ratio * max(average, 0.5):
-                flags.append(Flag("surge", "asks", f"Surge: {topics[t]['name']} ({recent} this week)", now, topic=t))
-                topic_flags[t].append("surge")
+                surging.append((t, recent))
         # Gone quiet: active in several earlier weeks, nothing lately.
         if span_days >= limits.quiet_history_days:
             quiet_from = now - limits.quiet_days * DAY
@@ -97,6 +97,13 @@ def ask_flags(
             if active_weeks >= limits.quiet_active_weeks and not (mine >= quiet_from).any() and (ts >= quiet_from).any():
                 flags.append(Flag("quiet", "asks", f"Gone quiet: {topics[t]['name']}", float(mine.max()), topic=t))
                 topic_flags[t].append("quiet")
+
+    # A surge says one topic moved against the rest. When most topics rise together it is the
+    # work as a whole that grew (or the history that just began), and flagging each says nothing.
+    if not (len(surging) >= 3 and len(surging) > len(real) / 2):
+        for t, recent in surging:
+            flags.append(Flag("surge", "asks", f"Surge: {topics[t]['name']} ({recent} this week)", now, topic=t))
+            topic_flags[t].append("surge")
 
     # Cost flags need token counts and enough turns.
     have_tokens = tokens > 0
