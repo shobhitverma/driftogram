@@ -153,15 +153,18 @@ driftogram ask "what is still unfinished in the checkout work?"
 You can also type the question into **Ask your whole history a question** near the top of
 the page's Highlights view.
 
-**Who answers.** With no local model chosen, Claude answers, through your own Claude Code
-login: one request, usually a few seconds. Your question and the prompts of yours closest
-to it are sent, the way your sessions already are. Nothing is sent if you ran with
-`--names keywords`, which keeps Claude out of Driftogram altogether. Once you choose a local
-model it answers instead and nothing leaves your computer; a model file takes about a
-minute to load for the first question, and the page keeps it loaded for five minutes after.
-`driftogram ai answers claude` hands the answering back to Claude while your model keeps
-reading sessions, and `driftogram ai answers local` returns it. The card on the page has the
-same switch and always says who answers.
+**Who answers.** Claude answers, through your own Claude Code login: one request, usually a
+few seconds. Your question and the prompts of yours closest to it are sent, with the notes
+on your sessions if a local model has made any, the way your sessions already are. That is
+so whether or not you have chosen a local model: the local model's job is reading every
+session.
+
+To keep answers on your computer, choose a local model and run `driftogram ai answers
+local`, or press **Have my own model answer instead** on the card. Then nothing is sent; a
+model file takes about a minute to load for the first question, and the page keeps it loaded
+for five minutes after. `driftogram ai answers claude` hands it back. Running with
+`--names keywords` keeps Claude out of Driftogram altogether, and then a local model answers
+if you have one. The card always says who answers and what is sent.
 
 The answer comes from two things:
 
@@ -187,7 +190,8 @@ driftogram brief
 writes up the last seven days as Markdown you can paste into a note or a standup: what got
 done, what is still open, what kept going wrong and what is worth changing. `--days N`
 covers a different period. On the page, the Highlights card *Your week, written up* does the
-same. It is written by whoever answers your questions: Claude, or your local model. It is
+same. It is written by whoever answers your questions: Claude, or your local model if you
+said so. It is
 written from the notes on that week's sessions, or from what you typed in them when no
 session of the week has a note.
 

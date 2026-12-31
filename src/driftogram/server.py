@@ -369,7 +369,7 @@ class App:
         chosen = ai.load()
         if chosen is None:
             raise ValueError("No local AI model is set")
-        ai.save(dataclasses.replace(chosen, answers="claude" if body.get("by") == "claude" else ""))
+        ai.save(dataclasses.replace(chosen, answers="local" if body.get("by") == "local" else ""))
         self.invalidate()
         store = self.open_store()
         try:

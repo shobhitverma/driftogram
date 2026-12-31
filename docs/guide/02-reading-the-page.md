@@ -69,8 +69,8 @@ Highlights has the whole width: the Filters column and the panel chooser come ba
 as you select something or open another view. Under the search box, **Start with** is a row
 of the questions the page answers; each one takes you to its card. **Ask your whole history
 a question** takes a question and answers it from your own prompts closest to it, and from
-a local model's notes when there are any. Claude answers unless you have chosen a local
-model; see [who answers](08-insights-from-a-local-model.md#ask-a-question-of-your-whole-history).
+a local model's notes when there are any. Claude answers unless you set a local model to;
+see [who answers](08-insights-from-a-local-model.md#ask-a-question-of-your-whole-history).
 
 ## Prompts and Actions
 

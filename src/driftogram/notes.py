@@ -533,15 +533,16 @@ def claude_chat(settings: Any, system: str, user: str, max_tokens: int = 700, ti
 def answerer(store: Store, chosen: ai.Settings | None = None) -> tuple[Any, Callable[..., str]] | None:
     """Who answers a question, writes up a week or drafts a policy, with the function that asks it.
 
-    A local model the person chose keeps doing it unless they said Claude should. With no
-    local model it is Claude, through their own Claude Code login, unless they switched
-    Claude off for naming topics (``--names keywords``): that choice means nothing leaves.
+    It is Claude, through the person's own Claude Code login: one request, and a better
+    answer than a small model gives. A local model does it instead when the person said so
+    (``driftogram ai answers local``), when they switched Claude off for naming topics
+    (``--names keywords``: that choice means nothing leaves), or when there is no ``claude``.
     """
     import shutil
 
     chosen = ai.load() if chosen is None else chosen
     claude_ok = store.get("names") != "keywords" and bool(shutil.which("claude"))
-    if chosen is not None and not (chosen.answers == "claude" and claude_ok):
+    if chosen is not None and (chosen.answers == "local" or not claude_ok):
         return chosen, ai.chat
     if claude_ok:
         return Claude(), claude_chat

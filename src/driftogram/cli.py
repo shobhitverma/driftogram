@@ -253,9 +253,9 @@ def _ai(args) -> int:
     if action == "answers":
         saved = ai.load()
         if saved is None or len(words) < 2 or words[1] not in ("claude", "local"):
-            print("With no local model set, Claude answers. Choose a local model first: driftogram ai" if saved is None else "Say which: driftogram ai answers claude | local")
+            print("Claude answers. To have a local model do it, choose one first: driftogram ai" if saved is None else "Say which: driftogram ai answers claude | local")
             return 1 if saved is None else 2
-        ai.save(dataclasses.replace(saved, answers="claude" if words[1] == "claude" else ""))
+        ai.save(dataclasses.replace(saved, answers="local" if words[1] == "local" else ""))
         print("Claude answers questions, writes up your week and drafts policies, through your own Claude Code login. Your local model still reads your sessions." if words[1] == "claude"
               else "Your local model answers questions, writes up your week and drafts policies. Nothing is sent to Claude for them.")
         return 0

@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -589,10 +590,15 @@ def test_claude_answers_when_no_local_model_is_chosen_and_a_chosen_one_keeps_ans
     store.set("names", "claude")
     local = ai.Settings(url="http://127.0.0.1:1/v1", model="small-model")
     ai.save(local)
-    assert notes.answerer(store) == (local, ai.chat)  # a chosen local model keeps answering
+    assert isinstance(notes.answerer(store)[0], notes.Claude)  # Claude still answers; the local model reads sessions
+    assert notes.answers_state(store) == {"by": "claude", "label": "Claude (sonnet)", "local": True, "claude": True}
+    assert cli.main(["ai", "answers", "local"]) == 0 and "Nothing is sent to Claude" in capsys.readouterr().out
+    assert notes.answerer(store) == (dataclasses.replace(local, answers="local"), ai.chat) and 'answers = "local"' in ai.config_path().read_text()
     assert cli.main(["ai", "answers", "claude"]) == 0 and "Claude answers" in capsys.readouterr().out
-    assert isinstance(notes.answerer(store)[0], notes.Claude) and "answers = " in ai.config_path().read_text()
-    assert cli.main(["ai", "answers", "local"]) == 0 and notes.answerer(store)[0] == local
+    assert isinstance(notes.answerer(store)[0], notes.Claude) and "answers" not in ai.config_path().read_text()
+    store.set("names", "keywords")
+    assert notes.answerer(store) == (local, ai.chat)  # Claude is off altogether: the local model answers
+    store.set("names", "claude")
     assert cli.main(["ai", "answers"]) == 2
 
     # What is sent to Claude, and what comes back.

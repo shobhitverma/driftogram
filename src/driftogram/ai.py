@@ -63,7 +63,7 @@ class Settings:
     key_env: str = ""  # the name of an environment variable that holds an API key, if one is needed
     remote: bool = False  # the user has said an address off this computer is meant
     auto: bool = False  # read new sessions without being asked, while the page is open
-    answers: str = ""  # "claude" to have Claude answer questions, write up a week and draft policies; otherwise this model does
+    answers: str = ""  # "local" to have this model answer questions, write up a week and draft policies; otherwise Claude does
 
     @property
     def label(self) -> str:
@@ -88,7 +88,7 @@ def load() -> Settings | None:
         url=str(raw.get("url") or "").rstrip("/"), model=str(raw.get("model") or ""),
         context=int(context) if isinstance(context, int) and context >= 1024 else 8192,
         gguf=str(raw.get("gguf") or ""), key_env=str(raw.get("key_env") or ""), remote=raw.get("remote") is True,
-        auto=raw.get("auto") is True, answers="claude" if raw.get("answers") == "claude" else "")
+        auto=raw.get("auto") is True, answers="local" if raw.get("answers") == "local" else "")
     return found if (found.url and found.model) or found.gguf else None
 
 
@@ -108,8 +108,8 @@ def save(settings: Settings) -> Path:
         lines.append("remote = true")
     if settings.auto:
         lines.append("auto = true  # read new sessions while the page is open and the computer is plugged in")
-    if settings.answers == "claude":
-        lines.append('answers = "claude"  # questions, the weekly write-up and policy drafts go to Claude; reading sessions stays with this model')
+    if settings.answers == "local":
+        lines.append('answers = "local"  # this model, not Claude, answers questions, writes up the week and drafts policies')
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")

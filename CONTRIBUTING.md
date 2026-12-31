@@ -44,7 +44,7 @@ These are the promises the tool makes to its users. A change that breaks one wil
 
 1. **Nothing leaves the machine** except what the user chooses: topic naming through
    their own `claude` command; a question, a week's write-up or a policy draft, sent to
-   Claude the same way only when they ask for one and have not chosen a local model for it
+   Claude the same way only when they ask for one, unless they set a local model to do it
    (`--names keywords` turns all of Claude off); and the insights, which
    send session text only to the AI model they set with `driftogram ai use` (a policy set
    to ask the model as it happens sends that one action to the same model). From the page,
