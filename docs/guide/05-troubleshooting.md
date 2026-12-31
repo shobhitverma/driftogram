@@ -10,6 +10,7 @@
 | `Could not load the embedding model …` | The first run could not download the model | Check your connection and run again. It continues where it stopped. Later runs work offline. |
 | `Showing what is stored (another run is refreshing).` | Another Driftogram process, usually the plugin, is reading new turns right now | Nothing. Reload the page in a moment. |
 | `Could not name … topics with Claude (…). Using keyword names` | The naming request failed: `claude` not found, not logged in, rate-limited, or too slow | Nothing is lost. It is tried again on the next run. To stop trying, `driftogram --names keywords`. |
+| `Could not answer: Claude did not answer (…)` | The request to Claude failed: `claude` not found, not signed in, rate-limited or too slow. It also happens when `CLAUDE_CONFIG_DIR` points Driftogram at a folder of history where Claude Code is not signed in | Check that `claude` answers in a terminal. Or have a model on your own computer answer: `driftogram ai use …`, then `driftogram ai answers local` |
 | `No session matches "…"` | `--session` found no session by that name or id | Pick from the list it prints: use the id at the start of a line, or part of the name. |
 | `Very little memory is free.` | Under about 700 MB free | It will work, slowly. Closing other apps helps. |
 | `Driftogram needs the 'raso' package …` | No build of one component for your platform or Python | Use Python 3.11 or newer on macOS, Linux (x86-64 or arm64) or Windows (x86-64). |

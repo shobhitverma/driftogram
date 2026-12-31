@@ -526,7 +526,8 @@ def claude_chat(settings: Any, system: str, user: str, max_tokens: int = 700, ti
     text, error, _cost = naming.ask_claude(f"{config.NAMING_MARKER}\n{user}", settings.model, timeout=int(timeout),
                                            system=system + " Reply with one JSON object and nothing else.")
     if error:
-        raise ai.AIError(f"Claude did not answer: {error}")
+        raise ai.AIError(f"Claude did not answer ({error}). Check that `claude` works in a terminal and is signed in. "
+                         "A local model can answer instead: driftogram ai answers local")
     return text
 
 

@@ -68,6 +68,11 @@ Both stay on your computer. Nothing is uploaded, and there is no account.
 | When topics are found or refitted, unless you ran with `--names keywords` | Each topic's keywords and three example turns, each cut to 200 characters and passed through the secret filter | Claude, through your Claude Code login |
 | When you click *Name this selection with Claude* | That selection's distinctive words and three example turns | Claude, the same way |
 
+A request to Claude runs apart from your own work with Claude Code. It has its own
+instructions and no tools, it does not read your `CLAUDE.md`, hooks, plugins, skills or MCP
+servers, and it is not saved as a session, so it never shows up in your history or in
+Driftogram's page.
+
 Nothing else. There is no telemetry and no account. Policies are checked on your computer.
 Turning on checking as it happens changes one other file: without the plugin, one hook is
 added to Claude Code's `settings.json`, and taken out when you turn it off. **Search by meaning, find similar, the recap,

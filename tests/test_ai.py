@@ -624,3 +624,31 @@ def test_claude_answers_when_no_local_model_is_chosen_and_a_chosen_one_keeps_ans
     with pytest.raises(ai.AIError, match="not logged in"):
         notes.claude_chat(notes.Claude(), "s", "u")
 
+
+
+def test_a_request_to_claude_runs_apart_from_the_persons_own_setup(isolated, monkeypatch):
+    import shutil
+    import subprocess
+
+    from driftogram import naming
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
+    monkeypatch.setattr(naming, "_SAFE_MODE", True)
+    ran = []
+
+    def run(command, **kw):
+        ran.append((command, kw))
+        if "--safe-mode" in command and len(ran) == 1:  # a Claude Code from before that option
+            return subprocess.CompletedProcess(command, 1, "", "error: unknown option '--safe-mode'")
+        return subprocess.CompletedProcess(command, 0, json.dumps({"result": '{"ok": true}', "total_cost_usd": 0.001}), "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert naming.ask_claude("hello", "haiku", system="Reply with JSON.") == ('{"ok": true}', "", 0.001)
+    first, second = ran[0][0], ran[1][0]
+    for flag in ("--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config"):
+        assert flag in first and flag in second  # nothing saved as a session, no commands, no MCP servers
+    assert first[first.index("--tools") + 1] == "" and first[first.index("--system-prompt") + 1] == "Reply with JSON."
+    assert "--safe-mode" in first and "--safe-mode" not in second and naming._SAFE_MODE is False  # asked once, then left out
+    assert ran[0][1]["cwd"] == str(isolated / "dhome") and ran[0][1]["env"]["DRIFTOGRAM_CHILD"] == "1"
+    naming.ask_claude("again", "haiku")
+    assert len(ran) == 3 and "--safe-mode" not in ran[2][0]
