@@ -43,7 +43,7 @@ The page opens on **Highlights**. Each card is one finding and what to do about 
 
 Every card leads to the view that holds the detail.
 
-![Highlights: the search box with four things to try, the Audit card with the findings of four policies in the last 30 days, and four prompts typed again and again with how often.](img/highlights.webp "Highlights, where the page opens.")
+![Highlights: the search box with four things to try, the questions to start with, the box to ask your history a question, the Audit card with the findings of four policies in the last 30 days, and the start of where the money went.](img/highlights.webp "Highlights, where the page opens.")
 
 ![Further down Highlights: 78 go-aheads and 42 plans sent back, each by topic; why 840 actions failed, by cause; where the money went; hours of work with the skills and helpers used most; and what changed.](img/highlights-counted.webp "The cards that are counted from your history, with no model involved.")
 
