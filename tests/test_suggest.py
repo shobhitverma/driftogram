@@ -18,6 +18,9 @@ LIST = b"""# Awesome things
 - [slides](https://example.com/slides) - Read, generate and adjust presentation slides and layouts
 - [spreadsheets](https://example.com/sheets) - Clean a spreadsheet and build formulas and charts in it
 - [short](https://example.com/short) - too short
+- [Skills User Guide](https://support.claude.com/en/articles/123-using-skills) - An article that explains how to enable and use skills
+- [How it works](https://code.claude.com/docs/en/how-it-works) - Documentation of the agent loop, tools and context
+- [A post about skills](https://someone.blog/skills-are-great) - Why one person thinks skills changed their work
 - [insecure](http://example.com/plain) - A link that is not https is not taken as an item at all
 - not a list item at all
 """

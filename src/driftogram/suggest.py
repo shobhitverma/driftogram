@@ -36,6 +36,13 @@ TABLE = """CREATE TABLE IF NOT EXISTS skill_catalog (
 _LINE = re.compile(r"^\s*[-*]\s+\**\[([^\]]+)\]\((https://[^)\s]+)\)\**(?:\s+by\s+\[[^\]]*\]\([^)]*\))?\s*[-–—:]\s*(.+)$")
 
 
+# A community list also links to articles, documentation and posts. Those are reading, not
+# something to install, so they are not taken as items.
+_READING = re.compile(r"^https://(?:[\w-]+\.)*(?:support\.claude\.com|code\.claude\.com|claude\.com|claude\.ai|anthropic\.com|x\.com|twitter\.com|"
+                      r"youtube\.com|youtu\.be|medium\.com|substack\.com|dev\.to|reddit\.com|linkedin\.com|notion\.so)(?:/|$)"
+                      r"|^https://(?:docs|blog|news)\.|^https://[^/]*\.blog(?:/|$)|/(?:docs?|blog|news|articles?|posts?|tutorials?)/", re.IGNORECASE)
+
+
 @dataclass(frozen=True)
 class Source:
     name: str
@@ -106,7 +113,7 @@ def parse(source: Source, raw: bytes) -> list[Item]:
         for line in text.splitlines():
             hit = _LINE.match(line)
             about = _clean(re.sub(r"\*By \[.*$", "", hit.group(3)), 300) if hit else ""
-            if hit and len(about) >= 20:
+            if hit and len(about) >= 20 and not _READING.search(hit.group(2)):
                 found.append(Item(source.name, _clean(hit.group(1), 80), hit.group(2), about))
     else:
         try:
