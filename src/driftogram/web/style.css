@@ -470,3 +470,5 @@ button.gsee { cursor: pointer; }
 .pending .go { background: var(--page); color: var(--text); border-color: transparent; margin: 0 4px; }
 th.day.named { white-space: nowrap; overflow: visible; text-align: left; }
 @media (max-width: 760px) { .pending { right: 12px; margin: 0 auto; } }
+/* A list that goes on below its panel fades at the bottom, so a row cut in half reads as "there is more", not as a fault. */
+.list.scroll.more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); }

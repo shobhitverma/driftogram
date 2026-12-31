@@ -891,7 +891,7 @@ yr.addEventListener("pointerleave", hideTip);
 function drawHeat() {
   const p = PG(), f = F(), box = $("heat");
   const b = bins(p), m = mask(S.page, "topic"), first = Math.max(0, b.n - 60), cols = b.n - first;
-  $("heat-sub").textContent = "how your work drifted: a row for each " + (p.name === "asks" ? "topic" : "action group") + ", a column for each " + (b.width > 1 ? "week" : "day") + " · darker is a larger share of that " + (b.width > 1 ? "week" : "day") + (byCost() ? "'s cost" : byTokens() ? "'s tokens" : "");
+  $("heat-sub").textContent = "how your work drifted: a row for each " + (p.name === "asks" ? "topic" : "action group") + ", a column for each " + (b.width > 1 ? "week" : "day") + " · darker is a larger share of that " + (b.width > 1 ? "week" : "day") + (byCost() ? "'s cost" : byTokens() ? "'s tokens" : "") + (yearAvailable() ? " · the days kept in full; the longer view above covers all of your history" : "");
   const tot = new Float64Array(b.n), cnt = new Map(p.tops.map((t) => [t.id, new Float64Array(b.n)]));
   const now = D.meta.now, cut = now - D.meta.nowDays * DAY, recent = new Map(), before = new Map(); let nRecent = 0, nBefore = 0;
   for (let i = 0; i < p.n; i++) {
@@ -2082,6 +2082,10 @@ $("foot").textContent = "Driftogram " + D.meta.version + " · generated " + date
     (D.meta.prices.unpriced.length ? ", leaving out " + D.meta.prices.unpriced.slice(0, 3).join(", ") + (D.meta.prices.unpriced.length > 3 ? " and others" : "") + " (no price)" : "") : "") +
   (LIVE ? "" : " · standalone copy: naming and saving views are off");
 loadHash(); applyTheme(); toolColour(0); $("search").value = F().text; render(); standingNotice();
+// Lists that scroll show it: a fade at the bottom while there is more below.
+function fadeLists() { for (const box of document.querySelectorAll(".list.scroll")) box.classList.toggle("more-below", box.scrollHeight - box.scrollTop - box.clientHeight > 12); }
+document.addEventListener("scroll", (e) => { if (e.target.classList && e.target.classList.contains("scroll")) fadeLists(); }, true);
+new MutationObserver(() => requestAnimationFrame(fadeLists)).observe(document.body, { childList: true, subtree: true });
 // A long first run opens on the prompts while what Claude did is still being read. Say so, and say when it is done.
 if (LIVE) (async function watchActions() {
   let state; try { state = await api("/api/progress"); } catch (e) { return; }
