@@ -44,6 +44,7 @@ def build_page(store: Store, project: str | None, names: str, name_model: str,
         "turns": data["asks"]["n"], "actions": data["actions"]["n"],
         "topics": sum(1 for t in data["asks"]["topics"] if t["parent"] == -1 and not t["provisional"]),
         "flags": len(data["asks"]["flagList"]) + len(data["actions"]["flagList"]),
+        "flags_asks": len(data["asks"]["flagList"]), "flags_actions": len(data["actions"]["flagList"]),
     }
     return render.render_page(data, live=True).encode("utf-8"), stats
 

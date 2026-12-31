@@ -967,7 +967,9 @@ def main(argv: list[str] | None = None) -> int:
             + (f" ({summary.new_turns} new)" if summary.new_turns else "") + f", read in {time.time() - started:.0f}s.")
         say(f"{stats['topics']} topics." if stats["topics"] else
             f"Topics need {LIMITS.min_turns_for_topics} turns; you have {stats['turns']}. The page shows what there is.")
-        say(f"{stats['flags']} item{'' if stats['flags'] == 1 else 's'} flagged as interesting.")
+        asked, did = stats.get("flags_asks", stats["flags"]), stats.get("flags_actions", 0)
+        say(f"{stats['flags']} item{'' if stats['flags'] == 1 else 's'} flagged as interesting"
+            + (f": {asked} in what you asked, {did} in what Claude did (the Actions page)." if did else "."))
         _price_note(store)
         session.progress.finish()
         return _wait(session)
