@@ -49,11 +49,12 @@ Everywhere these pages say `driftogram ...`, that is `uvx driftogram ...`, the i
 ## What happens on the first run
 
 1. **It tells you where it keeps its data** (`~/.driftogram/`) and that it keeps turns longer than Claude Code does.
-2. **It asks nothing, and says what it will send.** Topics get short names from Claude. The first run prints one note saying what is sent for that and how to switch it off. See [Topic names](#topic-names).
-3. **It says how hard it will work**, for example `Working at the standard tier (8 cores, 3.2 GB of 16 GB free)`. It chooses this from your machine. See [tiers](03-commands-and-settings.md#tiers).
-4. **Your browser opens straight away** on a waiting page: how far the whole run is as one percentage and one bar, an estimate of the time left, the current step with its count, and the steps already finished. The percentage is also in the tab's title, so you can look away. Under the bar it counts what it has found so far (turns, sessions, things Claude did, and the date of the first one) and shows a tip about the page to come. On a first run it says when the embedding model is being downloaded, which happens once. It is animated: the openings of your recent prompts fly in and turn into dots, and the dots sort into coloured groups a few at a time as the run advances, so the picture is finished when the bar is. The dots are decoration, not your map yet. The prompt text never leaves the page, and it is not shown when you ran with `--project` or `--session`.
-5. **The waiting page gives way to your page by itself** when the data is ready.
-6. The terminal prints how many turns, actions and topics it found, then waits. **Press Ctrl-C to stop.** Nothing keeps running after that.
+2. **It switches the guard on, and says so.** From your next Claude Code session, each action is checked against your policies before it runs: some ask you first. The message says how many, and how to turn it off (`driftogram audit live off`). The page opens with the same message in a banner. See [Audit and guard](09-audit.md#the-guard-checking-as-it-happens).
+3. **It asks nothing else, and says what it will send.** Topics get short names from Claude. The first run prints one note saying what is sent for that and how to switch it off. See [Topic names](#topic-names).
+4. **It says how hard it will work**, for example `Working at the standard tier (8 cores, 3.2 GB of 16 GB free)`. It chooses this from your machine. See [tiers](03-commands-and-settings.md#tiers).
+5. **Your browser opens straight away** on a waiting page: how far the whole run is as one percentage and one bar, an estimate of the time left, the current step with its count, and the steps already finished. The percentage is also in the tab's title, so you can look away. Under the bar it counts what it has found so far (turns, sessions, things Claude did, and the date of the first one) and shows a tip about the page to come. On a first run it says when the embedding model is being downloaded, which happens once. It is animated: the openings of your recent prompts fly in and turn into dots, and the dots sort into coloured groups a few at a time as the run advances, so the picture is finished when the bar is. The dots are decoration, not your map yet. The prompt text never leaves the page, and it is not shown when you ran with `--project` or `--session`.
+6. **The waiting page gives way to your page by itself** when the data is ready.
+7. The terminal prints how many turns, actions and topics it found, then waits. **Press Ctrl-C to stop.** Nothing keeps running after that.
 
 ![The waiting page part-way through a first run: dots sorting into coloured groups, above a card with a large percentage, a progress bar, the time left, the steps Read, Embed, Find topics and Build the page, and counts of the turns, sessions and actions found so far.](img/waiting-page.webp "The waiting page. The card is the real progress; the dots are decoration until your page is ready.")
 
@@ -61,6 +62,12 @@ What the terminal prints, on the example history used in this guide:
 
 ```
 $ uvx driftogram
+
+Driftogram's guard is ON. Before Claude Code runs a command, changes or reads a file, or opens a
+web page, it is checked against your policies: 6 ask you first. A hook was added to
+~/.claude/settings.json. Sessions started from now on are checked. Nothing leaves this computer
+for it. See or change the policies on the Audit view. Turn it off: driftogram audit live off
+
 Driftogram keeps its history in ~/.driftogram/driftogram.db, readable only by you.
 It keeps every turn for 90 days, longer than Claude Code keeps its own transcripts (30 days by default).
 After that it keeps only daily counts by topic, tool and project, for a year. Your history stays on this computer.

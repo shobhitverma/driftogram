@@ -62,6 +62,7 @@ Both stay on your computer. Nothing is uploaded, and there is no account.
 |---|---|---|
 | First run only | A request to download the embedding model | Hugging Face |
 | Only when you run `driftogram analyse` or `driftogram ask`, after choosing a model with `driftogram ai use` | The stored text of each session: your prompts, the start of each reply, what was done and what failed. For `ask`, your question, the model's notes on your sessions, and the twelve prompts of yours closest to the question, each with the start of the reply | The AI model you chose, on this computer or your local network. An address anywhere else is refused unless you chose it with `--remote`. |
+| Only if you connect a hosted model with an API key on the Audit view | The same session text as the row above, and for a policy set to ask as it happens, the one action about to run. Your key goes only to that provider | The provider you chose |
 | When you ask your history a question, have the week written up or press **Draft it** on a policy, unless you set a local model to do it with `driftogram ai answers local` | For a question: the question, the twelve prompts of yours closest to it, each with the start of Claude's reply, and the notes on your sessions if a local model made any. For the week: the notes on its sessions, or what you typed in them. For a draft: the sentence you wrote. Never with `--names keywords` | Claude, through your Claude Code login |
 | Only for a policy you set to ask the model as it happens | The one action Claude is about to take: the tool and the command, path or address | The AI model you chose, on this computer or your network |
 | Only when you run `driftogram prices --update` | A request to download a public price list. Nothing from your history is in it. | GitHub |
@@ -75,8 +76,8 @@ servers, and it is not saved as a session, so it never shows up in your history 
 Driftogram's page.
 
 Nothing else. There is no telemetry and no account. Policies are checked on your computer.
-Turning on checking as it happens changes one other file: without the plugin, one hook is
-added to Claude Code's `settings.json`, and taken out when you turn it off. **Search by meaning, find similar, the recap,
+The guard, which is on from the first run, changes one other file: without the plugin, one
+hook is added to Claude Code's `settings.json`, and taken out when you turn the guard off. **Search by meaning, find similar, the recap,
 the repeated-ask detection and the long-term counts all run on your computer.**
 
 The page holds your project folder paths, so it can build the resume command. A copy exported

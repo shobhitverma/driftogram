@@ -26,7 +26,9 @@ computer with a button for each of their models, and takes a server address or t
 GGUF file. Once a model is chosen, **Read them now** has it read your sessions, with a
 progress bar and a **Stop** button; the page reloads with what was noted. The same view lists
 the policies the model is asked, with a button that opens the Audit view to write or
-change one. From the page, only a model on this computer or your local network can be chosen.
+change one. On this view, only a model on this computer or your local network can be chosen.
+A hosted model, with your API key, is connected on the **Audit** view instead; see
+[A model for the policies that are a question](09-audit.md#a-model-for-the-policies-that-are-a-question).
 
 **From a terminal.**
 

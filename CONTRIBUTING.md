@@ -48,8 +48,10 @@ These are the promises the tool makes to its users. A change that breaks one wil
    (`--names keywords` turns all of Claude off); public lists of skills, downloaded whole
    when they ask, with nothing from their history in the request; and the insights, which
    send session text only to the AI model they set with `driftogram ai use` (a policy set
-   to ask the model as it happens sends that one action to the same model). From the page,
-   that model can only be on this computer or the local network. No telemetry, no analytics,
+   to ask the model as it happens sends that one action to the same model). That model is on
+   this computer or the local network, unless the user connects a hosted one themselves
+   with an address and an API key. The guard's hook is added to Claude Code's settings on
+   the first run and announced; turning the guard off takes it out. No telemetry, no analytics,
    no update checks.
 2. **Tool outputs are never stored**, only their size.
 3. **Text that looks like a secret is masked before it is stored** (`redact.py`).

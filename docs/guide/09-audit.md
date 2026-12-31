@@ -14,10 +14,12 @@ A policy is checked two ways:
 
 - **Audit: your history.** Every time Driftogram reads your history, it checks everything
   Claude did. Nothing has to be running in between. This is always on.
-- **Guard: as it happens.** If you turn it on, Claude Code checks each action with
-  Driftogram before it runs, and a policy can ask you first or stop the action.
+- **Guard: as it happens.** Claude Code checks each action with Driftogram before it runs,
+  and a policy can ask you first or stop the action. The guard is on from the first time
+  you run Driftogram, and it tells you so. Turn it off whenever you like.
 
-Everything is checked on your computer. Nothing is sent anywhere.
+Patterns are checked on your computer and nothing is sent anywhere for them. A policy that
+is a question needs a model: one on your computer, or a provider's with your API key.
 
 ![The Audit view: how many findings from the last 30 days are left to review, the audit of the history and the guard that checks as it happens, and the list of policies with Published or deployed opened to show its findings, each with a Mark reviewed button.](img/audit.webp "The Audit view on the example history. Every command and every finding in it is made up, including the one that asked first.")
 
@@ -149,27 +151,51 @@ have to be running the rest of the time.
 
 ## The guard: checking as it happens
 
-On the **Audit** view, press **Turn on** under *Guard: check as it happens*. From then on,
-in every new Claude Code session, each action is checked before it runs: a policy marked
-*review* asks you first, and one marked *serious* stops the action.
+**The guard is on by default.** The first time you run `driftogram`, it switches the guard
+on and says so, in the terminal and in a banner at the top of the page: how many policies
+ask you first, how many stop an action, and how to turn it off. From then on, in every new
+Claude Code session, each action is checked before it runs: a policy marked *review* asks
+you first, and one marked *serious* stops the action. The policies you start with ask; none
+of them stops anything until you mark one serious.
+
+To turn it off, press **Turn off** under *Guard: check as it happens* on the **Audit**
+view, or **Turn the guard off** on the banner, or run `driftogram audit live off`. It stays
+off until you turn it on again. The audit of your history carries on either way.
 
 How it is connected depends on how you use Driftogram:
 
-- **With Driftogram's Claude Code plugin**, the plugin brings the hook. Turning it on only
-  tells the hook to start checking.
-- **Without the plugin**, turning it on adds one hook to Claude Code's `settings.json`, and
-  turning it off takes it out again. A copy of the file as it was is kept beside it as
-  `settings.json.before-driftogram` the first time.
+- **With Driftogram's Claude Code plugin**, the plugin brings the hook.
+- **Without the plugin**, Driftogram adds one hook to Claude Code's `settings.json` when it
+  first runs, and takes it out when you turn the guard off. A copy of the file as it was is
+  kept beside it as `settings.json.before-driftogram` the first time. A settings file
+  Driftogram cannot read is left alone, and it says so.
 
 Each check takes about a tenth of a second. If a policy cannot be checked for any reason,
 the action goes on: the guard never stops your work by failing. The audit still finds it.
 
 **Asking the model as it happens.** A policy with a question can also have **Also ask the
 model about each action as it happens** ticked. Then the model is asked about each action
-the policy looks at, before it runs. This needs a model server that is already running
-(Ollama, LM Studio, llama.cpp's server), and every such action waits for the answer: a
-second or more. If the model does not answer in eight seconds, the action goes on. Pick
+the policy looks at, before it runs. This needs a model that answers at once: a provider's
+through your API key, or a model server already running on your computer (Ollama, LM Studio,
+llama.cpp's server). Every such action waits for the answer: a second or more. If the model does not answer in eight seconds, the action goes on. Pick
 what the policy **looks at** so that only those actions wait.
+
+## A model for the policies that are a question
+
+Policies with patterns need no model. Policies that are a question do, and the **Audit**
+view has a panel for it, **A model for the policies that are a question**, with two ways:
+
+- **Connect with an API key.** Pick the provider (Anthropic, OpenAI, OpenRouter, or another
+  that speaks the same chat protocol), name a model, and paste your key. One small request
+  checks that it works; if it does not, nothing is saved. The key is kept in a file in
+  Driftogram's folder that only you can read, and is sent only to that provider. From then
+  on the text of each session is sent to that provider when its policies are asked, and you
+  pay the provider for it. A small, fast model is enough.
+- **Use a model on this computer.** Ollama, LM Studio, llama.cpp or a model file, chosen on
+  the **Insights** view. Nothing leaves your computer. See
+  [Insights from a local model](08-insights-from-a-local-model.md).
+
+Either one also reads your sessions for the Insights view.
 
 ## Where findings show up
 
