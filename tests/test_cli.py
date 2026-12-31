@@ -193,7 +193,13 @@ def test_hook_chooses_its_tier_automatically_and_runs_at_low_priority(history, m
 def test_keep_setting_and_bad_values(history, capsys):
     assert cli.main(["--keep", "soon"]) == 2
     assert cli.main(["--keep", "1", "--json"]) == 1  # everything in the fixture is older than a day
-    assert "No turns found" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "longer ago than the 1 days" in said and "driftogram --keep forever" in said  # it says why, and what brings them back
+    assert cli.main(["--keep", "forever", "--json"]) == 0  # and that does bring them back, counted once
+    assert json.loads(capsys.readouterr().out)
+    store = Store()
+    assert store.count("turn") == store.db.execute("SELECT SUM(turns) FROM history_day WHERE dim='total'").fetchone()[0]
+    store.close()
 
 
 def test_page_is_not_opened_for_json_export_or_share(history, no_server, tmp_path):

@@ -827,7 +827,11 @@ def main(argv: list[str] | None = None) -> int:
                 if value != "forever" and not value.isdigit():
                     say(f"--{flag} takes a number of days, or forever")
                     return 2
+                was = store.get(flag) or str(LIMITS.detail_days if flag == "keep" else LIMITS.history_days)
                 store.set(flag, value)
+                longer = value != was and (value == "forever" or (was != "forever" and int(value) > int(was)))
+                if flag == "keep" and longer:  # asked to keep more: what is still on disk is read back in
+                    store.reopen_detail(0.0 if value == "forever" else time.time() - int(value) * 86400.0)
         if args.embed_model:
             store.set("embed_model", args.embed_model)
         project = os.path.abspath(args.project) if args.project else None
@@ -880,6 +884,15 @@ def main(argv: list[str] | None = None) -> int:
         store.set("ready", "1")
 
         if summary.turns == 0:
+            # A history whose every turn is older than what is kept in full leaves only daily counts.
+            past = store.db.execute("SELECT MAX(day), SUM(turns) FROM history_day WHERE dim='total'").fetchone()
+            if past and past[0] and past[1]:
+                keep = store.get("keep") or str(LIMITS.detail_days)
+                told = (f"Your Claude Code history has {int(past[1]):,} turns, the newest from {past[0]}. That is longer ago than the {keep} days "
+                        "Driftogram shows in full, so there is nothing to open yet. To see all of it: driftogram --keep forever")
+                told = told.replace("the forever days", "what")
+                say(told)
+                return _stop(session, told, 1)
             say("No turns found yet. Driftogram reads sessions once a turn has finished.")
             return _stop(session, "No finished turns found yet. Use Claude Code for a while and run driftogram again.", 1)
         if _mostly_non_latin(store) and (store.get("embed_model") or config.EMBED_MODEL) == config.EMBED_MODEL:
@@ -954,7 +967,7 @@ def main(argv: list[str] | None = None) -> int:
             + (f" ({summary.new_turns} new)" if summary.new_turns else "") + f", read in {time.time() - started:.0f}s.")
         say(f"{stats['topics']} topics." if stats["topics"] else
             f"Topics need {LIMITS.min_turns_for_topics} turns; you have {stats['turns']}. The page shows what there is.")
-        say(f"{stats['flags']} items flagged as interesting.")
+        say(f"{stats['flags']} item{'' if stats['flags'] == 1 else 's'} flagged as interesting.")
         _price_note(store)
         session.progress.finish()
         return _wait(session)

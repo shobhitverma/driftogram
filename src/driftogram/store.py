@@ -507,6 +507,15 @@ class Store:
             self.db.execute("VACUUM")
         return len(ids)
 
+    def reopen_detail(self, cutoff: float) -> None:
+        """The person asked to keep turns for longer: read back what is still on disk from the
+        new cutoff on. Their daily counts are worked out again from the turns, so nothing is
+        counted twice."""
+        self._compacted = min(self.compacted_before(), cutoff)
+        self.set("compacted_before", repr(self._compacted))
+        self.db.execute("DELETE FROM source_file")  # read every session again
+        self.db.commit()
+
     def compacted_before(self) -> float:
         if self._compacted is None:
             self._compacted = float(self.get("compacted_before") or 0)

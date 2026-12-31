@@ -24,6 +24,10 @@ def _load(name: str):
     global _model
     if _model is None:
         os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+        os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")  # the page shows the progress; a raw bar in the terminal is noise
+        import warnings
+
+        warnings.filterwarnings("ignore", message="Cannot enable progress bars", module="huggingface_hub")
         try:  # fastembed logs its own errors; ours says the same thing in plain words
             from loguru import logger
 
