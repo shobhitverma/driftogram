@@ -327,7 +327,7 @@ def test_an_answer_also_draws_on_the_prompts_closest_to_the_question(transcript,
 
     store.db.execute("DELETE FROM session_note")  # nothing read yet: the prompts alone can still answer
     alone = notes.answer(store, roomy, "which package manager?", ask=ask, hits=hits)
-    assert (alone.read, alone.pulled) == (0, 3) and "(no session has been read yet)" in asked[-1][1]
+    assert (alone.read, alone.pulled) == (0, 3) and "<notes>" not in asked[-1][1]
     assert notes.answer(store, roomy, "which package manager?", ask=ask).text == ""
 
 
@@ -608,6 +608,12 @@ def test_claude_answers_when_no_local_model_is_chosen_and_a_chosen_one_keeps_ans
     assert "what you typed in 1 session" in written.markdown("Claude (sonnet)")
     prompt, model_name, system = sent[0]
     assert model_name == "sonnet" and "add an index for the orders table; benchmark the new index" in prompt and "JSON" in system
+    sent.clear()
+    monkeypatch.setattr("driftogram.naming.ask_claude", lambda prompt, model_name, timeout=0, system="": sent.append((prompt, model_name, system)) or (json.dumps({"answer": "You asked for an index.", "prompts": [1]}), "", 0.0))
+    turn = store.rows("SELECT id FROM turn ORDER BY ts")[0]["id"]
+    found = notes.answer(store, notes.Claude(), "what did I ask for?", ask=notes.claude_chat, hits=[(turn, 0.9)])
+    assert found.text == "You asked for an index." and found.read == 0 and found.pulled == 1 and [q["id"] for q in found.prompts] == [turn]
+    assert "<notes>" not in sent[0][0] and "add an index for the orders table" in sent[0][0]  # no note exists: the request does not speak of notes
     monkeypatch.setattr("driftogram.naming.ask_claude", lambda *a, **k: ("", "not logged in", 0.0))
     with pytest.raises(ai.AIError, match="not logged in"):
         notes.claude_chat(notes.Claude(), "s", "u")

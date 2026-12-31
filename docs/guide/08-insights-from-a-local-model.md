@@ -176,7 +176,7 @@ The answer comes from two things:
 Under the answer are the sessions it rests on, each with the command that resumes it, and
 the prompts of yours it used. Both are there so you can check the answer.
 
-![The question what keeps going wrong with tests, the model's answer in a paragraph, the prompts of the developer's it used, and the sessions it rests on, each with its summary and name.](img/ask.webp "A question asked on the page, answered from the notes on the sessions and the prompts closest to the question.")
+![The question what keeps going wrong with tests, Claude's answer in a paragraph, the prompts of the developer's it used, and the sessions it rests on.](img/ask.webp "A question asked on the page with no local model chosen: Claude answers from the prompts closest to the question.")
 
 ## The week, written up
 
@@ -194,7 +194,7 @@ session of the week has a note.
 It is a reading, not a count. `driftogram recap` is the counted version of the
 same week, with no model involved.
 
-![The card Your week, written up after the model has written it: five things that got done, five still open, three that kept going wrong and three worth changing, with a Copy the brief button.](img/brief.webp "A week of the example history, written up on the page.")
+![The card Your week, written up after Claude has written it: three things that kept going wrong, with a Copy the brief button and a line saying it is a reading of what was typed in 12 sessions.](img/brief.webp "A week of the example history, written up on the page by Claude from what was typed. With a local model's notes on the sessions it also says what got done and what is still open.")
 
 ## Policies that are a question
 

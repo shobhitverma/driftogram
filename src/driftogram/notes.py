@@ -77,6 +77,23 @@ _ANSWER_SYSTEM_PROMPTS = (
     "You answer a developer's question about their own history of sessions with an AI coding assistant, from notes on those sessions "
     "and from prompts the developer typed in them. Use only the notes and the prompts. Reply with one JSON object and nothing else."
 )
+# With no note on any session: the prompts closest to the question are all there is, and the answer does not speak of notes.
+_ANSWER_SYSTEM_ONLY_PROMPTS = (
+    "You answer a developer's question about their own history of sessions with an AI coding assistant, from prompts the developer "
+    "typed in them. Use only those prompts. Reply with one JSON object and nothing else."
+)
+_ANSWER_ASK_ONLY_PROMPTS = """Question: {question}
+
+Each line between <prompts> tags is something the developer typed, word for word, with the start of the assistant's reply. They were picked because they are close to the question. Each starts with P and a number in square brackets, and its date.
+
+Reply with this JSON object:
+{{"answer": "the answer, in a few plain sentences, speaking to the developer as you; if the prompts do not say, say that your history does not show it", "prompts": [2, 5]}}
+"prompts" holds the numbers of the prompts the answer rests on, at most 6, most useful first. Leave it empty if none helped.
+The numbers mean nothing to the reader: never write a prompt's number in "answer". Say what it was about instead. Do not mention notes, or how the prompts were chosen.
+
+<prompts>
+{prompts}
+</prompts>"""
 # With the prompts closest to the question: the developer's own words, for the detail a note left out.
 _ANSWER_ASK_PROMPTS = """Question: {question}
 
@@ -568,7 +585,9 @@ def answer(store: Store, settings: Any, question: str, ask: Callable[..., str] =
     cited: list[str] = []
     used: list[dict] = []
     for text in texts:
-        if given:
+        if given and not lines:
+            found = _json(ask(settings, _ANSWER_SYSTEM_ONLY_PROMPTS, _ANSWER_ASK_ONLY_PROMPTS.format(question=question, prompts=prompts_text), max_tokens=500))
+        elif given:
             found = _json(ask(settings, _ANSWER_SYSTEM_PROMPTS, _ANSWER_ASK_PROMPTS.format(question=question, text=text, prompts=prompts_text), max_tokens=500))
         else:
             found = _json(ask(settings, _ANSWER_SYSTEM, _ANSWER_ASK.format(question=question, text=text), max_tokens=500))
