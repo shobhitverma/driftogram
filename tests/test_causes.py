@@ -18,7 +18,12 @@ from driftogram import causes
     ("Bash", "Exit code 1\ncat: notes.txt: No such file or directory", "exit"),  # a failing command, whatever it printed
     ("Bash", "Exit code 2\n2 failed, 14 passed", "exit"),
     ("Bash", "Command timed out after 2m 0s", "timeout"),
-    ("WebFetch", "Request failed with status code 503", "other"),
+    ("WebFetch", "Request failed with status code 503", "network"),
+    ("Read", "File content (31024 tokens) exceeds maximum allowed tokens (25000)", "toobig"),
+    ("Read", "<tool_use_error>InputValidationError: Read failed due to the following issue</tool_use_error>", "input"),
+    ("Glob", "<tool_use_error>Sibling tool call errored</tool_use_error>", "sibling"),
+    ("Write", "Cannot edit files outside allowed directories", "blocked"),
+    ("Task", "Something else went wrong", "other"),
     ("Read", "", "other"),
 ])
 def test_the_cause_of_a_failed_action_is_read_from_its_error(tool, error, expected):
@@ -26,7 +31,7 @@ def test_the_cause_of_a_failed_action_is_read_from_its_error(tool, error, expect
 
 
 def test_every_cause_has_a_name_and_declined_is_known_by_its_number():
-    assert [key for key, _ in causes.CAUSES][1:] == ["declined", "blocked", "stale", "missing", "timeout", "exit", "other"]
+    assert [key for key, _ in causes.CAUSES][1:] == ["declined", "blocked", "stale", "missing", "timeout", "exit", "toobig", "input", "network", "sibling", "other"]
     assert all(label for _, label in causes.CAUSES[1:]) and causes.CAUSES[causes.DECLINED][0] == "declined"
 
 

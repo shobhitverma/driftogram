@@ -173,6 +173,8 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
 }
 .tname { max-width: 100%; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thead .tname { flex: 0 1 auto; min-width: 0; }
+.tname.two { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+.tname.tiny { font-size: 10.5px; }
 /* On a tinted tile the secondary grey falls under 4.5:1, so the count uses the main ink. */
 .tcount { font-size: 11.5px; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tbadges { display: flex; gap: 4px; flex-wrap: wrap; }

@@ -91,7 +91,11 @@ function topicColour(p, id) {
     const k = sibs.indexOf(t);
     return k <= 0 ? base : mixRgb(base, k % 2 ? C.surface : C.text, 0.18 + 0.14 * Math.floor((k - 1) / 2) + (k % 2 ? 0.14 : 0));
   }
-  return t.colour >= 0 && t.colour < C.slots.length ? C.slots[t.colour] : C.other;
+  if (t.colour >= 0 && t.colour < C.slots.length) return C.slots[t.colour];
+  // There are more topics than colours: the rest are greys, each a different shade, so two of them side by side can be told apart.
+  if (!p.greys) p.greys = [...p.topicById.values()].filter((x) => x.parent === -1 && !(x.colour >= 0 && x.colour < C.slots.length)).sort((a, b) => b.size - a.size);
+  const k = p.greys.indexOf(t);
+  return k <= 0 ? C.other : mixRgb(C.other, k % 2 ? C.text : C.surface, Math.min(0.5, 0.16 + 0.1 * Math.floor((k - 1) / 2)));
 }
 function mixRgb(a, b, f) {
   const parse = (c) => c.startsWith("#") ? rgb(c) : c.match(/\d+/g).map(Number);
@@ -685,12 +689,12 @@ function tileTip(e, d, total, hint) {
     hint ? h("div", { class: "t2" }, hint) : null);
 }
 function tile(r, d, total, hint, extra) {
-  const w = r.w - GAP, ht = r.h - GAP, text = w >= 54 && ht >= 20;
+  const w = r.w - GAP, ht = r.h - GAP, text = w >= 40 && ht >= 18;
   return h("button", { class: "tile" + (d.dim ? " dim" : "") + (extra || ""), "aria-pressed": d.on === undefined ? null : String(!!d.on), disabled: !d.click,
       "aria-label": d.name + ", " + amount(d.v) + " " + UNIT() + ", " + pct(d.v / Math.max(1, total)),
       style: "left:" + r.x.toFixed(1) + "px;top:" + r.y.toFixed(1) + "px;width:" + w.toFixed(1) + "px;height:" + ht.toFixed(1) + "px;--c:" + d.colour,
       onclick: d.click, onmousemove: (e) => tileTip(e, d, total, hint), onmouseleave: hideTip },
-    text ? h("span", { class: "tname" }, d.name) : null,
+    text ? h("span", { class: "tname" + (ht >= 58 && w < 190 ? " two" : "") + (w < 54 ? " tiny" : "") }, d.name) : null,
     text && ht >= 38 ? h("span", { class: "tcount" }, amount(d.v) + " · " + pct(d.v / Math.max(1, total))) : null,
     text && ht >= 56 && d.flags ? h("span", { class: "tbadges" }, d.flags.map((fl) => (BADGE[fl] ? h("span", { class: "badge" }, BADGE[fl]) : null))) : null);
 }
@@ -1286,7 +1290,7 @@ function drawInsights() {
   const row = (label, bar, value, title, onclick, cls) => h("button", { class: "hrow" + (cls ? " " + cls : ""), title, onclick },
     h("span", { class: "hlabel" }, label), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(0, Math.min(100, bar * 100)) + "%" })), h("span", { class: "hval" }, value));
   const line = (text, session, label) => h("button", { class: "nrow", title: "From: " + sessionName(sessionAt.get(session)) + ". Click to see that session.", onclick: () => pick([session], label) },
-    h("span", { class: "ntext" }, text), h("span", { class: "nfrom" }, sessionName(sessionAt.get(session))));
+    h("span", { class: "ntext" }, text), h("span", { class: "nfrom" }, text === sessionName(sessionAt.get(session)) ? dateLabel((D.meta.sessions[sessionAt.get(session)] || {}).last || 0) : sessionName(sessionAt.get(session))));
   const count = (n) => n + (n === 1 ? " session" : " sessions");
   // Policies first: these are what the person asked to be told about.
   for (const m of NOTED.monitors || []) {
@@ -1353,7 +1357,7 @@ function drawHome() {
   const ask = (q) => { $("search").value = q; S.page = "asks"; searchByMeaning(); };
   const input = h("input", { type: "search", class: "hfind", placeholder: examples.length ? "where I worked on " + examples[0] + "…" : "where I fixed the webhook retries…", name: "find", "aria-label": "Find a session by what you remember", autocomplete: "off", spellcheck: "false",
     onkeydown: (e) => { if (e.key === "Enter" && e.target.value.trim()) ask(e.target.value.trim()); } });
-  const facts = plural(sessions.length, "session") + (D.work && D.work.days ? " on " + plural(D.work.days, "active day") : " over " + (days <= 1 ? "one day" : days + " days")) + ", " + plural(p.n, "turn") + (spent >= 0.005 ? (D.meta.pays === "flat" ? ", worth about " : ", about ") + money(spent) + " at list prices" : "") + ".";
+  const facts = plural(sessions.length, "session") + (D.work && D.work.days ? (Math.round(D.meta.spanDays) > D.work.days ? " on " + fmt(D.work.days) + " of " + Math.round(D.meta.spanDays) + " days" : " on " + plural(D.work.days, "day")) : " over " + (days <= 1 ? "one day" : days + " days")) + ", " + plural(p.n, "turn") + (spent >= 0.005 ? (D.meta.pays === "flat" ? ", worth about " : ", about ") + money(spent) + " at list prices" : "") + ".";
   cards.push(h("section", { class: "hero wide" },
     h("h2", {}, LIVE ? "Find a session by what you remember" : "What you used Claude Code for"),
     LIVE ? h("div", { class: "hsearch" },
@@ -1382,7 +1386,7 @@ function drawHome() {
 
   // ---- a question of the whole history: Claude or the person's own model answers
   const line = (text, session, label) => h("button", { class: "nrow", title: "Click to see that session", onclick: () => { S.page = "asks"; S.nav.asks = "sessions"; pickItems(turnsOf([session]), label); } },
-    h("span", { class: "ntext" }, text), h("span", { class: "nfrom" }, sessionName(sessionAt.get(session))));
+    h("span", { class: "ntext" }, text), h("span", { class: "nfrom" }, text === sessionName(sessionAt.get(session)) ? dateLabel((D.meta.sessions[sessionAt.get(session)] || {}).last || 0) : sessionName(sessionAt.get(session))));
   if (!D.meta.project && p.text && (ANS.by || !LIVE)) cards.push(askCard(card, line, plural, code));
 
   // ---- the audit: findings against the person's policies
@@ -1664,7 +1668,7 @@ function askCard(card, line, plural, code) {
       ASKED.error ? h("p", { class: "hint warn" }, "Could not answer: " + ASKED.error) : null,
       a ? h("p", { class: "hanswer" }, a.answer || "The model gave no answer.") : null,
       a && (a.prompts || []).length ? [h("p", { class: "hint" }, "It rests on what you typed:"), a.prompts.filter((q) => sessionAt.has(q.session)).map((q) => line("“" + q.text + "”", q.session, "answer: " + ASKED.q.slice(0, 30)))] : null,
-      a && a.sessions.length && (a.read || !(a.prompts || []).length) ? [h("p", { class: "hint" }, (a.prompts || []).length ? "And on these sessions:" : "It rests on these sessions:"), a.sessions.filter((id) => sessionAt.has(id)).map((id) => line(((NOTED.notes || {})[id] || {}).summary || sessionName(sessionAt.get(id)), id, "answer: " + ASKED.q.slice(0, 30)))] : null,
+      a && a.sessions.length && (a.read || !(a.prompts || []).length) ? [h("p", { class: "hint" }, (a.prompts || []).length ? "And on these sessions:" : "It rests on these sessions:"), a.sessions.filter((id) => sessionAt.has(id) && !(a.prompts || []).some((q) => q.session === id)).map((id) => line(((NOTED.notes || {})[id] || {}).summary || sessionName(sessionAt.get(id)), id, "answer: " + ASKED.q.slice(0, 30)))] : null,
       a ? h("p", { class: "hint" }, "This is " + a.model + "’s reading" + (a.read ? " of the notes on your sessions" : "") + (a.pulled ? (a.read ? " and of " : " of ") + plural(a.pulled, "prompt") + " of yours closest to the question" : "") + ", not a count. Check it against the sessions.") : null));
 }
 

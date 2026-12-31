@@ -39,9 +39,20 @@ def test_sessions_that_open_with_the_same_prompt_are_grouped_despite_ids_and_num
     prompts += ["fix the login bug on the settings page", "yes"]
     sessions += ["other", "other"]
     found = habits.find(prompts, sessions)
-    assert len(found["openers"]) == 1 and found["openers"][0]["n"] == 5 and found["openerSessions"] == 5
-    assert found["openers"][0]["items"] == [0, 2, 4, 6, 8] and found["openers"][0]["text"].startswith("Please review the changes")
-    assert habits.find(prompts, sessions, with_text=False)["openers"][0]["text"] == ""  # a page made without text carries none
+    # One sentence with a changing id in it is one habit, said once: in the list of what is retyped, not again as an opener.
+    assert found["openers"] == [] and len(found["often"]) == 1 and found["often"][0]["n"] == 5
+    assert found["often"][0]["items"] == [0, 2, 4, 6, 8] and found["often"][0]["text"].startswith("Please review the changes in this workspace … and")
+    assert habits.find(prompts, sessions, with_text=False)["often"][0]["text"] == ""  # a page made without text carries none
+
+
+def test_a_long_opener_with_a_changing_number_is_still_an_opener():
+    prompts, sessions = [], []
+    opening = "Please read the handbook first, then look at the open items and the last three commits, and tell me where the work on ticket {} stands before doing anything"
+    for k in range(5):
+        prompts += [opening.format(100 + k), "thanks"]
+        sessions += [f"r{k}"] * 2
+    found = habits.find(prompts, sessions)
+    assert found["often"] == [] and len(found["openers"]) == 1 and found["openers"][0]["n"] == 5 and found["openerSessions"] == 5
 
 
 def test_an_opener_that_is_already_listed_as_a_habit_is_not_said_twice():

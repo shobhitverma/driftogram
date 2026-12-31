@@ -47,6 +47,16 @@ def _kind(words: str) -> str:
     return "chore" if _CHORE.search(words) else "ask"
 
 
+# A word that is a name, not part of the sentence: a branch, a path, a ticket, a version, a number.
+_NAME = re.compile(r"[a-z0-9_.:-]*/[a-z0-9_./:-]+|[a-z0-9_.-]*\d[a-z0-9_.-]*|[a-z0-9]+(?:[-_][a-z0-9]+){2,}")
+
+
+def _template(words: str) -> str:
+    """The sentence with its names taken out, so "merge feature/a into main" and "merge feature/b into main" are one habit."""
+    parts = words.split()
+    return " ".join(w if k == 0 or not _NAME.fullmatch(w) else "#" for k, w in enumerate(parts))
+
+
 def _not_typed(prompt: str) -> bool:
     """A housekeeping command, or a notice Claude Code wrote into the session: not a habit of the person's."""
     start = prompt.lstrip()
@@ -70,12 +80,15 @@ def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = Non
             continue
         words = tidy(p)
         if words and not all(w in _THANKS for w in re.findall(r"[a-z]+", words)):  # a thank-you is not a habit to automate
-            groups.setdefault(words, []).append(i)
+            groups.setdefault(_template(words), []).append(i)
     often: list[dict[str, Any]] = []
     for words, where in groups.items():
         in_sessions = len({sessions[i] for i in where})
         if len(where) >= LIMITS.habit_min and in_sessions >= LIMITS.habit_sessions:
-            shown = Counter(" ".join(prompts[i].split()) for i in where).most_common(1)[0][0]
+            said = Counter(" ".join(prompts[i].split()) for i in where)
+            shown = said.most_common(1)[0][0]
+            if len({tidy(text) for text in said}) > 1:  # one sentence with a changing name in it: show the sentence, and a gap for the name
+                shown = " ".join("…" if _NAME.fullmatch(w.lower().strip(".,;:!?\"'`()")) and k else w for k, w in enumerate(shown.split()))
             often.append({"kind": _kind(words), "n": len(where), "sessions": in_sessions, "cost": round(sum(cost[i] for i in where), 4),
                           "items": where, "text": shown[:120] if with_text else ""})
     often.sort(key=lambda g: (-g["n"], g["items"][0]))
@@ -93,7 +106,7 @@ def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = Non
             opens.setdefault(words, []).append(i)
     listed = {i for g in often for i in g["items"]}  # an opener that is already a habit above is not said twice
     openers: list[dict[str, Any]] = [{"n": len(where), "items": where, "text": " ".join(prompts[where[-1]].split())[:160] if with_text else ""}
-               for where in opens.values() if len(where) >= LIMITS.opener_min and not all(i in listed for i in where)]
+               for where in opens.values() if len(where) >= LIMITS.opener_min and 2 * sum(i in listed for i in where) < len(where)]
     openers.sort(key=lambda g: (-g["n"], g["items"][0]))
 
     return {"often": often[: LIMITS.habit_listed], "oftenTurns": sum(g["n"] for g in often), "oftenCount": len(often),
