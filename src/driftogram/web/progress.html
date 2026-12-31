@@ -96,7 +96,7 @@ const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 const about = (s) => (s < 50 ? "under a minute" : "about " + Math.round(s / 60) + " min");
 function stepText(s) { // how far the step itself is, and the time so far
   const parts = [];
-  if (s.total > 0) parts.push(s.done.toLocaleString() + " of " + s.total.toLocaleString());
+  if (s.total > 0) parts.push("this step: " + s.done.toLocaleString() + " of " + s.total.toLocaleString());  // the percentage above is the whole run's
   if (typeof s.elapsed === "number") parts.push(clock(s.elapsed) + " so far");
   return parts.join(" · ");
 }
