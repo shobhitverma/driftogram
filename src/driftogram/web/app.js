@@ -1394,9 +1394,14 @@ function drawHome() {
       shown.length ? shown.map((r) => h("button", { class: "hrow", title: "Click to see its findings", onclick: () => toGuard(r.name) },
         h("span", { class: "hlabel" }, r.name), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (r.n / shown.reduce((m, x) => Math.max(m, x.n), 1)) * 100) + "%" })), h("span", { class: "hval" }, fmt(r.n) + " · " + GUARD_WORDS[r.level])))
         : h("p", { class: "hlead" }, h("b", {}, fmt(on.length) + (on.length === 1 ? " policy" : " policies")), " checked against everything Claude Code did: a force push, a deploy, a deleted folder, an opened secret."),
-      (() => { const newest = on.filter((r) => r.level !== "note").flatMap((r) => r.hits.filter((x) => !x.reviewed && x.text).slice(0, 3).map((x) => ({ r, x }))).sort((a, b) => rank[a.r.level] - rank[b.r.level] || (b.x.ts || 0) - (a.x.ts || 0))[0];
+      (() => { // The one to show: a serious one first, then the policy that fires least (the rarer, the more it is worth a look), then the newest.
+        const newest = on.filter((r) => r.level !== "note").flatMap((r) => r.hits.filter((x) => !x.reviewed && x.text).slice(0, 3).map((x) => ({ r, x }))).sort((a, b) => rank[a.r.level] - rank[b.r.level] || a.r.n - b.r.n || (b.x.ts || 0) - (a.x.ts || 0))[0];
+        if (newest) { // the part of the command the policy matched, with the home folder shortened: a long command is not cut off before it
+          let t = newest.x.text, at = newest.x.at || [0, 0];
+          if (t.length > 96) { const from = Math.max(0, Math.min(at[0] - 30, t.length - 96)); t = (from ? "…" : "") + t.slice(from, from + 96) + (from + 96 < t.length ? "…" : ""); }
+          newest.show = t.replace(/\/(Users|home)\/[^\/\s"']+/g, "~"); }
         return newest ? h("button", { class: "nrow", title: "Click to review it", onclick: () => toGuard(newest.r.name) },
-          h("span", { class: "ntext" }, newest.r.level === "block" ? "Most serious: " : "Newest to review: ", h("span", { class: newest.x.how === "model" ? "" : "mono" }, newest.x.text.length > 90 ? newest.x.text.slice(0, 88) + "…" : newest.x.text)),
+          h("span", { class: "ntext" }, newest.r.level === "block" ? "Most serious: " : "Newest to review: ", h("span", { class: newest.x.how === "model" ? "" : "mono" }, newest.show)),
           h("span", { class: "nfrom" }, newest.r.name + (newest.x.ts ? " · " + dateLabel(newest.x.ts) : ""))) : null; })(),
       h("p", { class: "hint" }, "Each finding is one action or session where a policy may have been broken. " + (st.live ? "Checked as it happens too. " : ""),
         more(serious ? "Review them" : "See your policies, or write your own", () => toGuard()))));
@@ -1601,7 +1606,7 @@ function drawHome() {
     if (GUARD.state && find("Audit")) { const n = guardCount(), all = GUARD.state.rails.filter((r) => r.enabled).reduce((k, r) => k + r.n, 0);
       facts.push(["Did anything happen that should not have?", n ? plural(n, "finding") + " to review" : all ? "Nothing left to review" : "Nothing found", n ? "in your history" : fmt(GUARD.state.rails.filter((r) => r.enabled).length) + " policies checked", find("Audit")]); }
     if (find("Skills that fit your work") && SKILLS.state) { const k = SKILLS.state.found.length;
-      facts.push(["Is there a skill for what I keep doing?", SKILLS.state.items ? (k ? plural(k, "skill") + " that fit" : "None that fit yet") : "Not looked yet", SKILLS.state.items ? "of " + fmt(SKILLS.state.items) + " published" : "one click to look", find("Skills that fit your work")]); }
+      facts.push(["Is there a skill for what I keep doing?", SKILLS.state.items ? (k ? (SKILLS.state.found.every((x) => x.loose) ? plural(k, "looser match").replace("matchs", "matches") : plural(k, "skill") + " that fit") : "None that fit yet") : "Not looked yet", SKILLS.state.items ? "of " + fmt(SKILLS.state.items) + " published" : "one click to look", find("Skills that fit your work")]); }
     if (find("You keep typing these")) { const n = (HB.often || []).length + (HB.openers || []).length;
       facts.push(["What do I keep retyping?", plural(n, "prompt"), "typed again and again", find("You keep typing these")]); }
     if (find("Why actions failed")) { const c = find("Why actions failed"), m = (c.querySelector("h2 .sub") || {}).textContent || "";

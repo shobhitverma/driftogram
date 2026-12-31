@@ -640,7 +640,7 @@ def _ask(store: Store, question: str) -> int:
         return 1
     chosen, chat = who
     try:  # your own prompts closest to the question, found the way `driftogram find` finds them
-        hits: list = by_meaning(store, question)
+        hits: list = by_meaning(store, question, limit=LIMITS.ask_hits)
     except Exception:  # the embedding model is not there: the answer still comes from the notes
         hits = []
     try:
@@ -991,7 +991,7 @@ def main(argv: list[str] | None = None) -> int:
         store.db.commit()
         stats = session.build()  # builds the page once; the server keeps it until the store changes
         say(f"{summary.turns:,} turns and {summary.actions:,} actions"
-            + (f" ({summary.new_turns} new)" if summary.new_turns else "") + f", read in {time.time() - started:.0f}s.")
+            + (f" ({summary.new_turns:,} new)" if summary.new_turns else "") + f", read in {time.time() - started:.0f}s.")
         past = store.db.execute("SELECT MIN(day), SUM(turns) FROM history_day WHERE dim='total'").fetchone()
         if past and past[1] and int(past[1]) > summary.turns * 1.05:  # more was read than is shown in full: say so, and how to keep it
             keep = store.get("keep") or str(LIMITS.detail_days)

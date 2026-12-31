@@ -9,11 +9,11 @@ import time
 from collections.abc import Sequence
 from typing import Any
 
+from . import config
 from .config import LIMITS
 
 # Claude Code's own housekeeping commands. They are not the person's commands, skills or helpers.
-_BUILT_IN = {"/login", "/logout", "/model", "/clear", "/compact", "/help", "/config", "/exit", "/quit", "/resume", "/status", "/cost", "/doctor",
-             "/fast", "/theme", "/vim", "/terminal-setup", "/permissions", "/memory", "/context", "/usage", "/upgrade", "/release-notes", "/bug", "/feedback"}
+_BUILT_IN = config.BUILT_IN_COMMANDS
 
 
 def _day(ts: float) -> str:

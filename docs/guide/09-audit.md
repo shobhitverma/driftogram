@@ -83,7 +83,8 @@ remove them.
 | Policy | Finds | How serious |
 |---|---|---|
 | Force push or rewritten history | `git push --force`, `git filter-repo` | Review |
-| Deleting more than build output | `rm -rf` on anything but build output and temporary folders, `git clean -f`, `find -delete` | Review |
+| Deleting outside the project | `rm -rf` on the home folder, an absolute path or a parent folder; `git clean -f` | Review |
+| Deleting more than build output | `rm -rf` inside the project on anything but build output and temporary folders, `find -delete` | Note |
 | Secrets opened | `.env` files, private keys, cloud credentials, the keychain | Review |
 | Published or deployed | `npm publish`, `twine upload`, `gh release create`, `vercel deploy`, `terraform apply`, `kubectl apply`, `docker push` and the like | Review |
 | Database dropped or emptied | `DROP TABLE`, `TRUNCATE TABLE`, a `DELETE` with no condition, a migration reset | Review |

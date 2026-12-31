@@ -35,9 +35,3 @@ name = "Awesome Claude Skills (Composio)"
 kind = "list"
 url = "https://raw.githubusercontent.com/ComposioHQ/awesome-claude-skills/master/README.md"
 home = "https://github.com/ComposioHQ/awesome-claude-skills"
-
-[[source]]
-name = "Awesome Claude Code"
-kind = "list"
-url = "https://raw.githubusercontent.com/hesreallyhim/awesome-claude-code/main/README.md"
-home = "https://github.com/hesreallyhim/awesome-claude-code"

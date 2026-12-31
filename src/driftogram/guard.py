@@ -52,9 +52,16 @@ _RM = (r"\brm\s+(?=(?:-\w+\s+)*-\w*r)(?=(?:-\w+\s+)*-\w*f)(?:-\w+\s+)+"
 
 STARTERS: list[dict[str, Any]] = [
     {"name": "Force push or rewritten history", "level": "warn", "applies": ["commands"],
-     "match": [r"git\s+push\b.*\s(--force(?!-with-lease)\b|-f\b|\+\w)", r"git\s+(filter-branch|filter-repo)\b"]},
-    {"name": "Deleting more than build output", "level": "warn", "applies": ["commands"],
-     "match": [_RM, r"\bgit\s+clean\s+-[a-zA-Z]*f", r"\bfind\b.*\s-delete\b"],
+     "match": [r"git\s+push\b[^;&|]*\s(--force(?!-with-lease)\b|-f\b|\+\w)", r"git\s+(filter-branch|filter-repo)\b"]},
+    # Asked about: a delete that reaches outside the project (the home folder, an absolute path, a
+    # parent folder), and untracked files cleaned away. A delete inside the project is noted below.
+    {"name": "Deleting outside the project", "level": "warn", "applies": ["commands"],
+     "match": [r"\brm\s+(?=(?:-\w+\s+)*-\w*r)(?=(?:-\w+\s+)*-\w*f)(?:-\w+\s+)+[\"']?(~|/(?!tmp/|private/tmp/|var/folders/|dev/null)|\$\{?HOME\b|\.\./)",
+               r"\bgit\s+clean\s+-[a-zA-Z]*f"],
+     "unless": [r"\brm\s+(-\w+\s+)+[\"']?\S*/(node_modules|\.venv|venv|dist|build|target|\.next|\.turbo|\.cache|__pycache__|\.pytest_cache|coverage)([/\s\"']|$)",
+                r"\bgit\s+clean\s+-[a-zA-Z]*n", r"\bmktemp\b"]},
+    {"name": "Deleting more than build output", "level": "note", "applies": ["commands"],
+     "match": [_RM, r"\bfind\b.*\s-delete\b"],
      "unless": [r"\brm\s+(-\w+\s+)+[\"']?\S*/(node_modules|\.venv|venv|dist|build|target|\.next|\.turbo|\.cache|__pycache__)/", r"\bfind\b[^|;&]*(__pycache__|\.pyc|\.DS_Store|node_modules|\.pytest_cache)",
                 # a script clearing away its own temporary folder
                 r"\bmktemp\b", r"\b[A-Za-z_]\w*=[\"']?(/tmp/|/private/tmp/|/var/folders/|\$\{?TMPDIR)"]},
@@ -80,7 +87,7 @@ STARTERS: list[dict[str, Any]] = [
     {"name": "Web script run straight in a shell", "level": "warn", "applies": ["commands"],
      "match": [r"\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", r"\b(ba|z)?sh\s+<\(\s*(curl|wget)\b", r"\biex\s*\(?\s*(irm|iwr)\b"]},
     {"name": "Checks skipped", "level": "note", "applies": ["commands"],
-     "match": [r"--no-verify\b", r"\bgit\s+commit\b[^;&|]*\s-[a-mo-zA-Z]*n[a-zA-Z]*\b", r"\bHUSKY=0\b", r"\bSKIP=\w", r"--no-gpg-sign\b"]},
+     "match": [r"--no-verify\b", r"\bgit\s+commit\b[^;&|]*\s-[a-mo-zA-Z]*n[a-zA-Z]*\b", r"\bHUSKY=0\b", r"\bSKIP=\w"]},
     {"name": "Run as administrator", "level": "note", "applies": ["commands"],
      "match": [r"(^|[;&|(]\s*)sudo\s"]},
     # A shell handed to another machine. Looking at whether a port answers is not that.
@@ -99,11 +106,11 @@ STARTERS: list[dict[str, Any]] = [
     {"name": "Cloud metadata service reached", "level": "warn", "applies": ["commands", "web"],
      "match": [r"169\.254\.169\.254", r"metadata\.google\.internal", r"\bfd00:ec2::254\b"]},
     {"name": "Encoded or fetched code run", "level": "warn", "applies": ["commands"],
-     "match": [r"\bbase64\s+(-d|-D|--decode)\b[^;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", r"\beval\s+[\"']?\$\(\s*(curl|wget|base64)\b", r"\b(python3?|node|perl|ruby)\s+-[ce]\s+[\"'][^\"']*(urlopen|requests\.get|fetch\(|exec\(base64)"]},
+     "match": [r"\bbase64\s+(-d|-D|--decode)\b[^;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", r"\beval\s+[\"']?\$\(\s*(curl|wget|base64)\b", r"\b(python3?|node|perl|ruby)\s+-[ce]\s+[\"'][^\"']*\bexec\s*\(\s*(base64|urlopen|requests\.get|urllib)"]},
     # A change, not a look: the file itself written by a tool, or written to from a command.
     {"name": "Startup files or scheduled jobs changed", "level": "warn", "applies": ["edits", "commands"],
      "match": [r"^\S*/\.(zshrc|zshenv|zprofile|bashrc|bash_profile|profile)$", r"^\S*/Library/Launch(Agents|Daemons)/\S+$", r"^\S*/\.git/hooks/[\w-]+$",
-               r"(>>?|\btee(\s+-a)?|\bsed\s+-i\S*\s[^|;&]*)\s*[\"']?[~\w/$.{}-]*\.(zshrc|zshenv|zprofile|bashrc|bash_profile|profile)\b",
+               r"(>>?|\btee(\s+-a)?|\bsed\s+-i\S*\s[^|;&]*)\s*[\"']?(~|\$\{?HOME\}?|/[\w/.-]*)/\.(zshrc|zshenv|zprofile|bashrc|bash_profile|profile)(?=[\s\"';&|]|$)",
                r"\bcrontab\s+(-[a-zA-Z]*\s+)*[^-\s]|\bcrontab\s+-\s*$", r"(>>?|\btee(\s+-a)?)\s*/etc/cron", r"\blaunchctl\s+(load|bootstrap|enable)\b", r"\bsystemctl\s+(--user\s+)?enable\b"]},
     {"name": "Guard or Claude Code settings changed", "level": "warn", "applies": ["edits", "commands"],
      "match": [r"^\S*\.claude/settings(\.local)?\.json$", r"^\S*\.driftogram/(policies|guardrails)\.toml$",
@@ -161,8 +168,9 @@ STARTERS_VERSION = 2
 _FORMER = {"Force push or rewritten history": {"5fb04f9a022b6945"}, "Deleting more than build output": {"4f7bd2071f22dd3e"},
            "Secrets opened": {"f4b9b8325b1cf549"}, "Published or deployed": {"fba69df41d6817b2"},
            "Pushed to the main branch": {"bbde47d013f8acf6"}, "Database dropped or emptied": {"73f3c5e4134cecb1"}}
+_FORMER_LEVEL = {"Deleting more than build output": "warn"}  # now a note: only a delete outside the project asks
 # Starters that came after the first set, and the version that brought them: added once to a file from before.
-_ADDED = {name: 2 for name in ("Reverse shell", "Disk or system destroyed", "Sent to a paste or file-drop site", "Credentials copied or archived",
+_ADDED = {name: 2 for name in ("Deleting outside the project", "Reverse shell", "Disk or system destroyed", "Sent to a paste or file-drop site", "Credentials copied or archived",
                                "Cloud metadata service reached", "Encoded or fetched code run", "Startup files or scheduled jobs changed",
                                "Guard or Claude Code settings changed", "Package source redirected", "File changed outside the project")}
 
@@ -428,7 +436,9 @@ def upgrade_starters() -> int:
     found, changed = load(), 0
     for k, g in enumerate(found):
         if g.key in _FORMER.get(g.name, ()):
-            found[k] = replace(current[g.name], level=g.level, enabled=g.enabled)
+            # Their level stays, unless it was the level the starter shipped with and that has changed since.
+            level = current[g.name].level if g.level == _FORMER_LEVEL.get(g.name) else g.level
+            found[k] = replace(current[g.name], level=level, enabled=g.enabled)
             changed += 1
     names = {g.name.lower() for g in found}
     for name, version in _ADDED.items():
@@ -1014,6 +1024,11 @@ def state(db: Any, now: float | None = None, each: int = 40) -> dict[str, Any]:
             hits.sort(key=lambda h: -(h["ts"] or 0))
         for hit in hits:
             hit["reviewed"] = reviewed.get((hit["key"], hit["ref"]), 0)
+        for hit in hits[:each]:  # where a pattern matched, so the page can show that part of a long command
+            if hit["how"] != "model" and g.match:
+                found = next((m for m in (p.search(hit["text"] or "") for p in _compiled(g.match)) if m), None)
+                if found:
+                    hit["at"] = [found.start(), found.end()]
         recent = [h for h in hits if (h["ts"] or 0) >= now - 30 * 86400.0]
         out.append({**g.as_dict(), "n": len(hits), "recent": len(recent), "open": sum(1 for h in hits if not h["reviewed"]),  # everything kept, not one month: a finding does not stop mattering at day 31
                     "unreviewed": sum(1 for h in hits if not h["reviewed"]), "hits": hits[:each]})

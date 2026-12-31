@@ -98,7 +98,7 @@ little fits that firmly, the nearest few are shown as well, marked **looser matc
 ![The card Skills that fit your work: eight skills, each with the list it came from, one line about what it does, how many prompts and sessions it is close to with one prompt quoted, and a See them button.](img/skills.webp "Skills matched to the example history. The prompts quoted are made up; the skills are real entries from the public lists.")
 
 **Where it looks.** The lists that come with Driftogram are the Claude plugin directory and
-three widely used community lists; the card names them, with links. Plugin marketplaces you
+two widely used community lists of skills; the card names them, with links. Plugin marketplaces you
 have already added to Claude Code are read from your disk, with no download. To add a list
 of your own, or switch one off, write `skill-sources.toml` in Driftogram's folder
 (`~/.driftogram`):
@@ -117,7 +117,7 @@ url = "https://raw.githubusercontent.com/our-org/plugins/main/.claude-plugin/mar
 install = "/plugin install {name}@our-org"
 
 [[source]]
-name = "Awesome Claude Code"   # the name of one that comes with Driftogram
+name = "Awesome Claude Skills (Composio)"   # the name of one that comes with Driftogram
 enabled = false                # switches it off
 ```
 

@@ -8,6 +8,13 @@ from pathlib import Path
 
 #: First line of every naming request, so the reader can skip Driftogram's own traffic.
 NAMING_MARKER = "DRIFTOGRAM-NAMING-REQUEST v1"
+#: Claude Code's own housekeeping commands. They say nothing about how someone works, and no skill would replace them.
+BUILT_IN_COMMANDS = frozenset({
+    "/login", "/logout", "/model", "/clear", "/compact", "/help", "/config", "/exit", "/quit", "/resume", "/status", "/cost", "/doctor", "/fast",
+    "/theme", "/vim", "/terminal-setup", "/permissions", "/memory", "/context", "/usage", "/upgrade", "/release-notes", "/bug", "/feedback",
+    "/effort", "/goal", "/add-dir", "/agents", "/hooks", "/mcp", "/plugin", "/plugins", "/ide", "/statusline", "/output-style", "/rewind",
+    "/export", "/tasks", "/todos", "/bashes", "/init", "/install-github-app", "/privacy-settings", "/sandbox", "/stats", "/skills", "/rename",
+    "/color", "/keybindings", "/btw", "/loop", "/schedule"})
 #: The exact typed word that opens the page from the Claude Code prompt.
 TRIGGER_WORD = "driftogram"
 
@@ -108,6 +115,7 @@ class Limits:
     own_tools_listed: int = 4  # commands, skills and helpers listed on the page: this many of each
     reread_min: int = 3  # a file read this many times in one session
     search_results: int = 30
+    ask_hits: int = 200  # how many of the closest prompts an answer chooses its distinct few from
     ask_prompts: int = 12  # of your own prompts, the closest to a question, given to the model beside its notes
     ask_prompt_chars: int = 500  # of each of those prompts
     ask_reply_chars: int = 240  # and of the reply to it

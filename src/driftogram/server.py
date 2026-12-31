@@ -6,6 +6,7 @@ import gc
 import json
 import math
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -17,9 +18,11 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import build, config, naming, pipeline, render
+from .config import LIMITS
 from .store import Store, jdump
 
 MAX_BODY = 2_000_000
+_ROUGH = re.compile(r"\b(f+u+c+k\w*|s+h+i+t+\w*|damn\w*|wtf|bullshit|crap\w*|bitch\w*|ass(hole)?|idiot\w*|stupid)\b", re.IGNORECASE)
 
 
 def build_page(store: Store, project: str | None, names: str, name_model: str,
@@ -188,10 +191,12 @@ class App:
             db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.2)
             try:
                 rows = db.execute(
-                    "SELECT prompt FROM turn WHERE length(prompt) >= 12 ORDER BY ts DESC LIMIT 60").fetchall()
+                    "SELECT prompt FROM turn WHERE length(prompt) >= 12 ORDER BY ts DESC LIMIT 120").fetchall()
             finally:
                 db.close()
-            self._samples = [" ".join(str(r[0]).split())[:64] for r in rows if r[0]]
+            # Shown large on a screen others may see: nothing sworn, nothing that is a notice or a paste.
+            calm = [" ".join(str(r[0]).split()) for r in rows if r[0] and not _ROUGH.search(str(r[0])) and not str(r[0]).lstrip().startswith(("<", "[", "/"))]
+            self._samples = [text[:64] for text in calm][:60]
         except sqlite3.Error:
             pass
         return self._samples
@@ -317,12 +322,12 @@ class App:
         if os.environ.get("DRIFTOGRAM_INPROCESS"):
             store = self.open_store()
             try:
-                return {"hits": search.by_meaning(store, query)}
+                return {"hits": search.by_meaning(store, query, **({"limit": LIMITS.ask_hits} if body.get("wide") else {}))}
             finally:
                 store.close()
         from .worker import search_in_worker
 
-        return {"hits": search_in_worker(query)}
+        return {"hits": search_in_worker(query, wide=bool(body.get("wide")))}
 
     def ask(self, body: dict) -> dict:
         """A question about the whole history, answered by the local model from its notes and from
@@ -333,7 +338,7 @@ class App:
         if not question.strip():
             raise ValueError("nothing was asked")
         try:  # your own prompts closest to the question, found the way the search box finds them
-            hits = self.search({"q": question})["hits"]
+            hits = self.search({"q": question, "wide": True})["hits"]
         except Exception:  # noqa: BLE001 - without them the answer still comes from the notes
             hits = []
         store = self.open_store()

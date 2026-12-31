@@ -18,6 +18,7 @@ import sys
 from collections.abc import Callable
 
 from . import pipeline, resources
+from .config import LIMITS
 from .embed import ModelUnavailable
 from .store import Store
 
@@ -48,7 +49,9 @@ def main(argv: list[str] | None = None) -> int:
         resources.apply(resources.resolve("low")[0])  # one sentence: no need for many threads
         store = Store()
         try:
-            _emit({"hits": search.by_meaning(store, sys.stdin.read())})
+            asked = sys.stdin.read()
+            wide = asked.startswith("\x00wide\x00")  # for an answer, not a list on screen: many more, to choose distinct ones from
+            _emit({"hits": search.by_meaning(store, asked[6:] if wide else asked, **({"limit": LIMITS.ask_hits} if wide else {}))})
         except ModelUnavailable as exc:
             _emit({"error": str(exc)})
             return MODEL_UNAVAILABLE
@@ -153,9 +156,9 @@ def build_page_in_worker(project: str | None, names: str, name_model: str,
             pass
 
 
-def search_in_worker(query: str) -> list[tuple[str, float]]:
+def search_in_worker(query: str, wide: bool = False) -> list[tuple[str, float]]:
     """Embed a query and find the closest turns in a child process, so the model is not kept."""
-    done = subprocess.run([sys.executable, "-m", "driftogram.worker", "--search"], input=query,
+    done = subprocess.run([sys.executable, "-m", "driftogram.worker", "--search"], input=("\x00wide\x00" if wide else "") + query,
                           capture_output=True, text=True, check=False, timeout=180)
     for line in done.stdout.splitlines():
         try:

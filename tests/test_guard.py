@@ -447,7 +447,7 @@ enabled = false
 '''.replace("\\\\\\\\", "\\\\"))
     before = {g.name: g for g in guard.load()}
     assert before["Pushed to the main branch"].hit("Bash", "git push origin feature/release-notes")  # the old false alarm
-    assert guard.upgrade_starters() == 11  # one replaced, ten added
+    assert guard.upgrade_starters() == 12  # one replaced, eleven added
     after = {g.name: g for g in guard.load()}
     assert not after["Pushed to the main branch"].hit("Bash", "git push origin feature/release-notes") and after["Pushed to the main branch"].hit("Bash", "git push origin main")
     assert after["Run as administrator"] == before["Run as administrator"] and after["Mine"] == before["Mine"]  # theirs: left alone

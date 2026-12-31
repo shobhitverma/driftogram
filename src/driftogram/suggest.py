@@ -30,7 +30,7 @@ from .store import Store
 DEFAULTS = Path(__file__).with_name("skill_sources.toml")
 KINDS = ("marketplace", "list", "json")
 MAX_BYTES = 5_000_000
-MATCHING = 2  # raise when the way items are matched changes, so a kept result is worked out again
+MATCHING = 3  # raise when the way items are matched changes, so a kept result is worked out again
 TABLE = """CREATE TABLE IF NOT EXISTS skill_catalog (
   source TEXT, name TEXT, url TEXT, about TEXT, install TEXT, vector BLOB, PRIMARY KEY (source, name))"""
 # One item of a Markdown list:  - [Name](https://link) - what it does   (bold and "by [someone](…)" allowed)
@@ -42,6 +42,10 @@ _LINE = re.compile(r"^\s*[-*]\s+\**\[([^\]]+)\]\((https://[^)\s]+)\)\**(?:\s+by\
 _READING = re.compile(r"^https://(?:[\w-]+\.)*(?:support\.claude\.com|code\.claude\.com|claude\.com|claude\.ai|anthropic\.com|x\.com|twitter\.com|"
                       r"youtube\.com|youtu\.be|medium\.com|substack\.com|dev\.to|reddit\.com|linkedin\.com|notion\.so)(?:/|$)"
                       r"|^https://(?:docs|blog|news)\.|^https://[^/]*\.blog(?:/|$)|/(?:docs?|blog|news|articles?|posts?|tutorials?)/", re.IGNORECASE)
+
+
+# Names that announce a list, a guide or an app, not something that adds a skill.
+_NOT_A_SKILL = re.compile(r"\bawesome\b|\b(guide|course|tutorial|cheat ?sheet|handbook|everything you need|newsletter|podcast|book)\b|:\s", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -114,7 +118,7 @@ def parse(source: Source, raw: bytes) -> list[Item]:
         for line in text.splitlines():
             hit = _LINE.match(line)
             about = _clean(re.sub(r"\*By \[.*$", "", hit.group(3)), 300) if hit else ""
-            if hit and len(about) >= 20 and not _READING.search(hit.group(2)):
+            if hit and len(about) >= 20 and not _READING.search(hit.group(2)) and not _NOT_A_SKILL.search(hit.group(1)):
                 found.append(Item(source.name, _clean(hit.group(1), 80), hit.group(2), about))
     else:
         try:
@@ -180,6 +184,10 @@ def _have(store: Store) -> set[str]:
             for part in re.split(r"[:/@\s]+", str(value or "").lower()):
                 if len(part) > 2:
                     names.add(part)
+    for row in store.rows("SELECT DISTINCT substr(prompt, 1, 80) AS start FROM turn WHERE prompt LIKE '/%'"):  # called by name in a prompt
+        for part in re.split(r"[:/@\s]+", str(row["start"]).split(None, 1)[0].lower()):
+            if len(part) > 2:
+                names.add(part)
     try:
         listed = json.loads((_claude_dir() / "plugins" / "installed_plugins.json").read_text(encoding="utf-8"))
         plugins = listed.get("plugins", listed) if isinstance(listed, dict) else {}

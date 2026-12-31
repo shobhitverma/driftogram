@@ -86,6 +86,21 @@ def ingest(store: Store, deadline: float | None = None, report: Report | None = 
     return new_turns, new_actions, files
 
 
+def _action_floor(store: Store) -> float:
+    """Actions older than this are about to lose their detail (they are past what is kept in
+    full), so they are neither embedded nor grouped: on a long history that is most of a first
+    run's time spent on rows dropped a moment later. Their counts by day, tool and model are
+    still kept; only which group they would have fallen in is not."""
+    import datetime as dt
+
+    from . import history
+
+    keep = history.detail_days(store)
+    if keep is None:
+        return 0.0
+    return dt.datetime.combine(dt.date.today() - dt.timedelta(days=keep), dt.time.min).timestamp()
+
+
 def embed_missing(store: Store, quiet: bool, deadline: float | None = None, report: Report | None = None) -> None:
     embed_model = store.get("embed_model", config.EMBED_MODEL) or config.EMBED_MODEL
     jobs: list[tuple[str, dict[str, str]]] = []
@@ -94,8 +109,8 @@ def embed_missing(store: Store, quiet: bool, deadline: float | None = None, repo
     jobs.append(("Embedding turns", turns))
     marks = ",".join("?" * len(EMBEDDED_ACTION_KINDS))
     actions = {r["text_hash"]: _action_text(r) for r in store.rows(
-        f"SELECT text_hash, tool, description, target FROM action WHERE kind IN ({marks})",
-        EMBEDDED_ACTION_KINDS)}
+        f"SELECT text_hash, tool, description, target FROM action WHERE kind IN ({marks}) AND ts >= ?",
+        (*EMBEDDED_ACTION_KINDS, _action_floor(store)))}
     jobs.append(("Embedding actions", actions))
     for label, texts in jobs:
         missing = store.missing_embeddings(list(texts), embed_model)
@@ -143,7 +158,7 @@ def items_for(store: Store, kind: str) -> tuple[list[str], list[str], np.ndarray
     marks = ",".join("?" * len(EMBEDDED_ACTION_KINDS))
     rows = store.rows(
         f"SELECT text_hash, tool, description, target, COUNT(*) AS n, MIN(ts) AS first FROM action"
-        f" WHERE kind IN ({marks}) GROUP BY text_hash ORDER BY first, text_hash", EMBEDDED_ACTION_KINDS)
+        f" WHERE kind IN ({marks}) AND ts >= ? GROUP BY text_hash ORDER BY first, text_hash", (*EMBEDDED_ACTION_KINDS, _action_floor(store)))
     roots = path_roots(store)
     return ([r["text_hash"] for r in rows], [without_roots(_action_text(r), roots) for r in rows],
             np.array([r["n"] for r in rows], dtype=float))

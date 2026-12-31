@@ -13,6 +13,7 @@ import re
 from collections import Counter
 from typing import Any
 
+from . import config
 from .config import LIMITS
 
 # A reply that only says "go on": a few words, all of them from this list, at least one of them a yes.
@@ -46,6 +47,12 @@ def _kind(words: str) -> str:
     return "chore" if _CHORE.search(words) else "ask"
 
 
+def _not_typed(prompt: str) -> bool:
+    """A housekeeping command, or a notice Claude Code wrote into the session: not a habit of the person's."""
+    start = prompt.lstrip()
+    return start.split(None, 1)[0].lower() in config.BUILT_IN_COMMANDS if start.startswith("/") else start.startswith(("<", "[Request", "Caveat:", "[Image"))
+
+
 def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = None, with_text: bool = True) -> dict[str, Any]:
     """What is typed again and again, as lists of positions in ``prompts``.
 
@@ -59,7 +66,7 @@ def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = Non
 
     groups: dict[str, list[int]] = {}
     for i, p in enumerate(prompts):
-        if i in said_yes or not p or len(p.split()) > LIMITS.habit_words:
+        if i in said_yes or not p or len(p.split()) > LIMITS.habit_words or _not_typed(p):
             continue
         words = tidy(p)
         if words and not all(w in _THANKS for w in re.findall(r"[a-z]+", words)):  # a thank-you is not a habit to automate
@@ -79,7 +86,7 @@ def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = Non
     opens: dict[str, list[int]] = {}
     for i in first.values():
         raw = prompts[i] or ""
-        if len(raw) > LIMITS.opener_max_chars or raw.count("\n") >= LIMITS.opener_max_lines or "[Image" in raw:
+        if len(raw) > LIMITS.opener_max_chars or raw.count("\n") >= LIMITS.opener_max_lines or "[Image" in raw or _not_typed(raw):
             continue  # a pasted report, ticket or picture is not something typed again and again: no skill would replace it
         words = _LOOSE.sub("#", tidy(prompts[i]))[:LIMITS.opener_chars]
         if len(words.split()) >= LIMITS.opener_words:  # a one-word opener is a habit, listed above
