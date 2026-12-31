@@ -1493,6 +1493,8 @@ function drawHome() {
           top.slice(0, 4).map((g) => costRow((D.meta.sessions[g.s] || {}).name || "session", g.cost, top[0].cost, "Click to see this session", () => go("sessions", () => { S.f.asks.facets.session = [g.s]; })))),
         dear.length ? h("div", {}, h("h3", { class: "hbrief" }, "By prompt"),
           dear.map((c) => costRow("“" + c.text + "”", p.cost[c.i], p.cost[dear[0].i], "Click to see this prompt and what it did", () => seeTurns([c.i], "a costly prompt")))) : null),
+      dear.some((c) => c.text.trim().split(/\s+/).length <= 3) ? h("p", { class: "hint" }, h("b", {}, "A few words can be the costliest prompt."), " A short follow-up late in a long session carries the whole session with it. New work in a new session costs less.") : null,
+      D.meta.prices && D.meta.prices.unpriced && D.meta.prices.unpriced.length ? h("p", { class: "hint warn" }, "Left out of these figures, because there is no list price for them: " + D.meta.prices.unpriced.slice(0, 3).join(", ") + (D.meta.prices.unpriced.length > 3 ? " and others" : "") + ".") : null,
       h("p", { class: "hint" }, more("All sessions, costliest first", () => go("sessions", () => { S.order = "cost"; })), " · ", p.hasTopics ? more("Every topic by cost", () => go("overview", () => { S.measure = "cost"; })) : null,
         LIVE ? [" · ", flat ? more("I pay for what I use", () => setPays("usage")) : more("I pay a flat monthly fee", () => setPays("flat"))] : null,
         flat ? " These figures are what the same work would cost at list prices, not what you paid." : "")));
@@ -1587,7 +1589,7 @@ function drawHome() {
     const facts = [];
     const moneyCard = find("Where the money went") || find("What your plan was used for");
     if (moneyCard) { const top = sessions.slice().sort((a, b) => b.cost - a.cost); let half = 0, sum = 0; while (half < top.length && sum < spent / 2) sum += top[half++].cost;
-      facts.push(["Where did the money go?", money(spent) + (D.meta.pays === "flat" ? " at list prices" : ""), "half of it in " + plural(half, "session"), moneyCard]); }
+      facts.push(["Where did the money go?", money(spent), (D.meta.pays === "flat" ? "worth at list prices" : "estimated at list prices") + " · half in " + plural(half, "session"), moneyCard]); }
     if (GUARD.state && find("Audit")) { const n = guardCount(), all = GUARD.state.rails.filter((r) => r.enabled).reduce((k, r) => k + r.recent, 0);
       facts.push(["Did anything happen that should not have?", n ? plural(n, "finding") + " to review" : all ? "Nothing left to review" : "Nothing found", n ? "from the last 30 days" : fmt(GUARD.state.rails.filter((r) => r.enabled).length) + " policies checked", find("Audit")]); }
     if (find("Skills that fit your work") && SKILLS.state) { const k = SKILLS.state.found.length;

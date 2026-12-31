@@ -11,6 +11,10 @@ from typing import Any
 
 from .config import LIMITS
 
+# Claude Code's own housekeeping commands. They are not the person's commands, skills or helpers.
+_BUILT_IN = {"/login", "/logout", "/model", "/clear", "/compact", "/help", "/config", "/exit", "/quit", "/resume", "/status", "/cost", "/doctor",
+             "/fast", "/theme", "/vim", "/terminal-setup", "/permissions", "/memory", "/context", "/usage", "/upgrade", "/release-notes", "/bug", "/feedback"}
+
 
 def _day(ts: float) -> str:
     return time.strftime("%Y-%m-%d", time.localtime(ts))
@@ -47,6 +51,8 @@ def summary(turns: Sequence[Any], actions: Sequence[Any], causes: Sequence[int] 
     for k, a in enumerate(actions):
         tool = a["tool"] or ""
         if a["kind"] == "command" and tool.startswith("/"):
+            if tool.split()[0] in _BUILT_IN:  # signing in or switching model says nothing about how someone works
+                continue
             key = ("command", tool)
         elif a["kind"] == "subagent":
             key = ("helper", tool.split(":", 1)[1] if ":" in tool else tool)
