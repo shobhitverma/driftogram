@@ -33,7 +33,7 @@ acting on. Your history is read and kept on your machine, there is no account, a
 and open source.
 
 <p align="center">
-  <a href="https://driftogram.com/#video"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/preview.gif?v=4" alt="A short preview of Driftogram. Risky business, supervised: 7,937 actions Claude Code took, 44 deployed something, 1 asked you first; a policy asking first and another stopping a command; then the page, with the findings and a new policy tried on the history; and a question about the history answered from your own prompts." width="760"></a>
+  <a href="https://driftogram.com/#video"><img src="https://raw.githubusercontent.com/shobhitverma/driftogram/main/docs/assets/preview.gif?v=5" alt="A short preview of Driftogram. Risky business, supervised: 7,937 actions Claude Code took, 44 deployed something, 1 asked you first; a policy asking first and another stopping a command; then the page, with the findings and a new policy tried on the history; and a question about the history answered from your own prompts." width="760"></a>
   <br>
   <a href="https://driftogram.com/#video"><b>Watch the video (1:18)</b></a> · <a href="https://driftogram.com">Website</a> · <a href="https://driftogram.com/docs/">Documentation</a>
 </p>
