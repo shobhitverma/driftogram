@@ -78,7 +78,7 @@ Open this address in a browser on this computer:
   http://127.0.0.1:63195/?t=…
 
 1,472 turns and 8,054 actions (3300 new), read in 40s.
-8 topics.
+8 topics at the top level.
 16 items flagged as interesting.
 Press Ctrl-C to stop. Nothing keeps running after that.
 ```
