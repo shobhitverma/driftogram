@@ -458,8 +458,18 @@ class App:
             notes.add_monitor(str(body.get("name") or ""), str(body.get("ask") or ""), str(body.get("level") or "note"))
         return self.ai_state()
 
+    def guard_report(self) -> str:
+        from . import guard
+
+        store = self.open_store()
+        try:
+            guard.scan(store.db)
+            return guard.report_csv(store.db)
+        finally:
+            store.close()
+
     def guard(self, body: dict, action: str) -> dict:
-        """The Guardrails view: save, remove, switch, try or draft a guardrail, or switch real-time checking."""
+        """The Audit view: save, remove, switch, try or draft a policy, add a ready-made set, mark a finding reviewed, or switch real-time checking."""
         from . import guard
 
         name = str(body.get("name") or "")
@@ -474,13 +484,22 @@ class App:
             elif action == "save":
                 guard.put(body, was=str(body.get("was") or ""))
                 said = ""
+            elif action == "pack":
+                added = guard.add_pack(str(body.get("pack") or ""))
+                said = f"Added {added} policies." if added else "They were all there already."
+            elif action == "review":
+                if body.get("all"):
+                    guard.review_all(store.db, name)
+                else:
+                    guard.review(store.db, str(body.get("key") or ""), str(body.get("ref") or ""), bool(body.get("on")))
+                said = ""
             elif action == "switch":
                 if not guard.switch(name, bool(body.get("on"))):
-                    raise ValueError(f"There is no guardrail called {name}")
+                    raise ValueError(f"There is no policy called {name}")
                 said = ""
             else:
                 if not guard.remove(name):
-                    raise ValueError(f"There is no guardrail called {name}")
+                    raise ValueError(f"There is no policy called {name}")
                 store.db.execute("DELETE FROM monitor_hit WHERE monitor=? COLLATE NOCASE", (name.strip(),))
                 store.db.execute(guard.TABLE)
                 store.db.execute("DELETE FROM guard_hit WHERE guardrail=? COLLATE NOCASE", (name.strip(),))
@@ -696,6 +715,10 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")
                 return self._json(app.ai_state())
+            if url.path == "/api/guard/report.csv":
+                if not self._allowed(None):
+                    return self._send(403, b"Forbidden", "text/plain")
+                return self._send(200, app.guard_report().encode("utf-8"), "text/csv; charset=utf-8")
             if url.path == "/api/text":
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")
@@ -744,7 +767,7 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.monitor(body))
                 if path == "/api/monitor/delete":
                     return self._json(app.monitor(body, remove=True))
-                if path.startswith("/api/guard/") and path.rsplit("/", 1)[1] in ("save", "delete", "switch", "try", "draft", "live"):
+                if path.startswith("/api/guard/") and path.rsplit("/", 1)[1] in ("save", "delete", "switch", "try", "draft", "live", "pack", "review"):
                     return self._json(app.guard(body, path.rsplit("/", 1)[1]))
                 if path == "/api/analyse":
                     return self._json(app.read_sessions(body))

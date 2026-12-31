@@ -96,7 +96,7 @@ def test_ai_commands_choose_show_and_try_a_model(isolated, server, capsys):
     assert "not on this computer" in capsys.readouterr().out
     assert cli.main(["ai", "use", server["url"], "big-model", "--context", "4096"]) == 0
     out = capsys.readouterr().out
-    assert "big-model" in out and "Starter guardrails" in out
+    assert "big-model" in out and "Starter policies" in out
     assert ai.load() == ai.Settings(url=server["url"], model="big-model", context=4096)
     assert [m.name for m in notes.load_monitors()] == ["Tests weakened", "Said done, was not", "Scope creep"]
     server["replies"] = ['{"ok": true}']
@@ -439,7 +439,7 @@ def test_removing_a_monitor_keeps_the_rest_of_the_file_and_a_long_summary_ends_a
     assert notes.remove_monitor(store, "scope creep") is True
     path = notes.monitors_path()
     text = path.read_text()
-    assert "Scope creep" not in text and "Force push" in text and text.startswith("# Driftogram's guardrails")
+    assert "Scope creep" not in text and "Force push" in text and text.startswith("# Driftogram's policies")
     assert [m.name for m in notes.load_monitors()] == ["Tests weakened", "Said done, was not", "Mine"]
     assert notes.remove_monitor(store, "no such monitor") is False and path.read_text() == text
 

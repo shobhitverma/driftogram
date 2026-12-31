@@ -405,7 +405,7 @@ h3.hbrief { margin: 14px 0 4px; font-size: 13px; font-weight: 650; }
 ul.hbrief { margin: 0 0 4px; padding-left: 20px; max-width: 76ch; font-size: 15px; line-height: 1.5; }
 ul.hbrief li { margin: 2px 0; text-wrap: pretty; }
 
-/* ---- Guardrails: the two ways they are checked, each one with what it caught, and the form */
+/* ---- Audit: the two ways a policy is checked, each one with its findings, and the form */
 .gmodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 10px; }
 .gmode { padding: 12px 14px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); }
 .gmode.on { background: color-mix(in srgb, var(--s3) 6%, transparent); }
@@ -422,6 +422,13 @@ ul.hbrief li { margin: 2px 0; text-wrap: pretty; }
 .ghit { text-align: left; font: inherit; color: inherit; background: transparent; }
 .ghit .ntext { overflow-wrap: anywhere; }
 .ghit .nfrom { white-space: normal; }
+.nrow.ghit { cursor: default; align-items: center; }
+.ghit .gsee { flex: 1; min-width: 0; display: flex; gap: 14px; align-items: baseline; justify-content: space-between; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.gsee { cursor: pointer; }
+.ghit.done .gsee { opacity: .55; }
+.ghit .grev { flex: none; white-space: nowrap; }
+.ghit .grev[aria-pressed="true"] { color: var(--s6); border-color: currentColor; }
+.gpacks { margin-top: 6px; border-top: 1px solid var(--line); }
 .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .88em; }
 .gform { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 18px; margin-top: 12px; }
 .gfield { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

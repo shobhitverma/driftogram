@@ -540,3 +540,20 @@ def test_guardrails_are_written_tried_and_switched_from_the_page(running):
     assert status == 400 and "local AI model" in body
     assert call(base, "/api/guard/nonsense", token, {})[0] == 404
 
+    # A finding is marked reviewed, a ready-made set is added, and the findings come as a table.
+    state = json.loads(call(base, "/api/guard/save", token, {"name": "Make", "match": "^make ", "applies": ["commands"]})[1])
+    mine = next(r for r in state["rails"] if r["name"] == "Make")
+    hit = mine["hits"][0]
+    assert mine["unreviewed"] == mine["n"] and hit["reviewed"] == 0
+    state = json.loads(call(base, "/api/guard/review", token, {"key": hit["key"], "ref": hit["ref"], "on": True})[1])
+    mine = next(r for r in state["rails"] if r["name"] == "Make")
+    assert mine["unreviewed"] == mine["n"] - 1 and mine["hits"][0]["reviewed"] > 0
+    state = json.loads(call(base, "/api/guard/review", token, {"name": "Make", "all": True})[1])
+    assert next(r for r in state["rails"] if r["name"] == "Make")["unreviewed"] == 0
+    state = json.loads(call(base, "/api/guard/pack", token, {"pack": "finance"})[1])
+    assert state["said"] == "Added 9 policies." and state["packs"][0]["missing"] == 0
+    assert call(base, "/api/guard/pack", token, {"pack": "nonsense"})[0] == 400
+    assert call(base, "/api/guard/report.csv", None)[0] == 403
+    status, text = call(base, "/api/guard/report.csv", token)
+    assert status == 200 and text.startswith("when,policy,level") and ",Make,review," in text
+

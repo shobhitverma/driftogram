@@ -5,7 +5,7 @@ done and what failed. That is compact, so most sessions fit a small model's cont
 one is read in pieces and the notes are merged. Nothing here changes counts, topics or cost: a
 note is the model's reading and is shown as such.
 
-The questions it is asked to watch for are the user's guardrails that have one (see ``guard``):
+The questions it is asked to watch for are the user's policies that have one (see ``guard``):
 a name, a question with a yes or no answer, and a level. Here they are called monitors.
 """
 
@@ -163,25 +163,25 @@ def monitors_path() -> Path:
 
 
 def load_monitors() -> list[Monitor]:
-    """The guardrails that are a question for the model. One that asks first or stops is an alert here."""
+    """The policies that are a question for the model. One marked review or serious is an alert here."""
     return [Monitor(g.name, g.ask, "note" if g.level == "note" else "alert") for g in guard.load() if g.enabled and g.ask]
 
 
 def write_default_monitors() -> bool:
-    """Put the starter guardrails in place the first time. An existing file is never touched."""
+    """Put the starter policies in place the first time. An existing file is never touched."""
     return guard.write_starters()
 
 
 def add_monitor(name: str, ask: str, level: str = "note") -> Monitor:
-    """Add a question as a guardrail, keeping what is there. The starters are put in place first."""
+    """Add a question as a policy, keeping what is there. The starters are put in place first."""
     if not " ".join(ask.split()):
-        raise ValueError("a guardrail for the model needs a name and a question")
+        raise ValueError("a policy for the model needs a name and a question")
     made = guard.put({"name": name, "ask": ask, "level": "warn" if level in ("alert", "warn", "block") else "note"})
     return Monitor(made.name, made.ask, "note" if made.level == "note" else "alert")
 
 
 def remove_monitor(store: Store, name: str) -> bool:
-    """Take a guardrail out of the file, and what it found with it."""
+    """Take a policy out of the file, and what it found with it."""
     if not guard.remove(name):
         return False
     store.db.execute("DELETE FROM monitor_hit WHERE monitor=? COLLATE NOCASE", (name.strip(),))
