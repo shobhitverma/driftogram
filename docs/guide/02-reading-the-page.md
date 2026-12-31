@@ -29,7 +29,7 @@ The page opens on **Highlights**. Each card is one finding and what to do about 
 | Card | What it gives you |
 |---|---|
 | **Find a session by what you remember** | Type it in your own words. The sessions closest in meaning are listed, each with the command that resumes it. |
-| **You keep typing these** | The prompts you have asked again and again. **Copy a skill request** copies a request for Claude Code to write a skill from them; **See them** lists the turns. Under them, **Short ones, typed word for word**: a few words typed five or more times, such as a commit-and-push at the end of the work, or a command of your own. **Copy a request to automate it** asks Claude Code whether a line in CLAUDE.md, a slash command or a hook fits. |
+| **You keep typing these** | The prompts you have asked again and again. **Copy a skill request** copies a request for Claude Code to write a skill from them; **See them** lists the turns. Under them, **Short ones, typed word for word**: a few words typed five or more times, such as a commit-and-push at the end of the work, or a command of your own. A sentence with a changing name in it (a branch, a ticket, a number) counts as one, shown with … where the name goes. **Copy a request to automate it** asks Claude Code whether a line in CLAUDE.md, a slash command or a hook fits. |
 | **Skills that fit your work** | Skills and plugins other people have published that are close to what you keep asking for, leaving out the ones you already use. Each says how many of your prompts it is close to, with one of them, and links to where it lives. **Look for skills** reads the public lists; see [below](#skills-that-fit-your-work). |
 | **You said go ahead N times** | Turns that were only a yes, and the topics they come up in. Each is a moment Claude stopped and waited. |
 | **You said no N times** | Plans you sent back, tools you refused, turns you stopped, by topic. These are your decisions, so they are not counted as failed actions. |
@@ -61,7 +61,9 @@ Three things these cards rest on:
   turn, Claude Code records an error. Driftogram tells those apart by the error's own words
   and leaves them out of every failure count, on this view and the others. On the *Actions*
   page, the **Outcome** filter has *You said no* and the **Why it failed** filter has the
-  causes.
+  causes: blocked by a hook or permission, an edit before a read, something that was not there, out of
+  time, a command that ended in an error, too large to read in one go, called the wrong way, a page or
+  service that did not answer, and stopped because a call beside it failed.
 - **A worktree counts as its repository.** If you give each session its own copy of a
   repository (`repo/.worktrees/name`, `worktrees/repo/name` or `workspaces/repo/name`), the
   **Project** filter lists the repository once. The resume command still goes to the copy.
@@ -371,7 +373,8 @@ model is involved.
 The *Interesting* panel lists what the rules found, with flags about a whole topic first.
 Every flag is a plain rule on counts, distances or token numbers; no language model is
 involved. **A flag appears only when there is enough history for it to mean something**, so
-a new user sees few of them.
+a new user sees few of them. A row for something asked again and again quotes the ask. Beside the
+panel, the list shows the flagged turns until you click a flag, which narrows it to that one.
 
 **Many flags of one kind are one row.** When more than three single turns or actions carry
 the same flag, the list shows one row for all of them, such as "84 expensive turns" or

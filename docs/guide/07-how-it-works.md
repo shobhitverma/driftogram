@@ -56,7 +56,7 @@ Topics come from a tree built over your whole history.
 
 1. **Gather.** Turns are gathered into at most 256 small, tight groups. With 256 turns or fewer, every turn is its own group.
 2. **Join.** The two groups most alike are joined, then the next two, until one tree remains.
-3. **Cut into topics.** Every way to divide the tree into 2 to 12 branches is scored by how well its branches are separated. A division that leaves one branch with more than half of your history is passed over when another does not. Real work rarely falls into clean groups, so several divisions often score about the same; of those, the finer one is used, up to eight topics, which is as many as there are colours. Those branches are your topics.
+3. **Cut into topics.** Every way to divide the tree into 2 to 12 branches is scored by how well its branches are separated. A division that leaves one branch with more than half of your history is passed over when another does not. Real work rarely falls into clean groups, so several divisions often score about the same; of those, the finer one is used, up to eight topics, which is as many as there are colours. A long history is divided further: at least 4 topics from 400 turns, 5 from 1,000 and 6 from 2,500, when the tree divides that far. Those branches are your topics.
 4. **Cut again for sub-topics.** Each topic with 24 or more turns is divided into 2 to 5 sub-topics, or up to 8 when it holds 400 turns or more.
 5. **Describe.** Each topic gets the three words that set it apart from the others.
 
