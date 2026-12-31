@@ -60,7 +60,7 @@ def template(words: str) -> str:
 def not_typed(prompt: str) -> bool:
     """A housekeeping command, or a notice Claude Code wrote into the session: not a habit of the person's."""
     start = prompt.lstrip()
-    return start.split(None, 1)[0].lower() in config.BUILT_IN_COMMANDS if start.startswith("/") else start.startswith(("<", "[Request", "Caveat:", "[Image", "{\"", "Base directory for this skill", "This session is being continued"))
+    return start.split(None, 1)[0].lower() in config.BUILT_IN_COMMANDS if start.startswith("/") else start.startswith(("<", "[Request", "Caveat:", "[Image", "{\"", "Base directory for this skill", "This session is being continued", "This skill can only be", "This skill should only be"))
 
 
 def find(prompts: list[str], sessions: list[Any], cost: list[float] | None = None, with_text: bool = True) -> dict[str, Any]:
