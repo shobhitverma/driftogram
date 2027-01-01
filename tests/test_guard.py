@@ -473,3 +473,4 @@ def test_a_delete_that_may_be_of_something_disposable_is_marked(isolated) -> Non
     assert guard.unsure(db, hit("rm -rf /work/other/checkout", ts=50.0)) == ""  # deleted before it was made here: not the same thing
     assert guard.unsure(db, hit("rm -rf ~/Documents/reports")) == "" and guard.unsure(db, hit("rm -rf /work/other/latest-release")) == ""
     assert guard.unsure(db, hit("git clean -fd")) == ""
+    db.close()
