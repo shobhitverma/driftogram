@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/driftogram/"><img src="https://img.shields.io/pypi/v/driftogram?color=1b2468&label=PyPI" alt="Driftogram on PyPI"></a>
+  <a href="https://pypi.org/project/driftogram/"><img src="https://img.shields.io/pypi/v/driftogram?color=1b2468&label=PyPI&cacheSeconds=3600" alt="Driftogram on PyPI"></a>
   <a href="https://github.com/shobhitverma/driftogram/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-1b2468" alt="Apache-2.0 licence"></a>
   <a href="https://driftogram.com/docs/"><img src="https://img.shields.io/badge/docs-driftogram.com-1b2468" alt="Documentation"></a>
 </p>
