@@ -589,6 +589,19 @@ const BADGE = { new_topic: "new?", surge: "surge", quiet: "quiet", expensive_top
 const GAP = 2;
 
 // Squarified treemap: rectangles as close to square as their areas allow. ``items`` are largest first.
+// A tile too small for its name says nothing. The smallest ones are gathered into one tile, "+3 smaller", until every tile
+// has room for a label. ``gather`` makes that tile from the ones it stands for.
+const TILE_W = 44, TILE_H = 22;
+function labelled(items, X, Y, width, height, gather) {
+  let list = items.filter((d) => d.v > 0).sort((a, b) => b.v - a.v), small = [];
+  for (;;) {
+    const shown = small.length ? list.concat(gather(small)).sort((a, b) => b.v - a.v) : list, rects = squarify(shown, X, Y, width, height);
+    const fits = rects.every((r) => r.w - GAP >= TILE_W && r.h - GAP >= TILE_H);
+    if (fits || list.length <= 1) return rects;
+    const take = small.length ? 1 : Math.min(2, list.length - 1);  // one alone would be no smaller than the tile it replaces
+    small = small.concat(list.slice(-take)); list = list.slice(0, -take);
+  }
+}
 function squarify(items, X, Y, width, height) {
   const out = [];
   let rest = items.filter((d) => d.v > 0), x = X, y = Y, w = width, ht = height;
@@ -685,18 +698,18 @@ function tileTip(e, d, total, hint) {
   const rows = tileStats(PG(), d.s, treeAll || { n: 1, tok: 0 });
   showTip(e.clientX, e.clientY, h("div", {}, d.name),
     rows.length ? rows.map(([label, value, more]) => h("div", { class: "t2" }, label + ": " + value + (more ? " · " + more : ""))) : h("div", { class: "t2" }, amount(d.v) + " " + UNIT() + " · " + pct(d.v / Math.max(1, total))),
-    d.keywords && d.keywords.length ? h("div", { class: "t2" }, "Keywords: " + d.keywords.join(", ")) : null,
+    d.keywords && d.keywords.length ? h("div", { class: "t2" }, (d.rest ? "They are: " : "Keywords: ") + d.keywords.join(", ")) : null,
     d.flags && d.flags.some((fl) => BADGE[fl]) ? h("div", { class: "t2" }, "Flagged: " + d.flags.filter((fl) => BADGE[fl]).map((fl) => BADGE[fl]).join(", ")) : null,
     hint ? h("div", { class: "t2" }, hint) : null);
 }
 function tile(r, d, total, hint, extra) {
-  const w = r.w - GAP, ht = r.h - GAP, text = w >= 40 && ht >= 18;
-  return h("button", { class: "tile" + (d.dim ? " dim" : "") + (extra || ""), "aria-pressed": d.on === undefined ? null : String(!!d.on), disabled: !d.click,
+  const w = r.w - GAP, ht = r.h - GAP, text = w >= 40 && ht >= 18, flat = ht < 26;  // a low tile gives up its padding for its name
+  return h("button", { class: "tile" + (d.dim ? " dim" : "") + (extra || "") + (flat ? " flat" : ""), "aria-pressed": d.on === undefined ? null : String(!!d.on), disabled: !d.click,
       "aria-label": d.name + ", " + amount(d.v) + " " + UNIT() + ", " + pct(d.v / Math.max(1, total)),
       style: "left:" + r.x.toFixed(1) + "px;top:" + r.y.toFixed(1) + "px;width:" + w.toFixed(1) + "px;height:" + ht.toFixed(1) + "px;--c:" + d.colour,
       onclick: d.click, onmousemove: (e) => tileTip(e, d, total, hint), onmouseleave: hideTip },
-    text ? h("span", { class: "tname" + (ht >= 58 && w < 190 ? " two" : "") + (w < 54 ? " tiny" : "") }, d.name) : null,
-    text && ht >= 38 ? h("span", { class: "tcount" }, amount(d.v) + " · " + pct(d.v / Math.max(1, total))) : null,
+    text ? h("span", { class: "tname" + (ht >= 62 && w < 190 ? " two" : "") + (w < 54 ? " tiny" : "") }, d.name) : null,
+    text && ht >= 44 ? h("span", { class: "tcount" }, amount(d.v) + " · " + pct(d.v / Math.max(1, total))) : null,
     text && ht >= 56 && d.flags ? h("span", { class: "tbadges" }, d.flags.map((fl) => (BADGE[fl] ? h("span", { class: "badge" }, BADGE[fl]) : null))) : null);
 }
 function drawTree() {
@@ -717,7 +730,9 @@ function drawTree() {
     return;
   }
   const kids = [], r = box.getBoundingClientRect();  // measured after the strip above it is shown or hidden
-  for (const rect of squarify(nodes, 0, 0, r.width + GAP, r.height + GAP)) {
+  const rest = (colour, open, word) => (small) => ({ name: "+" + small.length + " smaller", v: small.reduce((a, d) => a + d.v, 0), colour, dim: small.every((d) => d.dim), click: open,
+    keywords: small.slice(0, 6).map((d) => d.name), rest: true });
+  for (const rect of labelled(nodes, 0, 0, r.width + GAP, r.height + GAP, rest(C.other, null))) {
     const d = rect.d, inner = d.kids && d.kids.length > 1 && rect.w >= 150 && rect.h >= 96;
     if (!inner) { kids.push(tile(rect, d, total, d.kids && d.kids.length ? "Click to open its " + d.kids.length + " parts" : d.click ? "Click to filter" : null)); continue; }
     // A topic with room to spare shows its sub-topics inside it, under a header that opens the topic.
@@ -727,7 +742,7 @@ function drawTree() {
           onmousemove: (e) => tileTip(e, d, total, "Click to open its " + d.kids.length + " parts"), onmouseleave: hideTip },
         h("span", { class: "tname" }, d.name), h("span", { class: "tcount" }, amount(d.v) + " · " + pct(d.v / total)),
         d.flags && w >= 260 ? d.flags.map((fl) => (BADGE[fl] ? h("span", { class: "badge" }, BADGE[fl]) : null)) : null),
-      ...squarify(d.kids.slice().sort((a, b) => b.v - a.v), 6, head, w - 8 + GAP, ht - head - 2 + GAP).map((sub) => tile(sub, sub.d, total, "Click to filter to this part", " part"))));
+      ...labelled(d.kids, 6, head, w - 8 + GAP, ht - head - 2 + GAP, rest(d.colour, d.click)).map((sub) => tile(sub, sub.d, total, sub.d.rest ? "Click to open the topic and see them" : "Click to filter to this part", " part"))));
   }
   box.replaceChildren(...kids);
 }
@@ -1925,12 +1940,11 @@ async function saveView(name, idxs, ask) {
   } catch (e) { note("Could not save the view: " + (e.message || e)); }
   if (btn) { btn.disabled = false; btn.textContent = "Name this selection with Claude"; }
 }
-// A long paste (a log, a terminal dump) is shown by its first lines, with the rest one click away.
+// A long paste (a log, a terminal dump) is shown by its first six lines as they fall in the row, with the rest one click away.
+// It is measured once it is on the page: in a narrow list a few hundred characters are already a dozen lines.
 function longText(text) {
-  const lines = text.split("\n");
-  if (text.length <= 600 && lines.length <= 8) return h("div", {}, text);
-  const short = lines.slice(0, 6).join("\n").slice(0, 480), box = h("div", {}, short + "… ");
-  box.append(h("button", { class: "link", onclick: () => box.replaceChildren(text) }, "Show all " + fmt(text.length) + " characters"));
+  const body = h("div", { class: "lines clamp" }, text), box = h("div", {}, body);
+  requestAnimationFrame(() => { if (body.scrollHeight > body.clientHeight + 2) box.append(h("button", { class: "link", onclick: (e) => { body.classList.remove("clamp"); e.target.remove(); } }, "Show the rest")); });
   return box;
 }
 // On the Flags view, with nothing picked, the list is what is flagged, not every turn there is.

@@ -161,6 +161,7 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
   color: var(--text); background: var(--page); background: color-mix(in srgb, var(--c) 24%, var(--surface)); box-shadow: inset 4px 0 0 var(--c);
 }
 .tile.part { border-radius: 4px; background: color-mix(in srgb, var(--c) 34%, var(--surface)); box-shadow: none; padding-left: 6px; }
+.tile.flat { padding-top: 1px; padding-bottom: 1px; justify-content: center; }
 .tile:disabled { cursor: default; }
 .tile:not(:disabled):hover, .thead:hover { filter: brightness(.95) saturate(1.2); }
 .tile[aria-pressed="true"], .tgroup.on { outline: 2px solid var(--text); outline-offset: -2px; }
@@ -472,3 +473,5 @@ th.day.named { white-space: nowrap; overflow: visible; text-align: left; }
 @media (max-width: 760px) { .pending { right: 12px; margin: 0 auto; } }
 /* A list that goes on below its panel fades at the bottom, so a row cut in half reads as "there is more", not as a fault. */
 .list.scroll.more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); }
+.item .body .lines { white-space: pre-line; }
+.item .body .clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }

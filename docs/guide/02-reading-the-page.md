@@ -143,7 +143,9 @@ request. A chip such as `from Prompts selection (49)` shows the link; remove it 
 ## The topic tree
 
 The tree is the centre of the **Topics** view. Each tile is a topic, and its area is that topic's
-share of what is selected. A topic with room to spare shows its sub-topics inside it.
+share of what is selected. A topic with room to spare shows its sub-topics inside it. Tiles too small
+to carry a name are gathered into one, **+3 smaller**; hover it for their names, or open the topic to
+see each.
 
 | To do this | Do this |
 |---|---|
@@ -364,7 +366,7 @@ model is involved.
 - **Per day.** Turns (or actions) per day, stacked by topic. Drag across it to pick dates. On *Actions*, a small triangle marks a day when a long session was compacted.
 - **The driftogram.** A grid of topics by day. A darker cell means that topic took a larger share of that day. Once you have more than a week of history, a column on the right compares the last 7 days with everything before: `▲ +12 pts` means the topic's share rose by 12 percentage points.
 - **Breakdown.** Bar charts of the same things the Filters column lists. On *Prompts*: project, session, what the turn involved (touched files, ran a subagent, had a failed action, no tool calls), tools used, tool calls per turn, tokens per turn, and flags. On *Actions*: tool (with its failure rate), shell command, file type, most-touched files, outcome, output size, project, session, and flags.
-- **List.** The items themselves, newest first. How many match, which topics they are made of and their most distinctive words are at the top of the Filters column.
+- **List.** The items themselves, newest first. A long paste is shown by its first six lines, with **Show the rest**. How many match, which topics they are made of and their most distinctive words are at the top of the Filters column.
 
 ## What gets flagged
 
