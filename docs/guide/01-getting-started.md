@@ -3,7 +3,7 @@
 Driftogram is one command. It reads the sessions Claude Code has already saved on your
 computer and opens a page like this one in your browser.
 
-![The Driftogram page on an example history, open on Highlights: a large box to find a session by what you remember, a row of questions to start with, a box to ask your whole history a question, the audit’s findings from the last 30 days, and where the money went.](img/highlights.webp "The page after a first run. Every picture in this guide uses the same example history of a small shop team, never from a real one.")
+![The Driftogram page on an example history, open on Highlights: a large box to find a session by what you remember, four tiles that answer where the money went, whether anything happened that should not have, whether a skill fits and what is retyped, a notice that the guard is on, and a box to ask your whole history a question.](img/highlights.webp "The page after a first run. Every picture in this guide uses the same example history of a small shop team, never from a real one.")
 
 ## What you need
 
@@ -54,6 +54,9 @@ Everywhere these pages say `driftogram ...`, that is `uvx driftogram ...`, the i
 4. **It says how hard it will work**, for example `Working at the standard tier (8 cores, 3.2 GB of 16 GB free)`. It chooses this from your machine. See [tiers](03-commands-and-settings.md#tiers).
 5. **Your browser opens straight away** on a waiting page: how far the whole run is as one percentage and one bar, an estimate of the time left, the current step with its count, and the steps already finished. The percentage is also in the tab's title, so you can look away. Under the bar it counts what it has found so far (turns, sessions, things Claude did, and the date of the first one) and shows a tip about the page to come. On a first run it says when the embedding model is being downloaded, which happens once. It is animated: the openings of your recent prompts fly in and turn into dots, and the dots sort into coloured groups a few at a time as the run advances, so the picture is finished when the bar is. The dots are decoration, not your map yet. The prompt text never leaves the page, and it is not shown when you ran with `--project` or `--session`.
 6. **The waiting page gives way to your page by itself** when the data is ready. With a long history, the page opens as soon as your prompts are ready, and what Claude did is read after that: a small bar at the bottom says so, and offers a reload when the Actions page is complete. Everything else on the page works in the meantime.
+
+   ![A dark bar that reads: Still reading what Claude did, for the Actions page, with a Hide link.](img/page-first.webp "The bar at the bottom of the page while what Claude did is still being read.")
+
 7. The terminal prints how many turns, actions and topics it found, then waits. **Press Ctrl-C to stop.** Nothing keeps running after that.
 
 ![The waiting page part-way through a first run: dots sorting into coloured groups, above a card with a large percentage, a progress bar, the time left, the steps Read, Embed, Find topics and Build the page, and counts of the turns, sessions and actions found so far.](img/waiting-page.webp "The waiting page. The card is the real progress; the dots are decoration until your page is ready.")
@@ -91,6 +94,7 @@ embeds your whole history. As a guide, on an Apple-silicon laptop:
 | History | First run |
 |---|---|
 | About 60 turns and 530 actions | About 70 seconds, including the model download |
+| About 3,600 turns and 24,500 actions | About 2 minutes until the page opens; what Claude did is read in the minute or two after |
 | About 10,000 turns and 61,000 actions | About 3 minutes |
 
 Later runs only process what is new and usually take a second or two.
@@ -121,8 +125,10 @@ model in Driftogram, and the only time anything about your history leaves your c
   and is billed like the rest of your Claude Code use; a first run is well under 30,000 tokens.
 - **When:** when topics are first found and when they are refitted. An ordinary run sends
   nothing.
-- **To send nothing, ever:** `driftogram --names keywords`. Run it that way the first time
-  and nothing is sent at all. The setting is remembered.
+- **To send nothing of yours, ever:** `driftogram --names keywords`. Run it that way the first
+  time and none of your history is sent anywhere. The setting is remembered. (Two downloads still
+  happen: the embedding model once, and the public lists of skills, which carry nothing of
+  yours; `driftogram skills off` stops the second.)
 - **If Claude cannot be reached** (not installed, not logged in, too slow), you get the
   keyword names and it is tried again on the next run.
 

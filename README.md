@@ -43,7 +43,7 @@ and open source.
 Driftogram reads the Claude Code session history that is already on your computer and opens
 one interactive page:
 
-- **Audit.** A policy is one thing that should not happen without you: a force push, a deploy nobody asked for, a deleted folder, an opened secret. Driftogram checks every policy over your whole history and lists each finding with its date, session and exact command, file or address. Mark findings reviewed, and download them all as a table for your records or for whoever checks your work. Starter policies come with it, and a ready-made set for finance and accounting adds writes to finance data, payment and bank files, payroll and bank details, data sent outside and figures changed without a source. Write your own on the page and try them on your history before you save them.
+- **Audit.** A policy is one thing that should not happen without you: a force push, a deploy nobody asked for, a deleted folder, an opened secret. Driftogram checks every policy over your whole history and lists each finding with its date, session and exact command, file or address. A delete of a folder that looks made to be thrown away is marked *may be nothing* and kept. Mark findings reviewed, and download them all as a table for your records or for whoever checks your work. Starter policies come with it, and a ready-made set for finance and accounting adds writes to finance data, payment and bank files, payroll and bank details, data sent outside and figures changed without a source. Write your own on the page and try them on your history before you save them.
 - **Skills that fit your work.** People publish skills for a lot of common work, and it is easy never to come across the one that would help. Driftogram downloads public lists of skills and plugins, compares them with your own prompts on your computer, and suggests the ones close to what you keep asking for that you do not already use. Nothing about your history is sent. Add lists of your own in `~/.driftogram/skill-sources.toml`.
 - **Guard.** The same policies are checked as things happen, through a Claude Code hook: a policy marked review asks you first, and one marked serious stops the action. The guard is on from the first run and says so. Set it to watch only to see what it would have asked without being interrupted, or turn it off, in one click. A false alarm is fixed from the finding itself with Allow this. Policies that are a question use a model you connect: a provider's with your API key, or one on your own computer.
 - **Find a session by what you remember.** Type it in your own words; the sessions closest in meaning are listed, each with the command that resumes it.
@@ -56,9 +56,12 @@ one interactive page:
 - **A second page for what Claude did**: every tool call, subagent run and slash command, grouped into kinds of work, with failure rates and output sizes.
 - **Optional: insights from an AI model on your own computer.** It reads each session and notes how it ended, where it went wrong and what you had to tell Claude. It answers the policies that are a question (did the assistant weaken a test?), and answers questions about your whole history. Works with Ollama, LM Studio, llama.cpp or a GGUF file.
 
-Everything is computed locally. A language model is used in two places, both optional:
-giving topics short names (the cheapest Claude model by default), and the insights above,
-which use a model that runs on your computer.
+Everything is computed locally. A language model is used in three places, each of which
+you can turn off or keep on your computer: giving topics short names (the cheapest Claude
+model by default); answering a question, the weekly write-up and a policy draft (Claude by
+default, through your own Claude Code login, or a local model); and the insights above and
+the policies that are a question (a model on your computer, or a provider's if you give it
+an API key). [What it stores, and where](#what-it-stores-and-where) says what each one sends.
 
 **Full guide: [driftogram.com/docs](https://driftogram.com/docs/)** (getting started, reading the page,
 commands, privacy, troubleshooting, worked examples, how it works).
@@ -138,7 +141,7 @@ driftogram forget --all         delete Driftogram's store (or --project PATH, --
 
 - Driftogram keeps every turn for 90 days, longer than Claude Code keeps its own transcripts (30 days by default). After that it keeps only daily counts by topic, tool and project, for a year. Change both with `--keep DAYS` and `--history DAYS`.
 - Things that look like keys and tokens are masked before anything is stored. This catches common shapes, not every possible secret.
-- **Naming topics** sends each topic's keywords and three short example turns to Claude through your existing Claude Code login. It happens when topics are fitted, not on every run. `--names keywords` turns it off, and then nothing leaves your machine. Naming 4 topics and 30 action groups on the cheapest model costs under one cent.
+- **Naming topics** sends each topic's keywords and three short example turns to Claude through your existing Claude Code login. It happens when topics are fitted, not on every run. `--names keywords` turns it off, and then nothing of yours leaves your machine. Naming 4 topics and 30 action groups on the cheapest model costs under one cent.
 - **Looking for skills** downloads a few public lists of skills, whole, on the first run and weekly after that. Nothing from your history is in the request, and the matching is done on your computer. `driftogram skills off` stops it.
 - **Asking a question, the weekly write-up and drafting a policy** go to Claude through the same login when you ask for one. To keep them on your computer, choose a local model and run `driftogram ai answers local`. For a question, what is sent is the question and the twelve prompts of yours closest to it. `--names keywords` turns this off too. Reading every session for notes is only ever done by a local model.
 - **Insights from a local model** are optional. `driftogram analyse` sends the stored text of each session to the AI model you chose with `driftogram ai use`, on this computer or your local network; an address anywhere else is refused unless you add `--remote`. The choice is kept in `~/.driftogram/ai.toml` and your policies in `~/.driftogram/policies.toml`. See [the guide](docs/guide/08-insights-from-a-local-model.md).
@@ -151,7 +154,7 @@ To remove everything: `driftogram forget --all`, and uninstall the plugin.
 ## How it works
 
 1. **Read.** Each typed prompt and Claude's final reply is a *turn*. Tool calls, subagents and slash commands are *actions*. Tool results, system messages, prompts a program sent in your place and Driftogram's own naming requests are skipped.
-2. **Embed.** Turns and action descriptions become vectors with [fastembed](https://github.com/qdrant/fastembed), on your CPU.
+2. **Embed.** Turns and action descriptions become vectors with [fastembed](https://github.com/qdrant/fastembed), on your CPU. With a long history the page opens as soon as your prompts are ready, and what Claude did is read after that, while you look around.
 3. **Find topics.** Similar items are gathered into at most 256 small groups, and the groups are joined pair by pair into a tree (Ward's method on cosine distance). The tree's top branches are the topics and the branches below them are the sub-topics. Class-based TF-IDF picks each one's keywords, as [BERTopic](https://github.com/MaartenGr/BERTopic) does. The tree is built on the groups, never on single items, so its cost does not grow with the square of your history. [raso](https://github.com/mmacpherson/raso), a small Rust library, draws the optional map with UMAP.
 4. **Stay stable.** Topics change only on a refit. New turns are placed into existing topics, and a group of new turns that fit nowhere is shown as a *possible new topic* until you refit.
 5. **Flag.** Plain rules on counts, distances and token numbers. No model.

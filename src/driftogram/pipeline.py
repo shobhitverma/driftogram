@@ -98,7 +98,8 @@ def _action_floor(store: Store) -> float:
     keep = history.detail_days(store)
     if keep is None:
         return 0.0
-    return dt.datetime.combine(dt.date.today() - dt.timedelta(days=keep), dt.time.min).timestamp()
+    today = dt.datetime.fromtimestamp(time.time()).date()  # the same clock the keep window uses
+    return dt.datetime.combine(today - dt.timedelta(days=keep), dt.time.min).timestamp()
 
 
 def pending_actions(store: Store) -> int:

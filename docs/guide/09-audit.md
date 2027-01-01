@@ -21,7 +21,7 @@ A policy is checked two ways:
 Patterns are checked on your computer and nothing is sent anywhere for them. A policy that
 is a question needs a model: one on your computer, or a provider's with your API key.
 
-![The Audit view: how many findings from the last 30 days are left to review, the audit of the history and the guard that checks as it happens, and the list of policies with Published or deployed opened to show its findings, each with a Mark reviewed button.](img/audit.webp "The Audit view on the example history. Every command and every finding in it is made up, including the one that asked first.")
+![The Audit view: how many findings in the history are left to review, the audit of the history and the guard that checks as it happens with On, Watch only and Off, the model for policies that are a question, and the list of policies with Published or deployed opened to show its findings, each with Mark reviewed and Allow this.](img/audit.webp "The Audit view on the example history. Every command and every finding in it is made up, including the one that asked first.")
 
 ## Findings, and reviewing them
 
@@ -35,6 +35,9 @@ on a policy to see them. Click a finding to open the session it happened in.
   and the like), or the same session made the folder before deleting it, the finding reads *may be
   nothing* with the reason. It is kept and counted like any other, so you can still review it, but
   it is not the one shown on Highlights.
+
+  ![The policy Deleting outside the project opened: two deletes, the first of a scratch folder and marked may be nothing with the reason, the second of a folder of exports with no mark.](img/audit-unsure.webp "Two deletes outside the project on the example history, both made up. Only the first is marked.")
+
 - The number beside **Audit** in the left column, and at the top of the view, is the
   findings in your history that nobody has reviewed yet, on policies marked *review*
   or *serious*.
