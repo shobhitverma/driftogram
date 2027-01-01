@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "driftogram"
-version = "0.2.1"
+version = "0.3.0"
 description = "Risky business, supervised. Driftogram audits and guards Claude Code against your policies, and finds the published skills that fit the work you keep doing. On your own computer."
 readme = "README.md"
 license = "Apache-2.0"

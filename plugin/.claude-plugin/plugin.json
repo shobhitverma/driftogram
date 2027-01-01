@@ -1,6 +1,6 @@
 {
   "name": "driftogram",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Risky business, supervised. Driftogram audits and guards Claude Code, and finds the published skills that fit the work you keep doing. The plugin keeps your history read so the audit against your policies is current, and checks each action as it happens unless you turn the guard off. Run `uvx driftogram` in a terminal.",
   "author": { "name": "Shobhit Verma", "url": "https://driftogram.com" },
   "homepage": "https://driftogram.com",
