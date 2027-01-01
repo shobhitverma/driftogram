@@ -22,7 +22,7 @@ stop the action.
 common work, and most of us keep doing by hand what one of them would do for us, because we
 never came across it. Driftogram already knows what you keep asking for. It matches that
 against public lists of skills and plugins, on your own computer, and tells you: you asked
-for a database migration 25 times in 18 sessions, and here is a skill for exactly that.
+for a database migration 41 times in 23 sessions, and here is a skill for exactly that.
 
 ```
 uvx driftogram
