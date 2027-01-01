@@ -2100,7 +2100,38 @@ $("foot").textContent = "Driftogram " + D.meta.version + " · generated " + date
   ((P.asks.cost || []).some((c) => c > 0) ? " · cost is an estimate at list prices of " + D.meta.prices.fetched +
     (D.meta.prices.unpriced.length ? ", leaving out " + D.meta.prices.unpriced.slice(0, 3).join(", ") + (D.meta.prices.unpriced.length > 3 ? " and others" : "") + " (no price)" : "") : "") +
   (LIVE ? "" : " · standalone copy: naming and saving views are off");
+if (LIVE) $("foot").append(" · ", h("a", { href: "https://github.com/shobhitverma/driftogram", target: "_blank", rel: "noopener noreferrer", title: "On the repository's page choose Watch, then Custom, then Releases, and GitHub tells you of each new version" }, "new versions: on GitHub, Watch › Custom › Releases"));
 loadHash(); applyTheme(); toolColour(0); $("search").value = F().text; render(); standingNotice();
+// Announcements and the word that a newer version is out. The local command read them, at most
+// once a day; this page asks only the local command. Everything is put on the page as plain text.
+function drawAnnouncements(state) {
+  const box = $("announce"), rows = [], outside = { target: "_blank", rel: "noopener noreferrer" };
+  if (!state || !state.on) { box.replaceChildren(); return; }
+  const put = async (id) => { try { drawAnnouncements((await api("/api/announcements/dismiss", { id })).state); } catch (e) { note("Could not put that away: " + (e.message || e)); } };
+  const command = () => { const copy = h("button", { class: "small", onclick: async () => { try { await navigator.clipboard.writeText(state.command); copy.textContent = "Copied"; } catch (e) { copy.textContent = "Select and copy"; } } }, "Copy");
+    return h("span", { class: "cmd" }, "Update: ", h("code", {}, state.command), copy); };
+  const away = (id, what) => h("button", { class: "x", "aria-label": "Dismiss " + what, title: "Dismiss", onclick: () => put(id) }, "×");
+  let updateShown = false;
+  for (const e of state.entries || []) {
+    const serious = e.level !== "info";
+    const row = h("div", { class: "ann " + e.level, role: serious ? "alert" : "status" }, h("span", { class: "tag" }, e.level === "info" ? "News" : e.level),
+      h("span", { class: "say" }, e.text), e.link ? h("a", Object.assign({ href: e.link }, outside), "Read more") : "");
+    if (serious && state.newer) { row.append(command()); updateShown = true; }
+    if (!serious) row.append(away(e.id, "this news"));
+    rows.push(row);
+  }
+  if (state.newer && !state.hidden && !updateShown)
+    rows.push(h("div", { class: "ann update", role: "status" }, h("span", { class: "tag" }, "New version"),
+      h("span", { class: "say" }, "Driftogram " + state.latest + " is out. This is " + state.version + "."), command(),
+      h("a", Object.assign({ href: state.releases + "/tag/v" + encodeURIComponent(state.latest) }, outside), "What’s new"), away("update:" + state.latest, "the word about this version")));
+  box.replaceChildren(...rows);
+}
+if (LIVE) (async function announcements() {
+  for (const wait of [0, 6000]) {  // once now, and once more in case the file was still being read
+    if (wait) await new Promise((done) => setTimeout(done, wait));
+    try { const state = await api("/api/announcements"); drawAnnouncements(state); if (state.at || !state.on) return; } catch (e) { return; }
+  }
+})();
 // Lists that scroll show it: a fade at the bottom while there is more below.
 function fadeLists() { for (const box of document.querySelectorAll(".list.scroll")) box.classList.toggle("more-below", box.scrollHeight - box.scrollTop - box.clientHeight > 12); }
 document.addEventListener("scroll", (e) => { if (e.target.classList && e.target.classList.contains("scroll")) fadeLists(); }, true);

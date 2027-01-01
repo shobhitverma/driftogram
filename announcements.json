@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "latest": "0.4.0",
+  "announcements": [
+    {
+      "id": "2026-12-announcements",
+      "date": "2026-12-31",
+      "level": "info",
+      "text": "Driftogram now tells you here about new versions and important fixes. To hear of each release from GitHub as well, open the repository and choose Watch, Custom, Releases.",
+      "link": "https://github.com/shobhitverma/driftogram/releases",
+      "versions": ">=0.4.0",
+      "expires": "2027-02-01"
+    }
+  ]
+}

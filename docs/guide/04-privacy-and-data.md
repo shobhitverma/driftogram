@@ -3,7 +3,8 @@
 ## The short version
 
 - Everything is read, embedded and analysed **on your computer**.
-- One thing leaves it by default: a few example turns per topic, sent to Claude to name the topics. `driftogram --names keywords` turns that off.
+- One thing of yours leaves it by default: a few example turns per topic, sent to Claude to name the topics. `driftogram --names keywords` turns that off.
+- A few public files are downloaded, with nothing of yours in the request: the embedding model once, lists of published skills weekly, and Driftogram's announcements at most once a day. The last two each have an off switch.
 - Everything is in one folder that only you can read, and one command deletes it.
 
 ## What is stored
@@ -66,6 +67,7 @@ Both stay on your computer. Nothing is uploaded, and there is no account.
 | When you ask your history a question, have the week written up or press **Draft it** on a policy, unless you set a local model to do it with `driftogram ai answers local` | For a question: the question, the twelve prompts of yours closest to it, each with the start of Claude's reply, and the notes on your sessions if a local model made any. For the week: the notes on its sessions, or what you typed in them. For a draft: the sentence you wrote. Never with `--names keywords` | Claude, through your Claude Code login |
 | Only for a policy you set to ask the model as it happens | The one action Claude is about to take: the tool and the command, path or address | The AI model you chose, on this computer or your network |
 | Only when you run `driftogram prices --update` | A request to download a public price list. Nothing from your history is in it. | GitHub |
+| At most once a day when Driftogram runs, and when you run `driftogram announcements check`. Never after `driftogram announcements off`, or with `DRIFTOGRAM_ANNOUNCEMENTS=off` set | A request to download one public file, `announcements.json`: the latest version and a short list of announcements. The request carries no version, no identifier and nothing from your history. Which announcements are for your version is worked out on your computer. As with any download, the server sees the address your computer connects from | GitHub |
 | On the first run and once a week after that, and when you press **Read the lists again** or run `driftogram skills --update`. Never after `driftogram skills off`, except when you press the button | A request to download each public list of skills, whole. Nothing from your history is in it, and nothing is searched for on a server: the matching is done on your computer | GitHub, or wherever a list you added lives |
 | When topics are found or refitted, unless you ran with `--names keywords` | Each topic's keywords and three example turns, each cut to 200 characters and passed through the secret filter | Claude, through your Claude Code login |
 | When you click *Name this selection with Claude* | That selection's distinctive words and three example turns | Claude, the same way |
@@ -75,7 +77,9 @@ instructions and no tools, it does not read your `CLAUDE.md`, hooks, plugins, sk
 servers, and it is not saved as a session, so it never shows up in your history or in
 Driftogram's page.
 
-Nothing else. There is no telemetry and no account. Policies are checked on your computer.
+Nothing else. There is no telemetry and no account. The page in your browser asks only
+the Driftogram command on your computer: the announcements it shows were fetched by that
+command, not by the page. Policies are checked on your computer.
 The guard, which is on from the first run, changes one other file: without the plugin, one
 hook is added to Claude Code's `settings.json`, and taken out when you turn the guard off. **Search by meaning, find similar, the recap,
 the repeated-ask detection and the long-term counts all run on your computer.**

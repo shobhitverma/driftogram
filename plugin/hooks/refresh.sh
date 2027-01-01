@@ -5,6 +5,8 @@
 #   - prints nothing (anything on stdout would enter the conversation),
 #   - never installs anything (it only runs if Driftogram is already set up),
 #   - never fits topics or calls a model (driftogram --quiet guarantees that),
+#   - asks the network for one thing only, at most once a day: the public announcements file,
+#     with nothing about you in the request (driftogram announcements off stops that),
 #   - always exits 0.
 
 # One of Driftogram's own naming requests: stand aside.

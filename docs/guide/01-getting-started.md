@@ -30,7 +30,28 @@ uv tool install driftogram
 driftogram
 ```
 
-To update it, run `uv tool upgrade driftogram`; to remove it, `uv tool uninstall driftogram`.
+To remove it, run `uv tool uninstall driftogram`.
+
+### New versions
+
+Driftogram tells you when a newer version is out: one line in the terminal, and a banner at
+the top of the page with the command to copy. The command fits how you run it:
+
+| How you run it | To update |
+|---|---|
+| `uvx driftogram` | `uvx driftogram@latest`. Plain `uvx driftogram` keeps running the copy it already has, so run this once and the new version is the one you get from then on |
+| `uv tool install driftogram` | `uv tool upgrade driftogram` |
+| `pipx install driftogram` | `pipx upgrade driftogram` |
+| `pip install driftogram` | `python -m pip install --upgrade driftogram` |
+
+It knows because it reads one public file of announcements from Driftogram's GitHub
+repository, at most once a day. The request carries nothing about you, and
+`driftogram announcements off` stops it. See
+[Announcements](03-commands-and-settings.md#announcements-and-new-versions).
+
+To hear of each release from GitHub as well, open
+[the repository](https://github.com/shobhitverma/driftogram) and choose
+**Watch › Custom › Releases**.
 
 ### Run from a checkout
 
@@ -159,7 +180,10 @@ The plugin is installed from the same repository, so it too becomes available at
 The plugin does one thing: when a Claude Code session starts, it quietly reads any new turns
 into Driftogram's store, so the page is current the next time you open it.
 
-- It prints nothing and never calls a model.
+- It prints nothing and never calls a model. The one exception: an important or critical
+  announcement about Driftogram itself is shown as one line when a session starts, once.
+- It runs the copy of Driftogram you already have. To update that copy, run
+  `uvx driftogram@latest` once in a terminal.
 - It does nothing until you have run `driftogram` once yourself.
 - It never recomputes topics. That only happens when you open Driftogram.
 

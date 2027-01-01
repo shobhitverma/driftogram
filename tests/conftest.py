@@ -77,6 +77,9 @@ def isolated(tmp_path, monkeypatch):
         raise OSError("no network in tests")
 
     monkeypatch.setattr("driftogram.suggest._download", no_network)
+    # The announcements file is never fetched either; a test of it gives its own file.
+    monkeypatch.delenv("DRIFTOGRAM_ANNOUNCEMENTS", raising=False)
+    monkeypatch.setattr("driftogram.announce._download", no_network)
     return tmp_path
 
 

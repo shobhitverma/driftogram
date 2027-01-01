@@ -27,7 +27,7 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="driftogram",
         description="Risky business, supervised. Driftogram audits and guards Claude Code: your policies checked against everything it did, the skills that fit your work, and a local picture of it all.")
-    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze", "ask", "brief", "audit", "guard", "skills"], help="optional sub-command (guard is the former name of audit)")
+    p.add_argument("command", nargs="?", choices=["export", "share", "forget", "find", "recap", "ignore", "skill", "prices", "ai", "analyse", "analyze", "ask", "brief", "audit", "guard", "skills", "announcements"], help="optional sub-command (guard is the former name of audit)")
     p.add_argument("query", nargs="*", help="find, skill: what to look for, in your own words. ask: a question about your history. ignore: how the prompts to leave out start")
     p.add_argument("--version", action="version", version=f"driftogram {__version__}")
     p.add_argument("--no-open", action="store_true", help="print the address instead of opening a browser")
@@ -554,6 +554,93 @@ def _look_for_skills(store: Store, report) -> None:
         say(f"Could not look for skills this time ({str(error)[:120]}). The page opens without them.")
 
 
+def _start_announcements(store: Store):
+    """Begin reading the public announcements file, beside the run, if it is due. The first
+    time, say what is read and how to stop it, before anything is asked for."""
+    from . import announce
+
+    try:
+        if not announce.on(store):
+            return None
+        if store.get("announce_said") != "1":
+            say("Driftogram reads one public file of announcements from its GitHub repository, at most once a day,")
+            say("to tell you about new versions and important fixes. Nothing about you or your history is sent.")
+            say("To stop it: driftogram announcements off")
+            say()
+            store.set("announce_said", "1")
+        check = announce.Check()
+        check.start(store)
+        return check
+    except Exception:  # noqa: BLE001 - announcements never stop a run
+        return None
+
+
+def _say_announcements(store: Store, check, serious_only: bool = False) -> None:
+    """Say what the announcements hold for this version, and leave the plugin its line."""
+    from . import announce
+
+    try:
+        if check is not None:
+            check.collect(store, wait=LIMITS.announce_wait)
+        for line in announce.lines(store, serious_only=serious_only):
+            say(line)
+        announce.session_notice(store)
+    except Exception:  # noqa: BLE001 - announcements never stop a run
+        pass
+
+
+def _announcements(store: Store, args) -> int:
+    """driftogram announcements [on|off|check]: what there is to know, and the switch."""
+    from . import announce
+
+    word = (args.query[0] if args.query else "").lower()
+    if word not in ("", "on", "off", "check"):
+        say("Use: driftogram announcements        what there is, and when the file was last read")
+        say("     driftogram announcements check  read the file now")
+        say("     driftogram announcements off    stop reading it (on turns it back on)")
+        return 2
+    if word == "off":
+        store.set("announcements", "off")
+        announce.notice_path().unlink(missing_ok=True)
+        say("Off. Driftogram no longer reads the announcements file, so it will not tell you about new versions.")
+        say(f"New versions are listed at {announce.RELEASES}")
+        say("Turn it back on: driftogram announcements on")
+        return 0
+    if word == "on":
+        store.set("announcements", "on")
+        store.set("announce_said", "1")
+        say("On. One public file is read from Driftogram's GitHub repository, at most once a day. Nothing about you is sent.")
+        return 0
+    if announce.env_off():
+        say(f"Announcements are off: {announce.ENV} is set to off in this shell.")
+        return 0
+    if not announce.on(store):
+        say("Announcements are off. Turn them on: driftogram announcements on")
+        say(f"New versions are listed at {announce.RELEASES}")
+        return 0
+    if word == "check":
+        store.set("announce_said", "1")
+        wrong = announce.read_now(store)
+        if wrong:
+            say(f"The announcements file {wrong}.")
+            return 1
+    state = announce.current(store)
+    if not state["at"]:
+        say("The announcements file has not been read yet. It is read when you run driftogram, at most once a day.")
+        say("Read it now: driftogram announcements check")
+    else:
+        say(f"Read {_when(state['at'])} from {announce.source()}")
+        say(f"This is Driftogram {state['version']}." + (f" The latest is {state['latest']}. Update: {state['command']}" if state["newer"]
+            else " It is the latest." if state["latest"] else ""))
+        if not state["entries"]:
+            say("No announcements for this version.")
+        for entry in state["entries"]:
+            say(f"  {entry['level']:<9} {entry['date']}  {entry['text']}" + (f"  {entry['link']}" if entry["link"] else ""))
+    say("The request for the file carries nothing about you. To stop reading it: driftogram announcements off")
+    say(f"To hear of each release from GitHub itself: open {announce.RELEASES.rsplit('/', 1)[0]} and choose Watch, Custom, Releases.")
+    return 0
+
+
 def _skills(store: Store, args) -> int:
     """Skills and plugins that fit the work in the history. The lists are downloaded only on --update."""
     from . import suggest
@@ -848,6 +935,8 @@ def main(argv: list[str] | None = None) -> int:
             return _guard(store, args)
         if args.command == "skills":
             return _skills(store, args)
+        if args.command == "announcements":
+            return _announcements(store, args)
         for flag, value in (("keep", args.keep), ("history", args.history)):
             if value:
                 if value != "forever" and not value.isdigit():
@@ -883,6 +972,7 @@ def main(argv: list[str] | None = None) -> int:
             store.set("naming_told", "1")
         from . import resources
 
+        news = _start_announcements(store) if args.command is None and not args.json else None
         tier, machine = resources.resolve(args.tier)
         if not args.json:
             say(f"Working at the {tier.describe(machine)}. Change with --tier low|standard|high.")
@@ -893,6 +983,8 @@ def main(argv: list[str] | None = None) -> int:
         session = (_open_page(project, mode, model_name, args.no_open, args.session)
                    if args.command is None and not args.json else None)
         report = session.progress.update if session else None
+        if session is not None:
+            session.app.news = news
         later = False  # with a lot of actions to embed, the page opens on the prompts and the actions follow
         try:
             if session is not None and not args.refit and not os.environ.get("DRIFTOGRAM_INPROCESS"):
@@ -1010,6 +1102,8 @@ def main(argv: list[str] | None = None) -> int:
         say(f"{stats['flags']} item{'' if stats['flags'] == 1 else 's'} flagged as interesting"
             + (f": {asked} in what you asked, {did} in what Claude did (the Actions page)." if did else "."))
         _price_note(store)
+        _say_announcements(store, news)
+        args.announced = True
         if later:
             import threading
 
@@ -1019,6 +1113,8 @@ def main(argv: list[str] | None = None) -> int:
         session.progress.finish()
         return _wait(session)
     finally:
+        if not getattr(args, "announced", False) and not args.json and args.command != "announcements":
+            _say_announcements(store, None, serious_only=True)  # from what is kept; nothing is downloaded here
         store.close()
 
 
@@ -1127,10 +1223,19 @@ def _hook_refresh() -> int:
             # Same automatic choice as a normal run, at lower priority because nobody is waiting for it.
             tier, _ = resources.resolve(None)
             resources.apply(dataclasses.replace(tier, polite=True))
+            from . import announce
+
+            # Read beside the refresh, and only once a normal run has said that this file is read.
+            news = announce.Check() if store.get("announce_said") == "1" else None
+            if news is not None:
+                news.start(store)
             pipeline.refresh(store, quiet=True, allow_fit=False, budget_seconds=LIMITS.hook_budget_seconds)
             from . import guard
 
             guard.scan(store.db)  # what the policies find in the new turns
+            if news is not None:
+                news.collect(store, wait=LIMITS.announce_timeout + 1.0)
+            announce.session_notice(store)  # one line for the next session, for what is important or critical
         finally:
             store.close()
     except Exception:

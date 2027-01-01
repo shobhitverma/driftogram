@@ -98,6 +98,37 @@ long histories, topics are found from a smaller sample and every turn is still p
 As a guide, on a history of about 10,000 turns the busiest step used about 320 to
 350 MB, and the command that stays running while the page is open used about 50 MB.
 
+## Announcements and new versions
+
+Driftogram reads one public file, `announcements.json` in its GitHub repository, at most
+once a day when it runs. The file holds the latest version and a short list of
+announcements. The download runs beside the rest of the work and is given up after four
+seconds, so it never slows the start, and with no network nothing is said. The first run
+tells you this before anything is asked for.
+
+| What the file says | In the terminal | On the page | With the plugin |
+|---|---|---|---|
+| A newer version is out | One line with the command that updates your install | A banner with the command and a **Copy** button. **×** puts it away until the next version | Nothing |
+| News (`info`) | One line, once | A banner. **×** puts it away for good | Nothing |
+| Important | Said at the end of every run | A banner that stays until you update or the announcement expires | One line when a Claude Code session starts, once |
+| Critical | The same, and after every other command too | The same, in red | The same |
+
+![Two banners at the top of the page, with example text: one marked Important with an update command and a Copy button, and one marked News with a cross to put it away.](img/announcements.webp "Banners at the top of the page. The text here is an example.")
+
+Each announcement names the versions it is for, so after you update, what was about the
+old version is gone. Text from the file is shown as plain text, and a link in it can only
+lead to Driftogram's own pages.
+
+| Command or variable | What it does |
+|---|---|
+| `driftogram announcements` | What there is for your version, and when the file was last read |
+| `driftogram announcements check` | Read the file now |
+| `driftogram announcements off` | Stop reading it. Driftogram then says nothing about new versions. `on` turns it back on |
+| `DRIFTOGRAM_ANNOUNCEMENTS=off` | The same switch as an environment variable, for one shell or a whole machine |
+
+The request for the file carries nothing about you: no version, no identifier and nothing
+from your history. See [Privacy](04-privacy-and-data.md#what-leaves-your-computer).
+
 ## Other settings
 
 | Flag or variable | What it does |

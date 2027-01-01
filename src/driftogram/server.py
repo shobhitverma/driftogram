@@ -164,6 +164,7 @@ class App:
         self.stats: dict[str, int] = {}
         self.model: Any = None  # the local AI model, kept ready between questions (made on first use)
         self.kept_auto = False  # the choice to read by itself, carried over a change of model
+        self.news: Any = None  # the reading of the announcements file that this run started, if it did
         self.actions_pending = False  # the page opened on the prompts; what Claude did is still being embedded
         self.auto_tried = 0.0  # when a read last started by itself; a user's Stop sets it far ahead
         self.reading: dict[str, Any] = {"running": False, "done": 0, "total": 0, "stopped": "", "read": 0, "stop": False, "started": 0.0}
@@ -383,6 +384,28 @@ class App:
             raise ValueError("Nothing in your history is close to that question")
         return {"answer": found.text, "sessions": found.sessions, "read": found.read, "model": label,
                 "prompts": found.prompts, "pulled": found.pulled}
+
+    def announcements(self) -> dict:
+        """What the announcements file holds for this version. The page asks this server; the
+        page itself never asks anything of the outside."""
+        from . import announce
+
+        store = self.open_store()
+        try:
+            if self.news is not None:
+                self.news.collect(store)
+            return announce.current(store)
+        finally:
+            store.close()
+
+    def announcement_dismiss(self, body: dict) -> dict:
+        from . import announce
+
+        store = self.open_store()
+        try:
+            return {"dismissed": announce.dismiss(store, str(body.get("id") or "")), "state": announce.current(store)}
+        finally:
+            store.close()
 
     def skills_update(self) -> dict:
         """Read the lists of skills again and match them. In a process of its own, so the
@@ -862,6 +885,10 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")
                 return self._json(dict(app.progress.snapshot(), samples=app.samples(), facts=app.facts(), actions=app.actions_pending))
+            if url.path == "/api/announcements":
+                if not self._allowed(None):
+                    return self._send(403, b"Forbidden", "text/plain")
+                return self._json(app.announcements())
             if url.path == "/api/ai":
                 if not self._allowed(None):
                     return self._send(403, b"Forbidden", "text/plain")
@@ -910,6 +937,8 @@ def make_handler(app: App, token: str, port_holder: list[int]):
                     return self._json(app.search(body))
                 if path == "/api/ask":
                     return self._json(app.ask(body))
+                if path == "/api/announcements/dismiss":
+                    return self._json(app.announcement_dismiss(body))
                 if path == "/api/skills/update":
                     return self._json(app.skills_update())
                 if path == "/api/ai/key":

@@ -168,6 +168,14 @@ class Limits:
     skills_shown: int = 8
     skills_loose_shown: int = 3  # with fewer firm matches than this, looser ones fill the gap
     skills_per_source: int = 4000
+    # Announcements (announce.py): one public file, read at most once a day
+    announce_hours: float = 24.0  # the file is read again when the last reading is older than this
+    announce_retry_hours: float = 1.0  # after a reading that could not be made (no network), tried again this soon
+    announce_timeout: float = 4.0  # seconds the download may take before it is given up
+    announce_wait: float = 1.5  # seconds a run waits for it at its end, so the terminal can say what it found
+    announce_bytes: int = 65536  # a larger file is not read
+    announce_entries: int = 20  # at most this many entries are kept
+    announce_chars: int = 240  # of each entry's sentence
 
 
 LIMITS = Limits()

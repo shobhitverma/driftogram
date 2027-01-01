@@ -51,8 +51,11 @@ These are the promises the tool makes to its users. A change that breaks one wil
    to ask the model as it happens sends that one action to the same model). That model is on
    this computer or the local network, unless the user connects a hosted one themselves
    with an address and an API key. The guard's hook is added to Claude Code's settings on
-   the first run and announced; turning the guard off takes it out. No telemetry, no analytics,
-   no update checks.
+   the first run and announced; turning the guard off takes it out. One public file,
+   `announcements.json` in this repository, is downloaded from GitHub at most once a day
+   to tell the user about new versions and important fixes: the request carries nothing
+   about them (no version, no identifier), the first run says so, and
+   `driftogram announcements off` stops it. No telemetry and no analytics.
 2. **Tool outputs are never stored**, only their size.
 3. **Text that looks like a secret is masked before it is stored** (`redact.py`).
 4. **Counts, topics and flags use no language model.** They come from embeddings, counts and
@@ -77,6 +80,7 @@ These are the promises the tool makes to its users. A change that breaks one wil
 | `src/driftogram/flags.py` | The rules behind every flag |
 | `src/driftogram/habits.py`, `causes.py`, `work.py` | Counted findings for Highlights: prompts typed again and again, why actions failed and what the person declined, hours and side-by-side sessions |
 | `src/driftogram/prices.py`, `prices.json` | List prices and the cost estimate |
+| `src/driftogram/announce.py`, `announcements.json` (top of the repository) | Announcements and the word that a newer version is out: the file, how it is read at most once a day, and what is shown where |
 | `src/driftogram/search.py`, `skill.py`, `recap.py`, `share.py` | Find by meaning, the skill request, the Markdown recap, the share card |
 | `src/driftogram/ai.py`, `notes.py` | The connection to a local AI model; what it is asked about each session, the weekly brief, and answering a question from its notes plus the prompts a search by meaning finds for it |
 | `src/driftogram/guard.py` | The audit and the guard: policies (called guardrails in the code), the starter and ready-made sets, the check over stored actions, findings and their reviewed marks, the findings table, and the hook that checks an action before it runs. Standard library only, because the hook imports it on every action |
@@ -123,3 +127,52 @@ file is downloaded and nothing is sent with the request; a source that needs a s
 request with words from someone's history does not fit, because that would send their work
 to a server.
 
+## Announcements and new versions
+
+[`announcements.json`](announcements.json), at the top of this repository, is how users
+hear about a new version or an important fix. Driftogram downloads it from GitHub's raw
+address at most once a day, beside a run and with a four-second limit, and decides
+everything on the user's computer: which entries are for their version, which have expired,
+which they dismissed. The request says nothing about them. No network, a file that does
+not parse or the switch being off (`driftogram announcements off`, or
+`DRIFTOGRAM_ANNOUNCEMENTS=off`) all mean silence.
+
+```json
+{
+  "schema": 1,
+  "latest": "0.4.0",
+  "announcements": [
+    {
+      "id": "2027-01-cost-fix",
+      "date": "2027-01-09",
+      "level": "important",
+      "text": "One plain sentence, at most 240 characters.",
+      "link": "https://github.com/shobhitverma/driftogram/releases/tag/v0.4.0",
+      "versions": "<0.4.0",
+      "expires": "2027-03-01"
+    }
+  ]
+}
+```
+
+| Field | What it is |
+|---|---|
+| `schema` | `1`. A file with another number is ignored by versions that read this one |
+| `latest` | The newest released version. A user on an older one is shown the command that updates their install |
+| `id` | Letters, digits, `.`, `_` and `-`. Never reuse one: dismissals and "said once" are kept by id |
+| `level` | `info`: one line in the terminal, once, and a banner on the page that can be dismissed. `important` and `critical`: said on every run and shown on the page until the user updates or the entry expires, and shown once when a Claude Code session starts, through the plugin |
+| `text` | Shown as plain text everywhere. Control characters are removed and it is cut at 240 characters |
+| `link` | Optional. Only an `https` address on this repository, driftogram.com or the PyPI project is kept |
+| `versions` | Optional. Comparisons joined by commas, such as `<0.4.0` or `>=0.3.0,<0.3.2`. Left out, the entry is for every version |
+| `expires` | The first day (UTC) the entry is no longer shown. Every entry has one |
+
+An entry that breaks a rule is left out and the rest are kept. `tests/test_announce.py`
+checks that the file in the repository is read in full and that `latest` is the version in
+`pyproject.toml`, so both change in the same commit. To see an entry before it is
+published, point Driftogram at a copy on disk:
+
+```
+DRIFTOGRAM_ANNOUNCEMENTS=/path/to/announcements.json DRIFTOGRAM_HOME=/some/scratch/folder uv run driftogram announcements check
+```
+
+The same variable, with the page open, shows the banners.

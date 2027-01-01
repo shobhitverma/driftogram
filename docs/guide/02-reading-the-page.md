@@ -22,6 +22,10 @@ A long panel, such as the list, scrolls inside itself. In a narrow window the th
 stack and the page scrolls instead. Your view and its panels are kept in the address, like
 the filters.
 
+Above all of it, a banner appears when there is something to know about Driftogram itself:
+a newer version, with the command that updates your install, or an announcement. See
+[Announcements and new versions](03-commands-and-settings.md#announcements-and-new-versions).
+
 ## Highlights
 
 The page opens on **Highlights**. Each card is one finding and what to do about it:

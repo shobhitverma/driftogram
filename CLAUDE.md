@@ -21,7 +21,11 @@ node --check src/driftogram/web/app.js     # if the page changed
 ## What to keep in mind
 
 - **Privacy is the product.** Nothing leaves the computer except what CONTRIBUTING.md lists.
-  Do not add a network call, telemetry or an outside font, script or image.
+  Do not add a network call, telemetry or an outside font, script or image. The one fetch
+  made without being asked for each time is `announcements.json` from this repository, at
+  most once a day, to tell users about new versions and important fixes: the request carries
+  nothing about the user, and `driftogram announcements off` stops it. Keep it that way:
+  never add the version, an identifier or anything else to that request.
 - **Tests never touch real history.** Use the fixtures in `tests/conftest.py`; do not read
   `~/.claude` or `~/.driftogram` from a test, and never paste real prompts into a fixture.
 - **To try a change by hand** without touching your own store:

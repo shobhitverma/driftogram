@@ -77,6 +77,13 @@ uvx driftogram
 
 To keep it installed, so that plain `driftogram` works: `uv tool install driftogram`.
 
+**New versions.** Driftogram tells you when one is out, in the terminal and on the page, with
+the command that fits how you installed it. Plain `uvx driftogram` keeps running the copy it
+already has, so the command to update it is `uvx driftogram@latest` (`uv tool upgrade
+driftogram` if you installed it). To hear of each release from GitHub as well, open this
+repository and choose **Watch › Custom › Releases**. Every version has a page under
+[Releases](https://github.com/shobhitverma/driftogram/releases).
+
 The page opens in your browser straight away and shows progress while Driftogram reads your
 history; it switches to the page by itself when ready. The first run downloads the packages
 and a small embedding model. On a history of about 60 turns and 530 actions it took about 70
@@ -97,7 +104,8 @@ used 51 MB.
 
 The plugin keeps the page's data fresh in the background when a session starts. It prints
 nothing, never calls a model, and does nothing until you have run `uvx driftogram` once
-yourself. You still open the page with `uvx driftogram` in a terminal: a Claude Code slash
+yourself. The one exception to printing nothing: an important or critical announcement about
+Driftogram itself is shown as one line when a session starts, once. You still open the page with `uvx driftogram` in a terminal: a Claude Code slash
 command would pass through the model on every use, and Driftogram is meant to cost nothing
 to open.
 
@@ -142,6 +150,7 @@ driftogram forget --all         delete Driftogram's store (or --project PATH, --
 - Driftogram keeps every turn for 90 days, longer than Claude Code keeps its own transcripts (30 days by default). After that it keeps only daily counts by topic, tool and project, for a year. Change both with `--keep DAYS` and `--history DAYS`.
 - Things that look like keys and tokens are masked before anything is stored. This catches common shapes, not every possible secret.
 - **Naming topics** sends each topic's keywords and three short example turns to Claude through your existing Claude Code login. It happens when topics are fitted, not on every run. `--names keywords` turns it off, and then nothing of yours leaves your machine. Naming 4 topics and 30 action groups on the cheapest model costs under one cent.
+- **Announcements and new versions** come from one public file, [`announcements.json`](announcements.json) in this repository, downloaded from GitHub at most once a day when Driftogram runs. The request carries nothing about you: no version, no identifier, nothing from your history. What applies to your version is worked out on your computer. `driftogram announcements off` stops it, and so does setting `DRIFTOGRAM_ANNOUNCEMENTS=off`.
 - **Looking for skills** downloads a few public lists of skills, whole, on the first run and weekly after that. Nothing from your history is in the request, and the matching is done on your computer. `driftogram skills off` stops it.
 - **Asking a question, the weekly write-up and drafting a policy** go to Claude through the same login when you ask for one. To keep them on your computer, choose a local model and run `driftogram ai answers local`. For a question, what is sent is the question and the twelve prompts of yours closest to it. `--names keywords` turns this off too. Reading every session for notes is only ever done by a local model.
 - **Insights from a local model** are optional. `driftogram analyse` sends the stored text of each session to the AI model you chose with `driftogram ai use`, on this computer or your local network; an address anywhere else is refused unless you add `--remote`. The choice is kept in `~/.driftogram/ai.toml` and your policies in `~/.driftogram/policies.toml`. See [the guide](docs/guide/08-insights-from-a-local-model.md).
@@ -187,6 +196,7 @@ for how to set up, what to check, and the promises a change must keep.
 | `plugin/`, `.claude-plugin/` | The Claude Code plugin and its marketplace file |
 | `tests/` | Tests. They build a temporary Claude Code folder and never load the real model |
 | `docs/guide/` | The user guide, also published at [driftogram.com/docs](https://driftogram.com/docs/) |
+| `announcements.json` | What running copies are told: the latest version, and announcements by level. See [CONTRIBUTING](CONTRIBUTING.md#announcements-and-new-versions) |
 
 ## Licence
 

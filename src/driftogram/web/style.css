@@ -109,6 +109,22 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
 
 .notice { margin: 0 0 10px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .notice button { margin-left: 10px; }
+/* Announcements: news that can be put away, and important or critical word that stays. */
+.announce { display: grid; gap: 8px; margin: 0 0 12px; }
+.announce:empty { display: none; }
+.ann { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--s1); border-radius: 8px; line-height: 1.45; }
+.ann .tag { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-2); }
+.ann .say { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.ann a { color: var(--focus); white-space: nowrap; }
+.ann .cmd { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ann code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 2px 7px; border-radius: 5px; background: var(--page); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.ann .x { margin-left: auto; border: 0; background: transparent; color: var(--text-2); font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; }
+.ann .x:hover { color: var(--text); }
+.ann.important { border-left-color: var(--s4); background: color-mix(in srgb, var(--s4) 11%, var(--surface)); padding: 12px 14px; }
+.ann.important .tag { color: var(--text); }
+.ann.critical { border-color: var(--critical); border-left-width: 6px; background: color-mix(in srgb, var(--critical) 13%, var(--surface)); padding: 14px; font-size: 15px; }
+.ann.critical .tag { color: var(--surface); background: var(--critical); padding: 2px 7px; border-radius: 4px; }
+.foot a { color: inherit; }
 
 /* ---- the shell: views on the left, reports in the middle, filters on the right ---- */
 .app { display: grid; grid-template-columns: 168px minmax(0, 1fr) 316px; min-height: 0; }
