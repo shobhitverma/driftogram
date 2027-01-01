@@ -38,7 +38,7 @@ The page opens on **Highlights**. Each card is one finding and what to do about 
 | **Where the money went** | The estimated cost three ways: by topic, by session and by single prompt, the costliest first, each a click away from what is behind it. Also how few sessions took half of it, the cost per active day, and the share spent in sessions long enough to be compacted. **I pay a flat monthly fee** rewords the figures as what the work was worth at list prices, not a bill. |
 | **How you work** | Hours of Claude working, the days you ran sessions side by side and how many at once, and your own commands, skills and helpers (sub-agents) with how often each ran and failed. |
 | **What changed, and what went badly** | Topics that surged or went quiet, rough turns and runs of near-identical prompts. |
-| **Audit** | How many findings in your history are left to review, the most serious or newest of them, and the policies with the most, serious ones first. See [Audit and guard](09-audit.md). |
+| **Audit** | How many findings in your history are left to review, the most serious or newest of them (never one marked *may be nothing*), and the policies with the most, serious ones first. See [Audit and guard](09-audit.md). |
 | **Tell Claude once**, **Left unfinished** | From a local AI model, when one has read your sessions. Without one, a card says what it would add and how to turn it on. See [Insights from a local AI model](08-insights-from-a-local-model.md). |
 | **Your week, written up** | Copies the recap of the last seven days as Markdown. |
 

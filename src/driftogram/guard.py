@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import time
 import tomllib
 from dataclasses import dataclass, field, replace
@@ -1004,6 +1005,50 @@ def review_all(db: Any, name: str, now: float | None = None) -> int:
     return count
 
 
+# A delete can be real damage or the clearing away of something made to be thrown away, and the command
+# alone cannot always say which. Two signs that it is the second: the folder's own name says so, or the
+# same session made the folder before deleting it. Such a finding is kept and counted like any other,
+# and marked, but it is not the one put in front of the reader on Highlights.
+_DISPOSABLE = re.compile(r"(^|[-_./])(te?mp|temp|test(s|ing)?|scratch|demo|sandbox|fixtures?|examples?|playground|throwaway|samples?|mock|dummy|"
+                         r"trial|poc|spike|repro|tryout|experiment|e2e|smoke)([-_./\d]|$)", re.IGNORECASE)
+_DELETED = re.compile(r"\brm\s+(?:-\w+\s+)+((?:[\"']?[^\s;&|\"']+[\"']?\s*)+)")
+_MADE = r"\b(mkdir(\s+-\w+)*|git\s+init|git\s+clone\b[^;&|]*|git\s+worktree\s+add\b[^;&|]*|cp\s+-\w+\b[^;&|]*|npm\s+create\b[^;&|]*|npx\s+create-\S+|uv\s+init|cargo\s+new|django-admin\s+startproject)\s+[\"']?"
+
+
+def deleted_paths(command: str) -> list[str]:
+    """The paths an ``rm`` in a command names, without quotes or a trailing slash."""
+    found: list[str] = []
+    for group in _DELETED.findall(command or ""):
+        found += [part.strip("\"'").rstrip("/") for part in group.split() if not part.startswith("-")]
+    return [path for path in found if path and path not in (".", "..", "/", "~", "*")]
+
+
+def unsure(db: sqlite3.Connection, hit: dict) -> str:
+    """Why a finding about a delete may be nothing: a word to show beside it, or "" when there is no such sign."""
+    text = hit.get("text") or ""
+    if hit.get("how") == "model" or not re.search(r"\brm\s", text):
+        return ""
+    paths = deleted_paths(text)
+    if not paths:
+        return ""
+    if all(_DISPOSABLE.search("/".join(path.split("/")[-2:])) for path in paths):
+        return "the folder's name says it was made for a test"
+    made = [re.compile(_MADE + re.escape(path) + r"[\"']?(\s|$|[;&|/])") for path in paths]
+    if all((found := pattern.search(text)) and found.start() < text.rfind(path) - 1 and not found.group(0).lstrip().startswith("rm")
+           for pattern, path in zip(made, paths, strict=True)):
+        return "the same command made this folder"
+    if hit.get("session") and hit.get("ts"):
+        try:
+            earlier = [str(r[0] or "") for r in db.execute(
+                "SELECT target FROM action WHERE session=? AND ts<? AND ts>=? AND tool IN ('Bash', '!', 'PowerShell', 'Shell')", (hit["session"], hit["ts"], hit["ts"] - 6 * 3600.0))]
+        except sqlite3.Error:
+            earlier = []
+        if all(any(pattern.search(command) for command in earlier) for pattern in made):
+            return "this session made the folder it deletes"
+    return ""
+
+
+
 def state(db: Any, now: float | None = None, each: int = 40) -> dict[str, Any]:
     """Everything the Audit view shows: each policy with its findings, newest first."""
     now = time.time() if now is None else now
@@ -1024,6 +1069,10 @@ def state(db: Any, now: float | None = None, each: int = 40) -> dict[str, Any]:
             hits.sort(key=lambda h: -(h["ts"] or 0))
         for hit in hits:
             hit["reviewed"] = reviewed.get((hit["key"], hit["ref"]), 0)
+        for hit in hits[:each]:
+            doubt = unsure(db, hit)
+            if doubt:
+                hit["unsure"] = doubt
         for hit in hits[:each]:  # where a pattern matched, so the page can show that part of a long command
             if hit["how"] != "model" and g.match:
                 found = next((m for m in (p.search(hit["text"] or "") for p in _compiled(g.match)) if m), None)

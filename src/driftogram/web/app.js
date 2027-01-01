@@ -1091,7 +1091,7 @@ function drawGuard() {
   // ---- where things stand, and the two ways a policy is checked
   cards.push(h("section", { class: "panel hist wide gtop" + (serious ? " alert" : "") },
     h("h2", {}, "Audit", h("span", { class: "sub" }, "your policies, checked against everything Claude Code did")),
-    h("p", { class: "hlead" }, serious ? [h("b", {}, plural(serious, "finding")), " to review in your history, on a policy marked review or serious" + (caught ? ". Notes included, " + fmt(caught) + (caught === 1 ? " was" : " were") + " in the last 30 days." : ". None, notes included, in the last 30 days.")]
+    h("p", { class: "hlead" }, serious ? [h("b", {}, plural(serious, "finding")), " to review in your history, on a policy marked review or serious" + (caught ? ". In the last 30 days: " + plural(caught, "finding") + ", notes included." : ". In the last 30 days: none, notes included.")]
       : total ? [h("b", {}, "Nothing left to review."), " " + plural(total, "finding") + " in your history, all noted or reviewed."]
         : [h("b", {}, "No findings"), " in your history against your " + fmt(on.length) + (on.length === 1 ? " policy." : " policies.")]),
     h("p", { class: "hint" }, "A finding is one action or one session where a policy may have been broken. Each lists the date, the session and the exact command, file or address. ",
@@ -1146,7 +1146,7 @@ function drawGuard() {
     return h("div", { class: "nrow ghit" + (hit.reviewed ? " done" : "") },
       h(known ? "button" : "span", { class: "gsee", title: known ? "Click to see that session" : "This session has not been read yet", onclick: known ? () => seeSession(hit, "policy: " + r.name) : null },
         h("span", { class: "ntext" + (hit.how === "model" ? "" : " mono") }, hit.text || "(no line quoted)"),
-        h("span", { class: "nfrom" }, [GUARD_OUTCOME[hit.outcome] || hit.outcome, hit.ts ? dateLabel(hit.ts) : "", known ? sessionName(sessionAt.get(hit.session)) : ""].filter(Boolean).join(" · "))),
+        h("span", { class: "nfrom" }, [GUARD_OUTCOME[hit.outcome] || hit.outcome, hit.unsure ? "may be nothing: " + hit.unsure : "", hit.ts ? dateLabel(hit.ts) : "", known ? sessionName(sessionAt.get(hit.session)) : ""].filter(Boolean).join(" · "))),
       LIVE ? h("button", { class: "small grev", "aria-pressed": String(!!hit.reviewed), title: hit.reviewed ? "Reviewed " + dateLabel(hit.reviewed) + ". Click to take the mark off." : "Mark this finding as looked at",
         disabled: GUARD.busy ? "" : null, onclick: () => guardCall("review", { key: hit.key, ref: hit.ref, on: !hit.reviewed }) }, hit.reviewed ? "Reviewed" : "Mark reviewed") : (hit.reviewed ? h("span", { class: "hsub" }, "reviewed") : null),
       LIVE && hit.how !== "model" && hit.text ? h("button", { class: "small grev", title: "A false alarm? This policy will leave this exact command, file or address alone from now on. It is added to the policy’s Unless.", disabled: GUARD.busy ? "" : null,
@@ -1371,8 +1371,8 @@ function drawHome() {
     h("p", { class: "hfacts" }, facts),
     (() => { const HH = D.history; if (!HH || !HH.weeks || !HH.keepDays || D.meta.project) return null;
       const all = HH.weeks.reduce((n, w) => n + (w.turns || 0), 0);
-      return all > p.n * 1.05 ? h("p", { class: "hint" }, "Your history goes back to " + dateLabel(Date.parse(HH.first) / 1000) + ": " + fmt(all) + " turns in all. This page shows the last " + HH.keepDays + " days in full; older days are on ",
-        more("Over time", () => go("time")), ". To keep every turn in full, run ", code("driftogram --keep forever"), ".") : null; })()));
+      return all > p.n * 1.05 ? h("p", { class: "hint" }, "Your history goes back to " + dateLabel(Date.parse(HH.first) / 1000) + ": " + fmt(all) + " turns in all. This page shows the last " + HH.keepDays + " days in full; older days are on the",
+        more("Over time", () => go("time")), "view. To keep every turn in full, run ", code("driftogram --keep forever"), ".") : null; })()));
 
   // ---- the guard is on unless switched off: say so, plainly, until the person has seen it
   if (GUARD.state && GUARD.state.mode === "on" && !GUARD.state.told && !D.meta.project) {
@@ -1402,7 +1402,7 @@ function drawHome() {
         h("span", { class: "hlabel" }, r.name), h("span", {}, h("span", { class: "hbar", style: "display:block;width:" + Math.max(2, (r.n / shown.reduce((m, x) => Math.max(m, x.n), 1)) * 100) + "%" })), h("span", { class: "hval" }, fmt(r.n) + " · " + GUARD_WORDS[r.level])))
         : h("p", { class: "hlead" }, h("b", {}, fmt(on.length) + (on.length === 1 ? " policy" : " policies")), " checked against everything Claude Code did: a force push, a deploy, a deleted folder, an opened secret."),
       (() => { // The one to show: a serious one first, then the policy that fires least (the rarer, the more it is worth a look), then the newest.
-        const newest = on.filter((r) => r.level !== "note").flatMap((r) => r.hits.filter((x) => !x.reviewed && x.text).slice(0, 3).map((x) => ({ r, x }))).sort((a, b) => rank[a.r.level] - rank[b.r.level] || a.r.n - b.r.n || (b.x.ts || 0) - (a.x.ts || 0))[0];
+        const newest = on.filter((r) => r.level !== "note").flatMap((r) => r.hits.filter((x) => !x.reviewed && x.text && !x.unsure).slice(0, 3).map((x) => ({ r, x }))).sort((a, b) => rank[a.r.level] - rank[b.r.level] || a.r.n - b.r.n || (b.x.ts || 0) - (a.x.ts || 0))[0];
         if (newest) { // the part of the command the policy matched, with the home folder shortened: a long command is not cut off before it
           let t = newest.x.text, at = newest.x.at || [0, 0];
           if (t.length > 96) { let from = Math.max(0, Math.min(at[0] - 30, t.length - 96)); if (from) { const gap = t.indexOf(" ", from); if (gap >= 0 && gap < at[0]) from = gap + 1; } t = (from ? "…" : "") + t.slice(from, from + 96) + (from + 96 < t.length ? "…" : ""); }
@@ -1624,6 +1624,10 @@ function drawHome() {
     if (facts.length > 1) cards.splice(1, 0, h("nav", { class: "hfacts2 wide", "aria-label": "What this page found" }, facts.slice(0, 4).map(([q, big, small, c]) =>
       h("button", { class: "hfact", onclick: () => { c.scrollIntoView({ behavior: "smooth", block: "start" }); c.classList.add("lit"); setTimeout(() => c.classList.remove("lit"), 1600); } },
         h("span", { class: "hq" }, q), h("b", {}, big), h("span", { class: "hs" }, small))))); }
+  // Two cards side by side are the same height, and a card with nothing beside it takes the whole row: no hole in the page.
+  { const real = cards.filter((c) => c && c.classList); let lone = null;
+    for (const c of real) { if (c.classList.contains("wide")) { if (lone) lone.classList.add("wide"); lone = null; } else lone = lone ? null : c; }
+    if (lone) lone.classList.add("wide"); }
   box.replaceChildren(...cards);
 }
 
@@ -2090,7 +2094,8 @@ new MutationObserver(() => requestAnimationFrame(fadeLists)).observe(document.bo
 if (LIVE) (async function watchActions() {
   let state; try { state = await api("/api/progress"); } catch (e) { return; }
   if (!state.actions) return;
-  const bar = h("div", { class: "pending", role: "status" }, "Still reading what Claude did. The Actions page fills in when that is done; everything else is ready. ", h("button", { class: "link", onclick: () => bar.style.display = "none" }, "Hide"));
+  const bar = h("div", { class: "pending", role: "status" }, "Still reading what Claude did, for the Actions page. ", h("button", { class: "link", onclick: () => bar.style.display = "none" }, "Hide"));
+  bar.title = "The Actions page fills in when that is done. Everything else on the page is ready.";
   document.body.append(bar);
   const timer = setInterval(async () => { let now; try { now = await api("/api/progress"); } catch (e) { return; }
     if (now.actions) return;

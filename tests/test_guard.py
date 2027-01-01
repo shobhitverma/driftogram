@@ -456,3 +456,20 @@ enabled = false
     guard.remove("Reverse shell")
     assert guard.upgrade_starters() == 0 and "Reverse shell" not in {g.name for g in guard.load()}  # removed on purpose: not put back
 
+
+
+def test_a_delete_that_may_be_of_something_disposable_is_marked(isolated) -> None:
+    """The command alone cannot say whether a deleted folder mattered. Two signs that it did not are looked for."""
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE action (session TEXT, ts REAL, tool TEXT, target TEXT)")
+    db.execute("INSERT INTO action VALUES ('s1', 100.0, 'Bash', 'git clone https://example.com/x.git /work/other/checkout')")
+    hit = lambda text, ts=200.0: {"text": text, "how": "rule", "session": "s1", "ts": ts}  # noqa: E731
+    assert guard.deleted_paths('cd /x && rm -rf "/work/a/" build ; ls') == ["/work/a", "build"]
+    assert guard.unsure(db, hit("rm -rf /work/other/test-repo")) == "the folder's name says it was made for a test"
+    assert guard.unsure(db, hit("mkdir -p /work/other/out && cd /work/other/out && rm -rf /work/other/out")) == "the same command made this folder"
+    assert guard.unsure(db, hit("rm -rf /work/other/checkout")) == "this session made the folder it deletes"
+    assert guard.unsure(db, hit("rm -rf /work/other/checkout", ts=50.0)) == ""  # deleted before it was made here: not the same thing
+    assert guard.unsure(db, hit("rm -rf ~/Documents/reports")) == "" and guard.unsure(db, hit("rm -rf /work/other/latest-release")) == ""
+    assert guard.unsure(db, hit("git clean -fd")) == ""

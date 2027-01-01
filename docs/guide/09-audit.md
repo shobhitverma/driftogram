@@ -30,6 +30,11 @@ on a policy to see them. Click a finding to open the session it happened in.
 
 - **Mark reviewed** says you have looked at a finding. It stays in the list, dimmed, with
   the date you reviewed it. **Mark all reviewed** does it for every finding of one policy.
+- **A delete that may be nothing says so.** A command cannot always tell whether a deleted folder
+  mattered. When the folder's name says it was made for a test (`tmp`, `scratch`, `demo`, `sandbox`
+  and the like), or the same session made the folder before deleting it, the finding reads *may be
+  nothing* with the reason. It is kept and counted like any other, so you can still review it, but
+  it is not the one shown on Highlights.
 - The number beside **Audit** in the left column, and at the top of the view, is the
   findings in your history that nobody has reviewed yet, on policies marked *review*
   or *serious*.

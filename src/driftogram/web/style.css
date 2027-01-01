@@ -343,7 +343,7 @@ h2 .sub { font-weight: 400; color: var(--text-2); margin-left: 6px; }
 .srow .snote b { font-weight: 600; }
 
 /* Highlights: the way in. One finding to a card, with the one thing to do about it. */
-.hists.home { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hists.home { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; grid-auto-flow: row; }
 .hcard h2 { font-size: 15px; }
 .hcard.quiet { background: transparent; border-style: dashed; }
 .hcard .hint { margin: 10px 0 0; }
